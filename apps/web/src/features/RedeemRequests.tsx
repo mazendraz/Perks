@@ -208,7 +208,11 @@ export function CashierRedeemQueue({
   }, [branch, grant.merchant_id]);
   if (!requests.length && !done && !error) return null;
   return (
-    <section className="panel redeem-queue" aria-labelledby="redeem-queue-heading">
+    <section
+      className="panel redeem-queue"
+      data-guide="cashier-redeem"
+      aria-labelledby="redeem-queue-heading"
+    >
       <h2 id="redeem-queue-heading">
         <Icon name="gift" size={22} /> {ar ? 'طلبات استبدال' : 'Redeem requests'}{' '}
         {requests.length > 0 && <span className="badge">{requests.length}</span>}

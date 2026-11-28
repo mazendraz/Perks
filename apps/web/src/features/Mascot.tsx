@@ -1,26 +1,35 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import { Icon } from '../../../../packages/ui/src/Icon.js';
+import { RECORDED_VOICE } from '../guide/voice.js';
 import './mascot.css';
 
-/** Poses drawn by the Perks mascot engine: /mascot/<mood>.png is a 5-frame strip (idle, 3 mouths, blink). */
-export type MascotMood = 'share' | 'add' | 'menu' | 'inapp' | 'done';
-
 /**
- * Lines the mascot can say aloud. When a recording is ready, put it at /mascot/voice/<id>.mp3
- * and list its id here: the mascot then speaks it (Arabic only) and his mouth follows the audio.
+ * Poses drawn by the Perks mascot engine: /mascot/<mood>.png is a 5-frame strip
+ * (idle, 3 talking mouths, blink), 80×96 art pixels per frame.
  */
-export type MascotLine =
-  'ios-share' | 'ios-share-other' | 'ios-add' | 'inapp-ios' | 'inapp-android' | 'menu' | 'done';
-export const MASCOT_VOICE: ReadonlySet<MascotLine> = new Set<MascotLine>([
-  'ios-share',
-  'ios-share-other',
-  'ios-add',
-  'inapp-ios',
-  'inapp-android',
-  'menu',
-  'done',
-]);
+export type MascotMood =
+  | 'share'
+  | 'add'
+  | 'menu'
+  | 'inapp'
+  | 'done'
+  | 'hello'
+  | 'idle'
+  | 'point'
+  | 'point-l'
+  | 'point-up'
+  | 'think'
+  | 'present'
+  | 'shrug'
+  | 'cheer'
+  | 'thumbs';
+
+/** A line the mascot can say aloud: its recording lives at /mascot/voice/<id>.mp3. */
+export type MascotLine = string;
+
+/** Recordings that exist: see guide/voice.ts. */
+export const MASCOT_VOICE: ReadonlySet<MascotLine> = RECORDED_VOICE;
 
 /**
  * One shared player. iOS Safari only lets audio play straight from a tap, and the guide opens
@@ -32,17 +41,29 @@ const voiceUrl = (line: MascotLine) => '/mascot/voice/' + line + '.mp3';
 const playerOn = (line: MascotLine) =>
   !!player && !player.paused && !player.ended && player.src.endsWith(voiceUrl(line));
 
+export const hasVoice = (line: MascotLine, lang: Language) =>
+  lang === 'ar' && MASCOT_VOICE.has(line);
+
 /** Call synchronously inside the tap that opens a guide, so its first line can be heard on iOS. */
 export function primeLine(line: MascotLine, lang: Language) {
-  if (lang !== 'ar' || !MASCOT_VOICE.has(line)) return;
+  if (!hasVoice(line, lang)) {
+    // Still unlock the player from this tap, so later recorded lines can play.
+    player ??= new Audio();
+    return;
+  }
   player ??= new Audio();
   player.src = voiceUrl(line);
   player.play().catch(() => {});
 }
 
+/** Stops whatever the mascot is saying (e.g. the guide was closed). */
+export function hush() {
+  if (player && !player.paused) player.pause();
+}
+
 /** Plays a line once, outside a guide (e.g. the thumbs-up after installing). */
 export function sayLine(line: MascotLine, lang: Language, onTalking?: (talking: boolean) => void) {
-  if (lang !== 'ar' || !MASCOT_VOICE.has(line)) return;
+  if (!hasVoice(line, lang)) return;
   const sound = new Audio(voiceUrl(line));
   sound.onplay = () => onTalking?.(true);
   sound.onended = sound.onerror = () => onTalking?.(false);
@@ -52,23 +73,45 @@ export function sayLine(line: MascotLine, lang: Language, onTalking?: (talking: 
 const reducedMotion = () =>
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function Mascot({
+/** Just the animated sprite, for places that draw their own bubble. */
+export function MascotSprite({
   mood,
-  line,
-  lang,
-  children,
+  talking,
+  size = 96,
+  className,
 }: {
   mood: MascotMood;
-  line: MascotLine;
-  lang: Language;
-  children: React.ReactNode;
+  talking?: boolean;
+  size?: number;
+  className?: string;
 }) {
-  const ar = lang === 'ar';
+  return (
+    <span
+      className={'mascot-sprite' + (className ? ' ' + className : '')}
+      data-talking={talking || undefined}
+      style={{ backgroundImage: `url(/mascot/${mood}.png)`, inlineSize: size }}
+      aria-hidden="true"
+    />
+  );
+}
+
+/**
+ * Makes the mascot say `line`: plays its recording when there is one (and `muted` is off),
+ * otherwise moves his mouth for about as long as the text takes to read.
+ * Returns whether he is talking and a function to say it again.
+ */
+export function useMascotVoice(
+  line: MascotLine,
+  lang: Language,
+  textLength: number,
+  muted = false,
+) {
   const [talking, setTalking] = useState(false);
-  const bubble = useRef<HTMLParagraphElement>(null);
-  const voiced = ar && MASCOT_VOICE.has(line);
+  const voiced = hasVoice(line, lang) && !muted;
+  const timer = useRef<number>(0);
 
   const speak = () => {
+    window.clearTimeout(timer.current);
     if (voiced) {
       player ??= new Audio();
       const sound = player;
@@ -84,36 +127,49 @@ export function Mascot({
       return;
     }
     if (reducedMotion()) return;
-    // No recording: his mouth moves for about as long as the line takes to read.
-    const length = bubble.current?.textContent?.length ?? 40;
     setTalking(true);
-    const timer = setTimeout(() => setTalking(false), Math.min(3600, 900 + length * 38));
-    return () => clearTimeout(timer);
+    timer.current = window.setTimeout(
+      () => setTalking(false),
+      Math.min(3600, 900 + textLength * 38),
+    );
   };
 
   useEffect(() => {
-    const stop = speak();
+    speak();
     return () => {
-      stop?.();
+      window.clearTimeout(timer.current);
       if (voiced && player) {
         player.onplay = player.onended = player.onerror = player.onpause = null;
         player.pause();
       }
     };
-  }, [line, mood]);
+  }, [line, voiced]);
+
+  return { talking, speak, voiced };
+}
+
+export function Mascot({
+  mood,
+  line,
+  lang,
+  muted,
+  children,
+}: {
+  mood: MascotMood;
+  line: MascotLine;
+  lang: Language;
+  muted?: boolean;
+  children: React.ReactNode;
+}) {
+  const ar = lang === 'ar';
+  const text = typeof children === 'string' ? children : '';
+  const { talking, speak, voiced } = useMascotVoice(line, lang, text.length || 40, muted);
 
   return (
     <div className="mascot-say">
-      <span
-        className="mascot-sprite"
-        data-talking={talking || undefined}
-        style={{ backgroundImage: `url(/mascot/${mood}.png)` }}
-        aria-hidden="true"
-      />
+      <MascotSprite mood={mood} talking={talking} />
       <div className="mascot-bubble" key={line}>
-        <p ref={bubble} dir={ar ? 'rtl' : 'ltr'}>
-          {children}
-        </p>
+        <p dir={ar ? 'rtl' : 'ltr'}>{children}</p>
         {voiced && (
           <button
             type="button"

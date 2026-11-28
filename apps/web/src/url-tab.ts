@@ -22,6 +22,7 @@ export function useUrlTab(initial: string, allowed: readonly string[], param = '
     else url.searchParams.set(param, next);
     history.pushState(history.state, '', url);
     setTabState(next);
+    window.dispatchEvent(new Event('nuqta:tab'));
     window.scrollTo({ top: 0 });
   };
   return [tab, setTab] as const;

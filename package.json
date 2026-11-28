@@ -39,6 +39,7 @@
     "verify:local": "tsx tools/verify-implementation.ts",
     "format": "prettier --write \"apps/**/*.{ts,tsx,css,json}\" \"packages/**/*.{ts,tsx,json}\" \"db/*.ts\" \"tools/*.ts\" \"tests/**/*.ts\"",
     "openapi:export": "tsx tools/export-openapi.ts",
+    "guide:script": "tsx tools/guide-voice-script.ts",
     "demo:setup": "tsx tools/manual-demo.ts setup",
     "demo:start": "tsx tools/manual-demo.ts start",
     "demo:status": "tsx tools/manual-demo.ts status",

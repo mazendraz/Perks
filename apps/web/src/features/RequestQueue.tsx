@@ -382,7 +382,7 @@ export function CashierRequests({
     };
   }, [branch, grant.id]);
   return (
-    <section className="panel request-queue">
+    <section className="panel request-queue" data-guide="cashier-requests">
       <div className="section-heading">
         <h2>
           {ar ? 'طلبات العملاء' : 'Customer requests'}{' '}

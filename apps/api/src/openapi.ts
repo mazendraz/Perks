@@ -62,6 +62,7 @@ import {
 } from '../../../packages/contracts/src/commands.js';
 import { provisioningInput } from '../../../packages/contracts/src/provisioning.js';
 import { experienceInput } from './modules/experience.js';
+import { guideProgressInput, guideProgressOutput } from '../../../packages/contracts/src/guides.js';
 import { reminderSettingsInput } from '../../../packages/contracts/src/customer-reminders.js';
 import { legalNoticeOutput, customerDeletionInput } from '../../../packages/contracts/src/legal.js';
 import {
@@ -169,6 +170,8 @@ const contracts: Record<string, Contract> = {
   'GET /api/v1/me/device-notices': { response: z.object({ notices: z.array(z.unknown()) }) },
   'POST /api/v1/me/device-notices/:id': { body: deviceNoticeInput },
   'POST /api/v1/me/experience': { body: experienceInput, key: true },
+  'GET /api/v1/me/guides': { response: guideProgressOutput },
+  'POST /api/v1/me/guides/:id': { body: guideProgressInput },
   'POST /api/v1/me/stamp-requests': { body: stampRequestInput, key: true },
   'POST /api/v1/me/stamp-collections': { body: stampCollectionInput, key: true },
   'PATCH /api/v1/platform/merchants/:m/stamp-collection-settings': {

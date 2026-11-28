@@ -9,6 +9,7 @@ import { scriptSources } from '../../../packages/domain/src/browser-policy.js';
 import { liveEventsModule } from './live-events.js';
 import { pushModule } from './modules/push.js';
 import { experienceModule } from './modules/experience.js';
+import { guidesModule } from './modules/guides.js';
 import { customerIdentityModule } from './modules/customer-identity.js';
 import { customerRecoveryModule } from './modules/customer-recovery.js';
 import { customerWhatsAppModule } from './modules/customer-whatsapp.js';
@@ -203,6 +204,7 @@ export async function buildApp(
   materialsModule(app, pools, c);
   platformModule(app, pools, c);
   administrationModule(app, pools);
+  guidesModule(app, pools);
   monitoringModule(app, pools, c, httpMetrics, options.monitoringProbes);
   app.get('/health/live', async () => ({ status: 'ok' }));
   // The migrations shipped with this build (the image and the native checkout both carry

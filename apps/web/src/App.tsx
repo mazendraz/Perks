@@ -76,6 +76,7 @@ const PlatformTeam = lazy(() =>
 );
 import { CustomerPage, EnrollmentPage, InvitePage } from './features/CustomerPage.js';
 import { MerchantOnboarding } from './features/MerchantOnboarding.js';
+import { StaffGuide } from './guide/StaffGuide.js';
 import { MerchantSignup } from './features/MerchantSignup.js';
 import { OnboardingPayments } from './features/OnboardingPayments.js';
 export function App() {
@@ -634,6 +635,16 @@ function Workspace({
       </Suspense>
     );
   const compact = portal === 'cashier' || portal === 'customer';
+  // The mascot guide: on the shop dashboard and the cashier screens, never while the account
+  // is paused, a password must be changed, or someone is on the account page.
+  const guidePortal =
+    grant &&
+    grant.status !== 'suspended' &&
+    !session.user.passwordChangeRequired &&
+    ((portal === 'merchant' && route === '/merchant') ||
+      (portal === 'cashier' && (route === '/cashier' || route === '/cashier/spam')))
+      ? portal
+      : null;
   return (
     <div
       className={'app-layout workspace-' + portal + (compact ? ' compact-workspace' : '')}
@@ -711,6 +722,7 @@ function Workspace({
             {nav.map((n) => (
               <button
                 key={n.path}
+                data-guide={n.path === '/cashier/spam' ? 'cashier-spam' : undefined}
                 aria-current={
                   route === n.path ||
                   (portal === 'customer' && n.path === home && route !== account)
@@ -730,6 +742,15 @@ function Workspace({
         >
           <ErrorBoundary resetKey={route}>{content}</ErrorBoundary>
         </Suspense>
+        {guidePortal && grant && (
+          <StaffGuide
+            key={session.user.id + ':' + guidePortal}
+            portal={guidePortal}
+            role={grant.role}
+            lang={lang}
+            home={route === '/' + guidePortal}
+          />
+        )}
       </main>
     </div>
   );

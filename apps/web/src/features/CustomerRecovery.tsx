@@ -699,6 +699,7 @@ export function TeamCustomerRecovery({
   return (
     <details
       className="panel customer-recovery-tool"
+      data-guide="cashier-restore"
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary>{ar ? 'رجّع كارت عميل' : 'Restore a customer card'}</summary>

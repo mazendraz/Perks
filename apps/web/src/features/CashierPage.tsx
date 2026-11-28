@@ -97,7 +97,11 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
           <span className="eyebrow">{grant.name}</span>
           <h1>{ar ? 'الكاشير' : 'Cashier'}</h1>
         </div>
-        <button className="secondary small" onClick={() => void signOut.request()}>
+        <button
+          className="secondary small"
+          data-guide="cashier-lock"
+          onClick={() => void signOut.request()}
+        >
           {ar ? 'قفل الوردية' : 'Lock shift'}
         </button>
       </div>
@@ -149,7 +153,11 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
           lang={lang}
           onChanged={() => void refreshRecent()}
         />
-        <section className="panel cashier-recent" aria-labelledby="cashier-recent-heading">
+        <section
+          className="panel cashier-recent"
+          data-guide="cashier-recent"
+          aria-labelledby="cashier-recent-heading"
+        >
           <h2 id="cashier-recent-heading" className="cashier-recent-heading">
             <button
               type="button"

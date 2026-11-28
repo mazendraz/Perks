@@ -1,0 +1,322 @@
+/* The Perks mascot guide for staff: a floating "Ask Perks" button, a card at the bottom of the
+   screen where the mascot talks, and a spotlight on the part he is explaining.
+   Nothing here blocks taps: the page keeps working underneath. */
+
+.guide-fab {
+  position: fixed;
+  inset-block-end: calc(16px + env(safe-area-inset-bottom, 0px));
+  inset-inline-end: 16px;
+  z-index: 8990;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 52px;
+  padding: 3px 14px 3px 4px;
+  border: 2px solid var(--ink, #181b38);
+  border-radius: 999px;
+  background: var(--lime, #cbff64);
+  color: var(--ink, #181b38);
+  font-weight: 800;
+  font-size: 14px;
+  box-shadow: 0 6px 18px #181b3833;
+  cursor: pointer;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms;
+}
+.guide-fab:dir(rtl),
+[dir='rtl'] .guide-fab {
+  padding: 3px 4px 3px 14px;
+}
+.guide-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px #181b3840;
+}
+.guide-fab:active {
+  transform: scale(0.96);
+}
+.guide-fab:focus-visible {
+  outline: 3px solid var(--ink, #181b38);
+  outline-offset: 3px;
+}
+.guide-fab[data-open] {
+  background: #fff;
+}
+.guide-fab-face {
+  block-size: auto;
+  border-radius: 50%;
+  background-color: #fff;
+  /* Show his face and shoulders in the round button. */
+  background-size: 500% auto;
+  aspect-ratio: 1;
+}
+/* On a narrow cashier phone the button is just his face. */
+@media (max-width: 520px) {
+  .compact-workspace .guide-fab-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .compact-workspace .guide-fab,
+  [dir='rtl'] .compact-workspace .guide-fab {
+    padding: 3px;
+  }
+}
+
+/* ---------------------------------------------------------------- the mascot card */
+.guide-card {
+  position: fixed;
+  inset-inline: 12px;
+  inset-block-end: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 9000;
+  margin-inline: auto;
+  max-inline-size: 540px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: end;
+  gap: 4px 10px;
+  padding: 14px 14px 14px 10px;
+  border: 2px solid var(--ink, #181b38);
+  border-radius: 20px;
+  background: #fff;
+  color: var(--ink, #181b38);
+  box-shadow:
+    4px 4px 0 var(--lime, #cbff64),
+    0 18px 40px #181b3833;
+  animation: guide-card-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.guide-card[hidden] {
+  display: none;
+}
+/* The target sits at the bottom of the screen: talk from the top instead. */
+.guide-card-top {
+  inset-block-end: auto;
+  inset-block-start: calc(12px + env(safe-area-inset-top, 0px));
+  animation-name: guide-card-in-top;
+}
+.guide-card-wide {
+  max-inline-size: 600px;
+}
+.guide-card-compact {
+  padding: 10px 12px 10px 8px;
+  align-items: center;
+}
+.guide-face {
+  align-self: end;
+  margin-block-end: -14px;
+}
+.guide-card-compact .guide-face {
+  margin-block-end: -10px;
+}
+.guide-body {
+  min-inline-size: 0;
+  display: grid;
+  gap: 10px;
+  padding-inline-end: 26px;
+}
+.guide-bubble {
+  position: relative;
+}
+.guide-bubble p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.75;
+  font-weight: 700;
+  text-wrap: pretty;
+  animation: guide-text-in 240ms ease-out both;
+}
+.guide-card-compact .guide-bubble p {
+  font-size: 15px;
+}
+.guide-replay {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  margin-block-start: 4px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--ink, #181b38);
+  background: var(--lime, #cbff64);
+  color: var(--ink, #181b38);
+}
+.guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.guide-close {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted, #6b6e80);
+}
+.guide-close:hover {
+  background: #f0f0f4;
+  color: var(--ink, #181b38);
+}
+.guide-count {
+  position: absolute;
+  inset-block-end: 12px;
+  inset-inline-end: 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted, #6b6e80);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- "what do you want to do?" */
+.guide-tasks {
+  display: grid;
+  gap: 6px;
+  max-block-size: min(46vh, 380px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+.guide-tasks button {
+  inline-size: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 46px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--border, #dcdde4);
+  border-radius: 12px;
+  background: #fafafc;
+  color: var(--ink, #181b38);
+  font-weight: 700;
+  text-align: start;
+}
+.guide-tasks button:hover,
+.guide-tasks button:focus-visible {
+  border-color: var(--ink, #181b38);
+  background: #fff;
+}
+.guide-task-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 9px;
+  background: var(--lime, #cbff64);
+}
+.guide-task-tour .guide-task-icon {
+  background: var(--ink, #181b38);
+  color: var(--lime, #cbff64);
+}
+.guide-card .guide-voice {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  margin: 0;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted, #6b6e80);
+}
+
+/* ---------------------------------------------------------------- spotlight */
+.guide-spot,
+.guide-dim {
+  position: fixed;
+  z-index: 8980;
+  pointer-events: none;
+}
+.guide-spot {
+  top: 0;
+  left: 0;
+  border-radius: 16px;
+  outline: 3px solid var(--lime, #cbff64);
+  box-shadow: 0 0 0 9999px #181b3866;
+  transition:
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: guide-fade 220ms ease-out both;
+}
+.guide-dim {
+  inset: 0;
+  background: #181b3840;
+  animation: guide-fade 220ms ease-out both;
+}
+
+@keyframes guide-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes guide-card-in-top {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes guide-text-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes guide-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide-card,
+  .guide-bubble p,
+  .guide-spot,
+  .guide-dim {
+    animation: none;
+    transition: none;
+  }
+  .guide-fab {
+    transition: none;
+  }
+}
+
+/* The mascot narrating the new-shop setup and checklist. */
+.guide-inline {
+  margin-block: 4px 14px;
+}
+
+/* MerchantPage wraps its open tab for the guide without changing the layout. */
+.guide-tab-content {
+  display: contents;
+}
+.guide-card .guide-voice input {
+  inline-size: auto;
+  margin: 0;
+}

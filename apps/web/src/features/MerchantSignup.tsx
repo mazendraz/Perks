@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import { api, errorText, setCsrf } from '../api.js';
+import { GuideSays } from '../guide/GuideSays.js';
+import { ONBOARDING } from '../guide/guides.js';
 import { PasswordField } from '../controls/PasswordField.js';
 
 const RESEND_AFTER_SECONDS = 60;
@@ -142,6 +144,7 @@ export function MerchantSignup({ lang }: { lang: Language }) {
         {progress}
         {step === 'details' && (
           <>
+            <GuideSays line={ONBOARDING.signup} lang={lang} />
             <h1 id="merchant-signup-title">
               {ar ? 'اعمل حساب لمحلّك' : 'Create your shop account'}
             </h1>

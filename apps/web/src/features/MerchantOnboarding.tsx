@@ -15,6 +15,8 @@ import { suggestedStamps } from '../../../../packages/contracts/src/branding.js'
 import { publicPlanCatalog } from '../../../../packages/contracts/src/plan-catalog.js';
 import type { MerchantOnboardingSetup } from '../../../../packages/contracts/src/merchant-onboarding.js';
 import { SIGNUP_PLAN_KEY } from './MerchantSignup.js';
+import { GuideSays } from '../guide/GuideSays.js';
+import { ONBOARDING } from '../guide/guides.js';
 
 type Draft = {
   logo_id?: string | null;
@@ -212,6 +214,7 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
           </li>
         ))}
       </ol>
+      <GuideSays key={open} line={ONBOARDING[open]} lang={lang} />
       <section className="panel onboarding-step" aria-labelledby={'onboarding-step-' + open}>
         {open === 'name' && (
           <NameStep

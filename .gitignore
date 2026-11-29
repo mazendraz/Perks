@@ -11,6 +11,7 @@ playwright-report/
 
 # Private review reports; never committed.
 /audits/
+/audit-*/
 
 # Local screenshots and scratch files from AI-assisted reviews.
 /Claude outputs/

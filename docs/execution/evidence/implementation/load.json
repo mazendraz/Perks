@@ -1,11 +1,11 @@
 {
-  "at": "2026-11-22T12:26:44.460Z",
+  "at": "2026-11-29T12:07:53.324Z",
   "environment": "local PostgreSQL; Fastify inject; no HTTP/TLS or device latency",
   "purchases": 50,
   "concurrency": 20,
-  "totalMs": 1921.7213000000002,
-  "p50Ms": 559.0983999999999,
-  "p95Ms": 1033.9539000000002,
+  "totalMs": 1586.4347,
+  "p50Ms": 496.5798,
+  "p95Ms": 852.4291999999998,
   "gateMs": 3000,
   "state": {
     "balance": 0,

@@ -19,6 +19,7 @@ import fastifyStatic from '@fastify/static';
 import { readConfig } from '../apps/api/src/config.js';
 import { buildApp } from '../apps/api/src/server.js';
 import { hashPassword } from '../apps/api/src/passwords.js';
+import { TAB_HINTS } from '../apps/web/src/guide/guides.js';
 const c = readConfig(),
   database = new URL(c.DATABASE_MIGRATOR_URL!);
 assert.ok(['development', 'test'].includes(c.APP_ENV));
@@ -153,6 +154,18 @@ async function login(page: Page, email: string) {
 }
 async function watch(context: BrowserContext) {
   await context.addInitScript('window.__name = function(value) { return value; }');
+  // The mascot guide counts as already seen, so its entrance animation never skews the layout and
+  // touch-target measurements of the screen underneath.
+  await context.addInitScript(
+    (seen) => localStorage.setItem('perks-guide-progress', seen),
+    JSON.stringify(
+      Object.fromEntries(
+        ['tour:merchant', 'tour:cashier', ...Object.keys(TAB_HINTS).map((t) => 'hint:' + t)].map(
+          (id) => [id, 'skipped'],
+        ),
+      ),
+    ),
+  );
   await context.addInitScript(() => {
     const state = window as unknown as {
       policyViolations: string[];

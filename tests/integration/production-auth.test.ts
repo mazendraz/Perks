@@ -7,8 +7,7 @@ import { resolve } from 'node:path';
 import pg from 'pg';
 import { readConfig } from '../../apps/api/src/config.js';
 import { buildApp } from '../../apps/api/src/server.js';
-import { opaqueToken, tokenHash, totp } from '../../apps/api/src/crypto.js';
-import { openMfa } from '../../apps/api/src/mfa.js';
+import { opaqueToken, tokenHash } from '../../apps/api/src/crypto.js';
 
 const c = readConfig(),
   db = new pg.Client({ connectionString: c.DATABASE_MIGRATOR_URL });
@@ -140,135 +139,22 @@ test('production team password login/change/reset use secure cookies and expose 
   assert.equal((await login(u.email)).statusCode, 200);
 });
 
-test('every platform role requires MFA in production, enrollment is session-bound and recovery codes work once', async () => {
+test('platform roles sign in with email and password only, with no MFA step, in production', async () => {
   for (const role of ['platform_admin', 'platform_support']) {
     const u = await register(role),
-      signed = await login(u.email),
-      h = headers(signed);
+      h = headers(await login(u.email));
     const session = (await app.inject({ url: '/api/v1/session', headers: h })).json();
-    assert.equal(session.user.mfaRequired, true);
-    for (const url of [
-      '/api/v1/platform/admins',
-      '/api/v1/platform/provisioning-drafts',
-      '/api/v1/platform/health',
-    ]) {
-      const result = await app.inject({ url, headers: h });
-      assert.equal(result.statusCode, 403);
-      assert.equal(result.json().error.code, 'MFA_REQUIRED');
-    }
-    const setup = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/mfa/setup',
-      headers: h,
-      payload: { currentPassword: password },
-    });
-    assert.equal(setup.statusCode, 200, setup.body);
-    assert.match(setup.json().qrDataUrl, /^data:image\/png;base64,/);
-    const stored = (
-      await db.query('SELECT secret_encrypted FROM mfa_enrollments WHERE user_id=$1', [u.id])
-    ).rows[0].secret_encrypted;
-    const secret = openMfa(stored, c.AUTH_PEPPER);
-    assert.ok(!stored.includes(secret));
-    const code = totp(secret, Math.floor(Date.now() / 30000));
-    const other = await login(u.email),
-      otherHeaders = headers(other);
-    assert.equal(
-      (
-        await app.inject({
-          method: 'POST',
-          url: '/api/v1/auth/mfa/confirm',
-          headers: otherHeaders,
-          payload: { code },
-        })
-      ).statusCode,
-      401,
-    );
-    const confirmed = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/mfa/confirm',
-      headers: h,
-      payload: { code },
-    });
-    assert.equal(confirmed.statusCode, 200, confirmed.body);
-    const codes: string[] = confirmed.json().recoveryCodes;
-    assert.equal(codes.length, 10);
-    assert.equal(new Set(codes).size, 10);
-    assert.equal(
-      (await app.inject({ url: '/api/v1/session', headers: otherHeaders })).statusCode,
-      401,
-    );
-    assert.equal(
-      (await app.inject({ url: '/api/v1/session', headers: h })).json().user.mfaVerified,
-      true,
-    );
-    assert.equal(
-      (
-        await app.inject({
-          method: 'POST',
-          url: '/api/v1/auth/mfa/verify',
-          headers: h,
-          payload: { code },
-        })
-      ).statusCode,
-      401,
-    );
+    assert.equal(session.user.mfaRequired, false);
+    const admins = await app.inject({ url: '/api/v1/platform/admins', headers: h });
+    if (role === 'platform_admin') assert.equal(admins.statusCode, 200, admins.body);
+    else assert.equal(admins.json().error.code, 'FORBIDDEN');
     if (role === 'platform_admin')
-      assert.equal(
-        (await app.inject({ url: '/api/v1/platform/admins', headers: h })).statusCode,
-        200,
-      );
-    else
-      assert.equal(
-        (await app.inject({ url: '/api/v1/platform/admins', headers: h })).json().error.code,
-        'FORBIDDEN',
-      );
-    const next = headers(await login(u.email));
-    const recover = () =>
-      app.inject({
-        method: 'POST',
-        url: '/api/v1/auth/mfa/recover',
-        headers: next,
-        payload: { code: codes[0] },
-      });
-    const attempts = await Promise.all([recover(), recover()]);
-    assert.deepEqual(attempts.map((r) => r.statusCode).sort(), [200, 401]);
-    const hashes = (
-      await db.query('SELECT code_hash,used_at FROM mfa_recovery_codes WHERE user_id=$1', [u.id])
-    ).rows;
-    assert.equal(hashes.filter((row) => row.used_at).length, 1);
-    assert.ok(hashes.every((row) => !codes.includes(row.code_hash)));
-    const events = (
-      await db.query(
-        "SELECT action,detail FROM audit_events WHERE actor_id=$1 AND action LIKE 'auth.mfa.%'",
-        [u.id],
-      )
-    ).rows;
-    assert.ok(events.some((event) => event.action === 'auth.mfa.enrolled'));
-    assert.ok(events.some((event) => event.action === 'auth.mfa.recovered'));
-    assert.ok(!JSON.stringify(events).includes(secret));
-    assert.ok(codes.every((code) => !JSON.stringify(events).includes(code)));
-    const wrongCsrf = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/mfa/setup',
-      headers: { ...next, 'x-csrf-token': 'wrong' },
-      payload: { currentPassword: password },
-    });
-    assert.equal(wrongCsrf.statusCode, 403);
-    assert.equal(
-      (
-        await app.inject({
-          method: 'POST',
-          url: '/api/v1/auth/mfa/setup',
-          headers: headers(await login(u.email)),
-          payload: { currentPassword: password },
-        })
-      ).json().error.code,
-      'MFA_REQUIRED',
-    );
+      for (const url of ['/api/v1/platform/provisioning-drafts', '/api/v1/platform/health'])
+        assert.notEqual((await app.inject({ url, headers: h })).json().error?.code, 'MFA_REQUIRED');
   }
 });
 
-test('platform and staff password sessions have hard privilege lifetimes and cannot renew expired sessions', async () => {
+test('platform and staff password sessions last a year and cannot renew past it', async () => {
   for (const role of ['platform_admin', 'owner', 'cashier']) {
     const u = await register(role),
       signed = await login(u.email);
@@ -279,9 +165,9 @@ test('platform and staff password sessions have hard privilege lifetimes and can
         [u.id],
       )
     ).rows[0];
-    assert.equal(row.ttl, role === 'platform_admin' ? 12 * 3600 : 7 * 86400);
+    assert.equal(row.ttl, 365 * 86400);
     await db.query(
-      "UPDATE sessions SET created_at=now()-interval '8 days',expires_at=now()+interval '1 day' WHERE id=$1",
+      "UPDATE sessions SET created_at=now()-interval '366 days',expires_at=now()+interval '1 day' WHERE id=$1",
       [row.id],
     );
     assert.equal(

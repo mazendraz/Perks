@@ -5,13 +5,17 @@ import { requestPortal, portalCookies, portalAllowed } from './portal-auth.js';
 import { authenticated } from './actor.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { deployed, type Config } from './config.js';
+import { type Config } from './config.js';
 import { mfaModule } from './mfa.js';
 import { type Actor, type Pools, transaction } from './db.js';
 import { keyedHash, opaqueToken, otpCode, safeEqual, tokenHash } from './crypto.js';
 import { requireCondition } from './errors.js';
 import { readLocalMailbox } from './mail/mailer.js';
 import { issueDeviceSession, deviceCookie } from './customer-auth/device-auth.js';
+
+// Staff and admin stay signed in for a year (browsers cap cookies at 400 days). Changing the
+// password, disabling the account or signing out its sessions still ends them at once.
+const STAFF_SESSION_SECONDS = 365 * 86400;
 declare module 'fastify' {
   interface FastifyRequest {
     sessionCookieName: string;
@@ -87,11 +91,11 @@ export function authModule(app: FastifyInstance, pools: Pools, c: Config) {
       return;
     }
     const policies = [row.portal, row.current_portal];
-    const hardTtl = policies.includes('platform')
-      ? 12 * 3600
-      : policies.some((value) => value === 'merchant' || value === 'cashier')
-        ? 7 * 86400
-        : 30 * 86400;
+    const hardTtl = policies.some(
+      (value) => value === 'platform' || value === 'merchant' || value === 'cashier',
+    )
+      ? STAFF_SESSION_SECONDS
+      : 30 * 86400;
     if (row.auth_method === 'password' && hardTtl) {
       const cap = new Date(row.created_at.getTime() + hardTtl * 1000);
       if (cap <= new Date()) {
@@ -115,7 +119,8 @@ export function authModule(app: FastifyInstance, pools: Pools, c: Config) {
       mfaAt: row.mfa_at,
       authMethod: row.auth_method,
       locale: row.preferred_locale,
-      mfaRequired: deployed(c) && ['platform_admin', 'platform_support'].includes(row.global_role),
+      // Product decision (2026-11-29): sign-in is email and password only, for every role.
+      mfaRequired: false,
       passwordChangeRequired: row.auth_method === 'password' && row.password_must_change === true,
       csrfHash: row.csrf_hash,
     };
@@ -148,16 +153,6 @@ export function authModule(app: FastifyInstance, pools: Pools, c: Config) {
       const csrf = String(req.headers['x-csrf-token'] || '');
       requireCondition(csrf && safeEqual(tokenHash(csrf), row.csrf_hash), 'CSRF_REJECTED', 403);
     }
-    if (
-      req.actor.mfaRequired &&
-      !req.url.startsWith('/api/v1/auth/') &&
-      req.url.split('?')[0] !== '/api/v1/session'
-    )
-      requireCondition(
-        row.mfa_at && Date.now() - row.mfa_at.getTime() < 900000,
-        'MFA_REQUIRED',
-        403,
-      );
     // Security M4: until an admin/owner-set password is replaced, only the auth routes
     // (password change, MFA, logout) and the session read are available.
     requireCondition(
@@ -198,8 +193,7 @@ export function authModule(app: FastifyInstance, pools: Pools, c: Config) {
     requireCondition(primary, 'INVALID_CREDENTIALS', 401);
     if (!portal) portal = primary;
     requireCondition(method !== 'password' || portal !== 'customer', 'PORTAL_ACCESS_REQUIRED', 403);
-    if (method === 'password')
-      ttl = primary === 'platform' ? 12 * 3600 : primary === 'customer' ? 30 * 86400 : 7 * 86400;
+    if (method === 'password') ttl = primary === 'customer' ? 30 * 86400 : STAFF_SESSION_SECONDS;
     const names = portalCookies(c, portal);
     requireCondition(await portalAllowed(pools, context, portal), 'PORTAL_ACCESS_REQUIRED', 403);
     const token = opaqueToken(),

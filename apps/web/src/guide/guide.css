@@ -90,6 +90,10 @@
 .guide-card[hidden] {
   display: none;
 }
+/* A form or sheet is open: step aside so the guide never covers its buttons. */
+body:has([aria-modal='true']:not(.guide-card)) .guide-card {
+  display: none;
+}
 /* The target sits at the bottom of the screen: talk from the top instead. */
 .guide-card-top {
   inset-block-end: auto;
@@ -150,12 +154,13 @@
 }
 .guide-close {
   position: absolute;
-  inset-block-start: 8px;
-  inset-inline-end: 8px;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
   display: grid;
   place-items: center;
-  inline-size: 32px;
-  block-size: 32px;
+  /* A full 44px touch target; the round hover shape stays where the 32px one was. */
+  inline-size: 44px;
+  block-size: 44px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -165,6 +170,10 @@
 .guide-close:hover {
   background: #f0f0f4;
   color: var(--ink, #181b38);
+}
+/* The guide's answers are tapped at a counter: full-size touch targets on every phone. */
+.guide-card .text-button {
+  min-block-size: 44px;
 }
 .guide-count {
   position: absolute;

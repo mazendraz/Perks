@@ -6,11 +6,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { readConfig } from '../apps/api/src/config.js';
 import { hashPassword } from '../apps/api/src/passwords.js';
-import { openMfa } from '../apps/api/src/mfa.js';
-import { totp } from '../apps/api/src/crypto.js';
 import { runOne } from '../apps/worker/src/runner.js';
 import { buildApp } from '../apps/api/src/server.js';
 import { cardTemplates, templateCategory } from '../packages/contracts/src/branding.js';
+import { TAB_HINTS } from '../apps/web/src/guide/guides.js';
 // The customer's own card, not the copy inside the stamp celebration overlay.
 const mainCardFilled = '.loyalty-card:not(.stamp-moment-card *) .stamp-dots .filled';
 
@@ -63,6 +62,18 @@ async function context() {
   const x = await browser.newContext({ baseURL: origin, viewport: { width: 1365, height: 900 } });
   x.setDefaultTimeout(15000);
   await x.addInitScript(() => localStorage.setItem('nuqta-language', 'en'));
+  // These journeys test the work itself, so the mascot guide counts as already seen (its own
+  // first-visit prompt and tab hints would otherwise float over the screens being driven).
+  await x.addInitScript(
+    (seen) => localStorage.setItem('perks-guide-progress', seen),
+    JSON.stringify(
+      Object.fromEntries(
+        ['tour:merchant', 'tour:cashier', ...Object.keys(TAB_HINTS).map((t) => 'hint:' + t)].map(
+          (id) => [id, 'skipped'],
+        ),
+      ),
+    ),
+  );
   // Diagnostics only: requests still open when a step times out (path only, never query or body).
   x.on('request', (request) => inFlight.set(request, Date.now()));
   x.on('requestfinished', (request) => inFlight.delete(request));
@@ -1645,54 +1656,11 @@ try {
   ok(
     'The platform resets the existing owner account from Preview, invalidates the old owner session and restores sign-in with the new password',
   );
-  // Exercise the real MFA setup UI without imposing production MFA on the local demo.
-  // Only the session response flag is overridden; setup/confirm/recovery hit the real API.
-  await ap.route('**/api/v1/session', async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    if (body.user) body.user.mfaRequired = true;
-    await route.fulfill({ response, json: body });
-  });
+  // Sign-in is email and password only: the platform opens straight to its work, no code step.
   await navigateTo(ap, '/platform');
-  await ap.getByRole('heading', { name: 'Set up your authenticator', exact: true }).waitFor();
-  await screenshot(ap, 'platform-mfa-en');
-  await ap.setViewportSize({ width: 390, height: 844 });
-  await ap.getByRole('button', { name: 'العربية', exact: true }).click();
-  await ap.getByRole('heading', { name: 'جهّز تطبيق التحقق', exact: true }).waitFor();
-  assert.ok(await ap.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-  await screenshot(ap, 'platform-mfa-ar-mobile');
-  await ap.getByRole('button', { name: 'English', exact: true }).click();
-  await ap.getByLabel('Current password', { exact: true }).fill(testPassword);
-  await ap.getByRole('button', { name: 'Show authenticator QR', exact: true }).click();
-  const setupQr = ap.getByAltText('Authenticator setup QR', { exact: true });
-  await setupQr.evaluate((img: HTMLImageElement) => img.decode());
-  assert.ok(await setupQr.evaluate((img: HTMLImageElement) => img.naturalWidth > 0));
-  const mfaSecret = (
-    await db.query('SELECT secret_encrypted FROM mfa_enrollments WHERE user_id=$1', [adminId])
-  ).rows[0].secret_encrypted;
-  await ap
-    .getByLabel('Authenticator code', { exact: true })
-    .fill(totp(openMfa(mfaSecret, c.AUTH_PEPPER), Math.floor(Date.now() / 30000)));
-  await ap.getByRole('button', { name: 'Verify identity', exact: true }).click();
-  await ap.getByRole('heading', { name: 'Save your recovery codes', exact: true }).waitFor();
-  assert.equal(await ap.locator('.mfa-recovery-codes code').count(), 10);
-  const recoveryCode = await ap.locator('.mfa-recovery-codes code').first().innerText();
-  assert.ok(await ap.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-  await ap.getByRole('button', { name: 'I saved the codes. Continue', exact: true }).click();
   await ap.getByRole('button', { name: 'New merchant', exact: true }).waitFor();
-  await db.query("UPDATE sessions SET mfa_at=now()-interval '16 minutes' WHERE user_id=$1", [
-    adminId,
-  ]);
-  await reloadPage(ap);
-  await ap.getByRole('heading', { name: 'Verify your identity', exact: true }).waitFor();
-  await ap.getByRole('button', { name: 'Use a recovery code', exact: true }).click();
-  await ap.getByLabel('Unused recovery code', { exact: true }).fill(recoveryCode);
-  await ap.getByRole('button', { name: 'Verify identity', exact: true }).click();
-  await ap.getByRole('button', { name: 'New merchant', exact: true }).waitFor();
-  await ap.unroute('**/api/v1/session');
-  ok(
-    'Platform MFA setup renders in Arabic/English, decodes its real QR, presents ten recovery codes and resumes with a one-use code; no secrets are written to evidence',
-  );
+  assert.equal(await ap.getByLabel('Authenticator code', { exact: true }).count(), 0);
+  ok('The platform admin works right after email and password sign-in, with no MFA step');
   await db.query(
     "UPDATE sessions SET expires_at=clock_timestamp()-interval '1 second' WHERE user_id=$1",
     [customerSession.user.id],

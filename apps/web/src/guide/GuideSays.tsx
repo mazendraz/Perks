@@ -1,21 +1,33 @@
 import type { Language } from '../../../../packages/contracts/src/index.js';
-import { Mascot } from '../features/Mascot.js';
+import { Mascot, mascotSpeaking } from '../features/Mascot.js';
 import type { GuideLine } from './guides.js';
 
-/** The voice setting chosen in "Ask Perks" on the dashboard (on unless turned off). */
-const dashboardVoiceOff = () => {
+const read = (key: string) => {
   try {
-    return localStorage.getItem('perks-guide-voice:merchant') === 'off';
+    return localStorage.getItem(key);
   } catch {
-    return false;
+    return null;
   }
 };
+const heardKey = (voice: string) => 'perks-voice-heard:' + voice;
 
-/** The mascot saying one line inside a page (new-shop setup, the setup checklist). */
+/**
+ * The mascot saying one line inside a page (sign-up, new-shop setup, the setup checklist).
+ * He says it aloud the first time only; after that the line is shown with a replay button,
+ * so the dashboard does not talk on every visit. He never talks over a guide card.
+ */
 export function GuideSays({ line, lang }: { line: GuideLine; lang: Language }) {
+  const muted = read('perks-guide-voice:merchant') === 'off';
+  const autoplay = !read(heardKey(line.voice)) && !mascotSpeaking();
+  if (autoplay && !muted)
+    try {
+      localStorage.setItem(heardKey(line.voice), '1');
+    } catch {
+      /* Private mode: he may say it again next time. */
+    }
   return (
     <div className="guide-inline">
-      <Mascot mood={line.mood} line={line.voice} lang={lang} muted={dashboardVoiceOff()}>
+      <Mascot mood={line.mood} line={line.voice} lang={lang} muted={muted} autoplay={autoplay}>
         {lang === 'ar' ? line.ar : line.en}
       </Mascot>
     </div>

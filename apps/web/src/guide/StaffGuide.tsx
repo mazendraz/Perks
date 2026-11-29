@@ -239,6 +239,9 @@ export function StaffGuide({
     else setMode(null);
   };
 
+  // Leaving the screen (or signing out) silences him.
+  useEffect(() => () => hush(), []);
+
   // Escape closes whatever the mascot is showing.
   useEffect(() => {
     if (!mode) return;
@@ -572,7 +575,7 @@ const GuideCard = forwardRef<
               type="button"
               className="guide-replay"
               aria-label={ar ? 'اسمعها تاني' : 'Play again'}
-              onClick={() => speak()}
+              onClick={() => speak(true)}
             >
               <Icon name="refresh" size={14} />
             </button>

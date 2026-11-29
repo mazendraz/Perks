@@ -310,7 +310,9 @@ test('distributed password failures reach the aggregate threshold without trusti
   ).rows[0];
   assert.equal(guard.failures, 20);
   assert.ok(guard.locked_until > new Date());
-  assert.equal((await login(u.email)).statusCode, 401);
+  const locked = await login(u.email);
+  assert.equal(locked.statusCode, 429);
+  assert.equal(locked.json().error.code, 'LOGIN_LOCKED');
   assert.equal(
     (
       await db.query(

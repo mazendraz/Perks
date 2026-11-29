@@ -40,18 +40,22 @@ async function signIn(email: string, password: string, expected = 200, remoteAdd
     'x-csrf-token': r.json().csrfToken as string,
   };
 }
-// Security M4: a password set by an admin/owner only unlocks the password change itself.
+// A password set by an admin/owner works straight away (no forced change); the holder can still
+// replace it with one of their own whenever they like.
 async function adopt(email: string, assigned: string, own: string) {
-  const forced = await signIn(email, assigned);
-  const session = await app.inject({ url: '/api/v1/session', headers: forced });
-  assert.equal(session.json().user.passwordChangeRequired, true);
-  const blocked = await app.inject({ url: '/api/v1/merchants/' + mid + '/staff', headers: forced });
-  assert.equal(blocked.statusCode, 403);
-  assert.equal(blocked.json().error.code, 'PASSWORD_CHANGE_REQUIRED');
+  const assignedSession = await signIn(email, assigned);
+  const session = await app.inject({ url: '/api/v1/session', headers: assignedSession });
+  assert.equal(session.json().user.passwordChangeRequired, false);
+  const works = await app.inject({
+    url: '/api/v1/merchants/' + mid + '/staff',
+    headers: assignedSession,
+  });
+  // A cashier may still be refused the staff list by role, but never for the password.
+  assert.notEqual(works.json().error?.code, 'PASSWORD_CHANGE_REQUIRED', works.body);
   const changed = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/password/change',
-    headers: forced,
+    headers: assignedSession,
     payload: { currentPassword: assigned, password: own },
   });
   assert.equal(changed.statusCode, 200, changed.body);
@@ -203,7 +207,7 @@ test('admin and owner reset only authorized credentials; stale versions, replay,
   assert.equal((await app.inject({ url: '/api/v1/session', headers: cash })).statusCode, 401);
   assert.equal((await app.inject({ url: '/api/v1/session', headers: another })).statusCode, 401);
   await signIn(cashEmail, cashOwn, 401);
-  // The owner-chosen replacement must be changed before the cashier can work.
+  // The owner-chosen replacement works at once; the cashier then picks their own.
   cash = await adopt(cashEmail, replacement, cashOwn + '-2');
   const current = (await security(owner)).find((a) => a.id === cashId)!;
   // +1 for the owner reset, +1 for the cashier replacing the owner-set password.

@@ -31,6 +31,9 @@ export function PasswordField({
           maxLength={128}
           {...input}
           type={visible ? 'text' : 'password'}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
         />
         <button
           type="button"

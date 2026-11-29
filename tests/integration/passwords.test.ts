@@ -141,10 +141,11 @@ test('signup cannot set roles or take over an existing account; password users c
 });
 test('failed passwords lock their email/IP pair without locking the legitimate user on a different IP', async () => {
   const actor = await register();
+  // Five wrong guesses lock the pair; after that the answer says "locked", not "wrong".
   for (let i = 0; i < 10; i++) {
     const r = await login(actor.email, 'wrong password');
-    assert.equal(r.statusCode, 401);
-    assert.equal(r.json().error.code, 'INVALID_CREDENTIALS');
+    assert.equal(r.statusCode, i < 5 ? 401 : 429);
+    assert.equal(r.json().error.code, i < 5 ? 'INVALID_CREDENTIALS' : 'LOGIN_LOCKED');
   }
   const pair = (
     await db.query('SELECT failures,locked_until FROM password_login_ip_guards WHERE email=$1', [
@@ -280,12 +281,21 @@ test('an account-wide lock from distributed failures does not lock out an addres
   assert.ok(guard.locked_until > new Date());
   // Known address: still allowed with the right password.
   assert.equal((await loginFrom(email, '198.51.100.7')).statusCode, 200);
-  // Unknown address: the aggregate lock still applies, even with the right password.
-  assert.equal((await loginFrom(email, '198.51.100.8')).statusCode, 401);
+  // Unknown address: the aggregate lock still applies, even with the right password, and says
+  // it is a lock rather than a wrong password.
+  const lockedOut = await loginFrom(email, '198.51.100.8');
+  assert.equal(lockedOut.statusCode, 429);
+  assert.equal(lockedOut.json().error.code, 'LOGIN_LOCKED');
   // The known address keeps its own per-address lock.
   for (let i = 0; i < 5; i++)
     assert.equal((await loginFrom(email, '198.51.100.7', 'wrong guess')).statusCode, 401);
-  assert.equal((await loginFrom(email, '198.51.100.7')).statusCode, 401);
+  assert.equal((await loginFrom(email, '198.51.100.7')).statusCode, 429);
+});
+test('a password pasted with a stray space or line break at either end still signs in', async () => {
+  const email = 'pw-trim-' + randomUUID() + '@nuqta.test';
+  await createPasswordUser(db, email, password, 'owner');
+  assert.equal((await loginFrom(email, '198.51.100.20', ' ' + password + '\n')).statusCode, 200);
+  assert.equal((await loginFrom(email, '198.51.100.21', password + 'x')).statusCode, 401);
 });
 test('password hashing never holds an auth-pool transaction open', async () => {
   const email = 'pw-pool-' + randomUUID() + '@nuqta.test';

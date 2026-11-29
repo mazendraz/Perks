@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { passwordEnabled, type Config } from './config.js';
 import { transaction, type DB, type Pools } from './db.js';
 import { authenticated } from './actor.js';
-import { requireCondition } from './errors.js';
+import { AppError, requireCondition } from './errors.js';
 import { keyedHash, opaqueToken, otpCode, safeEqual, tokenHash } from './crypto.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
@@ -86,38 +86,48 @@ export function passwordAuth(app: FastifyInstance, pools: Pools, c: Config, issu
           | undefined;
         return { blocked: false as const, delayMs, user: u };
       });
+      // A locked account says so plainly instead of "wrong password", so someone typing the right
+      // password knows to wait or reset. The guard rows exist for any address, so this reveals
+      // nothing about which emails have accounts.
+      if (checked.blocked) {
+        await setTimeout(checked.delayMs);
+        throw new AppError('LOGIN_LOCKED', 429);
+      }
+      // A password copied from a chat often carries a stray space or line break at either end.
+      // New passwords are stored trimmed (hashPassword), so the trimmed form is tried too.
+      const trimmed = p.password.trim();
       const correct =
-        !checked.blocked &&
-        (await verifyPassword(p.password, checked.user?.password_hash, c.AUTH_PEPPER));
-      const result = checked.blocked
-        ? { user: null, delayMs: checked.delayMs }
-        : await transaction(pools.authPool, async (db) => {
-            const u = checked.user;
-            // The account may have changed while hashing: only the same credential counts.
-            const current =
-              correct && u
-                ? (
-                    await db.query(
-                      "SELECT id,password_version FROM users WHERE id=$1 AND status='active' AND password_version=$2 AND password_hash IS NOT DISTINCT FROM $3 FOR SHARE",
-                      [u.id, u.password_version, u.password_hash],
-                    )
-                  ).rows[0]
-                : undefined;
-            if (!current) return failed(db, p.email, ipHash, checked.delayMs);
-            await db.query('DELETE FROM password_login_ip_guards WHERE email=$1 AND ip_hash=$2', [
-              p.email,
-              ipHash,
-            ]);
-            await db.query(
-              `INSERT INTO password_login_known_addresses(email,ip_hash) VALUES($1,$2)
+        (await verifyPassword(p.password, checked.user?.password_hash, c.AUTH_PEPPER)) ||
+        (!!trimmed &&
+          trimmed !== p.password &&
+          (await verifyPassword(trimmed, checked.user?.password_hash, c.AUTH_PEPPER)));
+      const result = await transaction(pools.authPool, async (db) => {
+        const u = checked.user;
+        // The account may have changed while hashing: only the same credential counts.
+        const current =
+          correct && u
+            ? (
+                await db.query(
+                  "SELECT id,password_version FROM users WHERE id=$1 AND status='active' AND password_version=$2 AND password_hash IS NOT DISTINCT FROM $3 FOR SHARE",
+                  [u.id, u.password_version, u.password_hash],
+                )
+              ).rows[0]
+            : undefined;
+        if (!current) return failed(db, p.email, ipHash, checked.delayMs);
+        await db.query('DELETE FROM password_login_ip_guards WHERE email=$1 AND ip_hash=$2', [
+          p.email,
+          ipHash,
+        ]);
+        await db.query(
+          `INSERT INTO password_login_known_addresses(email,ip_hash) VALUES($1,$2)
                ON CONFLICT(email,ip_hash) DO UPDATE SET last_success_at=clock_timestamp()`,
-              [p.email, ipHash],
-            );
-            const locale = req.headers['x-nuqta-language'];
-            if (locale === 'ar' || locale === 'en')
-              await db.query('UPDATE users SET preferred_locale=$2 WHERE id=$1', [u!.id, locale]);
-            return { user: current as { id: string; password_version: number }, delayMs: 0 };
-          });
+          [p.email, ipHash],
+        );
+        const locale = req.headers['x-nuqta-language'];
+        if (locale === 'ar' || locale === 'en')
+          await db.query('UPDATE users SET preferred_locale=$2 WHERE id=$1', [u!.id, locale]);
+        return { user: current as { id: string; password_version: number }, delayMs: 0 };
+      });
       if (result.delayMs) await setTimeout(result.delayMs);
       const user = result.user;
       requireCondition(user, 'INVALID_CREDENTIALS', 401);

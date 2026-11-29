@@ -121,6 +121,10 @@ const messages: Record<string, Line> = {
     'الإيميل أو الباسورد مش مظبوط. راجعهم، أو اعمل باسورد جديد من "نسيت كلمة المرور؟".',
     'The email or password is not right. Check them, or reset your password.',
   ],
+  LOGIN_LOCKED: [
+    'الحساب اتقفل ربع ساعة علشان محاولات غلط كتير. استنى شوية وجرّب تاني، أو اعمل باسورد جديد من "نسيت كلمة المرور؟".',
+    'Too many wrong tries, so sign-in is paused for 15 minutes. Wait and try again, or reset your password.',
+  ],
   ACCOUNT_UNAVAILABLE: [
     'الإيميل ده عليه حساب بالفعل. سجّل دخولك، أو اعمل باسورد جديد من "نسيت كلمة المرور؟".',
     'This email already has an account. Sign in or reset your password.',

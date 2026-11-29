@@ -417,6 +417,9 @@ export function AccountSecurity({
                       <div className="password-control">
                         <input
                           type={visible ? 'text' : 'password'}
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
                           aria-label={ar ? 'الباسورد الجديد' : 'New password'}
                           autoComplete="new-password"
                           dir="ltr"
@@ -449,6 +452,9 @@ export function AccountSecurity({
                       {ar ? 'تأكيد الباسورد' : 'Confirm password'}
                       <input
                         type={visible ? 'text' : 'password'}
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
                         aria-label={ar ? 'تأكيد الباسورد' : 'Confirm password'}
                         autoComplete="new-password"
                         dir="ltr"

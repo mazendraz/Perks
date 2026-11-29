@@ -217,6 +217,9 @@ export function Login({
                     aria-label={ar ? 'كلمة المرور' : 'Password'}
                     required
                     type={visible ? 'text' : 'password'}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     autoComplete="current-password"
                     maxLength={128}
                     value={password}

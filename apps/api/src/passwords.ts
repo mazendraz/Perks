@@ -24,7 +24,9 @@ async function derive(password: string, salt: Buffer, pepper: string) {
     active--;
   }
 }
-export async function hashPassword(password: string, pepper: string) {
+export async function hashPassword(input: string, pepper: string) {
+  // Spaces at either end are almost always a copy-paste accident, never part of the intent.
+  const password = input.trim();
   assertPasswordPolicy(password);
   const salt = randomBytes(16),
     key = await derive(password, salt, pepper);

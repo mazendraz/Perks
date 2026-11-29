@@ -13,6 +13,7 @@ import {
   waitForInstallPrompt,
 } from '../install-prompt.js';
 import { Mascot, primeLine, sayLine } from './Mascot.js';
+import { INSTALL } from '../guide/guides.js';
 import './install-app.css';
 
 const appName: Record<Portal, { ar: string; en: string }> = {
@@ -59,10 +60,21 @@ function device(ua = navigator.userAgent, touch = navigator.maxTouchPoints) {
     iphone: /iPhone|iPod/.test(ua),
     // Safari itself, not Chrome/Firefox/Edge on iOS (their Share button sits elsewhere).
     iosSafari: ios && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua),
+    // A computer: where "add to home screen" means installing the site as an app.
+    desktop: !ios && !android && !/Mobile|Tablet/i.test(ua),
+    browser: /Edg\//.test(ua)
+      ? ('edge' as const)
+      : /OPR\/|Firefox\//.test(ua)
+        ? ('other' as const)
+        : /Chrome\//.test(ua)
+          ? ('chrome' as const)
+          : /Safari\//.test(ua)
+            ? ('safari' as const)
+            : ('other' as const),
   };
 }
 
-type Guide = 'ios' | 'inapp' | 'menu';
+type Guide = 'ios' | 'inapp' | 'menu' | 'desktop';
 const DONE_MS = 3000;
 
 /** "Add to home screen" for any portal: one tap where the browser allows it, the mascot elsewhere. */
@@ -106,14 +118,14 @@ export function InstallAppButton({ lang, portal }: { lang: Language; portal: Por
         const outcome = await promptInstall(portal);
         if (outcome === 'accepted') {
           setDone('shown');
-          sayLine('done', lang, setCheering);
+          sayLine(INSTALL.done.voice, lang, setCheering);
         }
         // Declined: the offer simply stays.
         if (outcome) return;
       }
-      setGuide('menu');
+      setGuide(device().desktop ? 'desktop' : 'menu');
     } catch {
-      setGuide('menu');
+      setGuide(device().desktop ? 'desktop' : 'menu');
     } finally {
       setBusy(false);
     }
@@ -129,12 +141,10 @@ export function InstallAppButton({ lang, portal }: { lang: Language; portal: Por
             aria-hidden="true"
           />
           <p>
-            <strong>{ar ? 'تمام! اتضاف' : 'Done! It is added'}</strong>
-            <span>
-              {ar
-                ? `هتلاقي «${name}» على الشاشة الرئيسية.`
-                : `You will find ${name} on your home screen.`}
-            </span>
+            <strong lang="ar" dir="rtl">
+              تمام! اتضاف
+            </strong>
+            <span lang="ar" dir="rtl">{`هتلاقي «${appName[portal].ar}» على الشاشة الرئيسية.`}</span>
           </p>
         </div>
       ) : (
@@ -200,7 +210,6 @@ function InstallGuide({
       /* Clipboard blocked: the link is still shown for a long-press copy. */
     }
   };
-  const browser = d.ios ? 'Safari' : 'Chrome';
   const last = kind !== 'ios' || step === 1;
 
   // On <body>, so nothing on the page (like the fanned card deck) can paint over the sheet.
@@ -229,35 +238,26 @@ function InstallGuide({
 
         {kind === 'ios' && step === 0 && (
           <>
-            <Mascot mood="share" line={d.iosSafari ? 'ios-share' : 'ios-share-other'} lang={lang}>
-              {d.iosSafari
-                ? ar
-                  ? 'دوس على زرار المشاركة تحت. لو مش باين، دوس على «•••» الأول.'
-                  : 'Tap the Share button below. Not there? Tap “•••” first.'
-                : ar
-                  ? 'دوس على زرار المشاركة في المتصفح.'
-                  : 'Tap the Share button in your browser.'}
-            </Mascot>
+            <Say line={INSTALL[d.iosSafari ? 'ios-share' : 'ios-share-other']} lang={lang} />
             <ShareArt lang={lang} />
           </>
         )}
         {kind === 'ios' && step === 1 && (
           <>
-            <Mascot mood="add" line="ios-add" lang={lang}>
-              {ar
-                ? 'انزل شوية واختار «إضافة إلى الشاشة الرئيسية»، وبعدين «إضافة». خلاص كده!'
-                : 'Scroll down, pick “Add to Home Screen”, then “Add”. That’s it!'}
-            </Mascot>
+            <Say line={INSTALL['ios-add']} lang={lang} />
             <AddArt lang={lang} />
           </>
         )}
-        {kind === 'inapp' && (
+        {(kind === 'inapp' || (kind === 'desktop' && d.browser === 'other')) && (
           <>
-            <Mascot mood="inapp" line={d.ios ? 'inapp-ios' : 'inapp-android'} lang={lang}>
-              {ar
-                ? `إنت فاتح الصفحة من جوه تطبيق تاني، ومنه مينفعش تضيفها. انسخ اللينك وافتحه في ${browser}.`
-                : `You opened this inside another app, which can't add it. Copy the link and open it in ${browser}.`}
-            </Mascot>
+            <Say
+              line={
+                kind === 'desktop'
+                  ? INSTALL['desktop-other']
+                  : INSTALL[d.ios ? 'inapp-ios' : 'inapp-android']
+              }
+              lang={lang}
+            />
             <div className="install-guide-link">
               <code dir="ltr">{location.host + location.pathname}</code>
               <button type="button" className="secondary small" onClick={() => void copy()}>
@@ -267,13 +267,10 @@ function InstallGuide({
             </div>
           </>
         )}
-        {kind === 'menu' && (
-          <Mascot mood="menu" line="menu" lang={lang}>
-            {ar
-              ? 'افتح قايمة المتصفح «⋮» واختار «تثبيت التطبيق» أو «إضافة للشاشة الرئيسية».'
-              : 'Open the browser menu “⋮” and choose “Install app” or “Add to Home screen”.'}
-          </Mascot>
+        {kind === 'desktop' && d.browser !== 'other' && (
+          <Say line={INSTALL[('desktop-' + d.browser) as 'desktop-chrome']} lang={lang} />
         )}
+        {kind === 'menu' && <Say line={INSTALL.menu} lang={lang} />}
 
         {kind === 'ios' && (
           <div className="install-guide-dots" aria-hidden="true">
@@ -341,5 +338,14 @@ function AddArt({ lang }: { lang: Language }) {
         {label}
       </span>
     </div>
+  );
+}
+
+/** The mascot saying one install step, in Arabic like everything he says. */
+function Say({ line, lang }: { line: (typeof INSTALL)[keyof typeof INSTALL]; lang: Language }) {
+  return (
+    <Mascot mood={line.mood} line={line.voice} lang={lang}>
+      {line.ar}
+    </Mascot>
   );
 }

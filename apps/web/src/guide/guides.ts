@@ -650,6 +650,92 @@ export const ONBOARDING: Record<
   },
 };
 
+/**
+ * The mascot's "add to home screen" guide (features/InstallCard.tsx). Always Arabic, like
+ * everything he says. {browser} is replaced with Safari or Chrome.
+ */
+export const INSTALL: Record<
+  | 'ios-share'
+  | 'ios-share-other'
+  | 'ios-add'
+  | 'inapp-ios'
+  | 'inapp-android'
+  | 'menu'
+  | 'done'
+  | 'desktop-chrome'
+  | 'desktop-edge'
+  | 'desktop-safari'
+  | 'desktop-other',
+  GuideLine
+> = {
+  'ios-share': {
+    voice: 'ios-share',
+    mood: 'share',
+    ar: 'دوس على زرار المشاركة اللي تحت. لو مش باين، دوس على التلات نقط «•••» الأول.',
+    en: 'Tap the Share button below. Not there? Tap “•••” first.',
+  },
+  'ios-share-other': {
+    voice: 'ios-share-other',
+    mood: 'share',
+    ar: 'دوس على زرار المشاركة في المتصفح.',
+    en: 'Tap the Share button in your browser.',
+  },
+  'ios-add': {
+    voice: 'ios-add',
+    mood: 'add',
+    ar: 'انزل شوية واختار «إضافة إلى الشاشة الرئيسية»، وبعدين «إضافة». خلاص كده!',
+    en: 'Scroll down, pick “Add to Home Screen”, then “Add”. That’s it!',
+  },
+  'inapp-ios': {
+    voice: 'inapp-ios',
+    mood: 'inapp',
+    ar: 'إنت فاتح الصفحة من جوه تطبيق تاني، ومنه مينفعش تضيفها. انسخ اللينك وافتحه في Safari.',
+    en: 'You opened this inside another app, which can’t add it. Copy the link and open it in Safari.',
+  },
+  'inapp-android': {
+    voice: 'inapp-android',
+    mood: 'inapp',
+    ar: 'إنت فاتح الصفحة من جوه تطبيق تاني، ومنه مينفعش تضيفها. انسخ اللينك وافتحه في Chrome.',
+    en: 'You opened this inside another app, which can’t add it. Copy the link and open it in Chrome.',
+  },
+  menu: {
+    voice: 'menu',
+    mood: 'menu',
+    ar: 'افتح قايمة المتصفح من التلات نقط «⋮»، واختار «تثبيت التطبيق».',
+    en: 'Open the browser menu “⋮” and choose “Install app”.',
+  },
+  done: {
+    voice: 'done',
+    mood: 'done',
+    ar: 'تمام! هتلاقي التطبيق على الشاشة الرئيسية.',
+    en: 'Done! You’ll find the app on your home screen.',
+  },
+  'desktop-chrome': {
+    voice: 'desktop-chrome',
+    mood: 'point-up',
+    ar: 'دوس على علامة التثبيت اللي في آخر شريط العنوان فوق. مش باينة؟ افتح التلات نقط «⋮» واختار «تثبيت».',
+    en: 'Click the install icon at the end of the address bar. Not there? Open “⋮” and choose “Install”.',
+  },
+  'desktop-edge': {
+    voice: 'desktop-edge',
+    mood: 'point-up',
+    ar: 'افتح التلات نقط «…» فوق، واختار «التطبيقات»، وبعدين «تثبيت الموقع ده كتطبيق».',
+    en: 'Open “…” at the top, choose “Apps”, then “Install this site as an app”.',
+  },
+  'desktop-safari': {
+    voice: 'desktop-safari',
+    mood: 'point-up',
+    ar: 'من قايمة «ملف» فوق، اختار «إضافة إلى Dock»، وهيبقى عندك زي أي برنامج.',
+    en: 'From the “File” menu at the top, choose “Add to Dock”. It then opens like any app.',
+  },
+  'desktop-other': {
+    voice: 'desktop-other',
+    mood: 'shrug',
+    ar: 'المتصفح ده مبيضيفش مواقع كتطبيق. انسخ اللينك وافتحه في Chrome أو Edge، وضيفه من هناك.',
+    en: 'This browser can’t add sites as apps. Copy the link, open it in Chrome or Edge and add it there.',
+  },
+};
+
 /** Every recordable line, grouped for the recording script. */
 export function allLines(): { group: string; line: GuideLine }[] {
   const out: { group: string; line: GuideLine }[] = [];
@@ -666,5 +752,6 @@ export function allLines(): { group: string; line: GuideLine }[] {
   for (const g of GUIDES) for (const s of g.steps) add(g.title.ar, s);
   for (const h of Object.values(TAB_HINTS)) add('تلميح أول مرة تفتح صفحة', h);
   for (const o of Object.values(ONBOARDING)) add('تجهيز محل جديد', o);
+  for (const i of Object.values(INSTALL)) add('إضافة التطبيق للشاشة الرئيسية', i);
   return out;
 }

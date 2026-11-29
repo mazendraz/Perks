@@ -747,7 +747,8 @@ function Workspace({
             key={session.user.id + ':' + guidePortal}
             portal={guidePortal}
             role={grant.role}
-            lang={lang}
+            // The mascot always talks Arabic, even on the English interface.
+            lang="ar"
             home={route === '/' + guidePortal}
           />
         )}

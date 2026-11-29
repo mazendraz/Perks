@@ -266,6 +266,8 @@ export function StaffGuide({
         type="button"
         className="guide-fab"
         data-guide="ask-perks"
+        dir={ar ? 'rtl' : 'ltr'}
+        lang={lang}
         data-open={mode?.kind === 'help' || undefined}
         aria-label={ar ? 'اسأل Perks: شرح خطوة بخطوة' : 'Ask Perks: step-by-step help'}
         aria-expanded={mode?.kind === 'help'}
@@ -565,6 +567,7 @@ const GuideCard = forwardRef<
       aria-label={ar ? 'Perks بيشرحلك' : 'Perks guide'}
       hidden={hidden}
       dir={ar ? 'rtl' : 'ltr'}
+      lang={lang}
     >
       <MascotSprite mood={mood} talking={talking} size={compact ? 64 : 84} className="guide-face" />
       <div className="guide-body">

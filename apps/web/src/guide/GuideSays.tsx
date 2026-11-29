@@ -12,7 +12,8 @@ const read = (key: string) => {
 const heardKey = (voice: string) => 'perks-voice-heard:' + voice;
 
 /**
- * The mascot saying one line inside a page (sign-up, new-shop setup, the setup checklist).
+ * The mascot saying one line inside a page (sign-up, new-shop setup, the setup checklist),
+ * always in Arabic like everything he says.
  * He says it aloud the first time only; after that the line is shown with a replay button,
  * so the dashboard does not talk on every visit. He never talks over a guide card.
  */
@@ -28,7 +29,7 @@ export function GuideSays({ line, lang }: { line: GuideLine; lang: Language }) {
   return (
     <div className="guide-inline">
       <Mascot mood={line.mood} line={line.voice} lang={lang} muted={muted} autoplay={autoplay}>
-        {lang === 'ar' ? line.ar : line.en}
+        {line.ar}
       </Mascot>
     </div>
   );

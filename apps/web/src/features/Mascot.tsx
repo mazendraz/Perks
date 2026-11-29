@@ -41,8 +41,11 @@ const voiceUrl = (line: MascotLine) => '/mascot/voice/' + line + '.mp3';
 const playerOn = (line: MascotLine) =>
   !!player && !player.paused && !player.ended && player.src.endsWith(voiceUrl(line));
 
-export const hasVoice = (line: MascotLine, lang: Language) =>
-  lang === 'ar' && MASCOT_VOICE.has(line);
+/**
+ * The mascot always speaks Arabic, whatever language the page is in: every Perks audience
+ * speaks Arabic. `lang` is kept so callers do not change if that ever does.
+ */
+export const hasVoice = (line: MascotLine, _lang?: Language) => MASCOT_VOICE.has(line);
 
 /** Call synchronously inside the tap that opens a guide, so its first line can be heard on iOS. */
 export function primeLine(line: MascotLine, lang: Language) {
@@ -194,7 +197,9 @@ export function Mascot({
     <div className="mascot-say">
       <MascotSprite mood={mood} talking={talking} />
       <div className="mascot-bubble" key={line}>
-        <p dir={ar ? 'rtl' : 'ltr'}>{children}</p>
+        <p dir="rtl" lang="ar">
+          {children}
+        </p>
         {voiced && (
           <button
             type="button"

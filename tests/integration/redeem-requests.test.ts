@@ -232,6 +232,18 @@ async function stamp(who: Customer, mode: 'auto' | 'approval') {
   const r = await scan(who);
   assert.equal(r.statusCode, 200, r.body);
   if (mode === 'auto') assert.equal(r.json().outcome, 'awarded', r.body);
+  else if (r.json().outcome === 'awarded')
+    // A card's first scan is stamped without the cashier, even in approval mode.
+    assert.equal(
+      (
+        await db.query(
+          "SELECT count(*)::int AS n FROM loyalty_transactions WHERE membership_id=$1 AND type='award' AND source IN ('scan','request','auto')",
+          [who.membership],
+        )
+      ).rows[0].n,
+      1,
+      r.body,
+    );
   else {
     assert.equal(r.json().outcome, 'pending', r.body);
     const d = await post(

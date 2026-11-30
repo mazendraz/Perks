@@ -174,6 +174,16 @@ async function age(membership: string) {
     await db.query('ALTER TABLE loyalty_transactions ENABLE TRIGGER transaction_immutable');
   }
 }
+// A customer who already had their first visit: in approval mode only the first scan is stamped
+// without the cashier, so every later scan becomes a request.
+async function returning(alias?: string) {
+  const who = await customer(alias);
+  const first = await scan(who);
+  assert.equal(first.json().outcome, 'awarded', first.body);
+  await age(who.membership);
+  await db.query('DELETE FROM scan_attempts WHERE user_id=$1', [who.userId]);
+  return who;
+}
 // A browser's own key pair, so what the worker sends can be decrypted here.
 const device = createECDH('prime256v1'),
   authSecret = Buffer.from('fedcba9876543210');
@@ -269,11 +279,11 @@ test('no-approval mode: the stamp is given at once and the cashier is pushed rev
 
 test('approval mode: the push opens the request; a typed receipt grants the stamp, duplicates only warn', async () => {
   await configure(approval);
-  const who = await customer('Omar');
+  const who = await returning('Omar');
   const r = await scan(who);
   assert.equal(r.json().outcome, 'pending', r.body);
   const request = r.json().request.id as string;
-  const jobs = await pushJobs(who);
+  const jobs = (await pushJobs(who)).filter((j) => j.aggregate_id === request);
   assert.equal(jobs.length, 1);
   const { notices } = await deliver(jobs[0]!);
   assert.equal(notices[0].url, '/cashier/requests/' + request);
@@ -298,7 +308,7 @@ test('approval mode: the push opens the request; a typed receipt grants the stam
   assert.equal(new Set(replies.map((x) => x.json().transactionId)).size, 1);
   assert.equal(replies[0]!.json().purchaseId, null);
   assert.equal(replies[0]!.json().receiptAlreadyUsed, false);
-  assert.equal(await stamps(who.membership), 1);
+  assert.equal(await stamps(who.membership), 2);
   const saved = (
     await db.query(
       'SELECT t.receipt_note,r.receipt_note AS request_note,r.status FROM loyalty_transactions t JOIN stamp_requests r ON r.transaction_id=t.id WHERE r.id=$1',
@@ -309,7 +319,7 @@ test('approval mode: the push opens the request; a typed receipt grants the stam
   // A fresh key cannot reuse the decided request.
   assert.equal((await decide({ approve: true, receipt: 'INV 78', quantity: 1 })).statusCode, 409);
   // The same receipt on another customer's request is allowed, with a warning.
-  const other = await customer('Sara');
+  const other = await returning('Sara');
   const second = (await scan(other)).json().request.id as string;
   assert.deepEqual(
     (
@@ -434,7 +444,7 @@ test('a blocked customer’s scan gives no stamp and sends no push, in both mode
 
 test('Reject & Block closes the request, blocks the customer, and still blocks once it expired', async () => {
   await configure(approval);
-  const who = await customer('Late Night');
+  const who = await returning('Late Night');
   const request = (await scan(who)).json().request.id as string;
   const r = await post(merchantUrl + '/stamp-requests/' + request + '/decision', cashier, {
     approve: false,
@@ -448,7 +458,7 @@ test('Reject & Block closes the request, blocks the customer, and still blocks o
     'rejected',
   );
   // A plain rejection without a reason is refused.
-  const someone = await customer('Plain');
+  const someone = await returning('Plain');
   const open = (await scan(someone)).json().request.id as string;
   assert.equal(
     (

@@ -197,6 +197,7 @@ export function collectionModule(
           longitude: number | null;
           radius: number;
           autoBlocked: boolean;
+          firstVisit: boolean;
           eligibility: { eligible: boolean; reason?: string; nextAt?: string };
         };
         await db.query('SELECT customer_merchant_guard($1)', [context.merchantId]);
@@ -270,8 +271,12 @@ export function collectionModule(
             nextAt: context.eligibility.nextAt,
           };
         }
+        // A shop that approves stamps at the till still gives a card its first stamp on the first
+        // scan, without waiting for the cashier. Every later scan there goes to the cashier.
+        // A card staff stopped from collecting on its own still waits for the cashier there.
+        const cashier = context.requireCashier && (!context.firstVisit || context.autoBlocked);
         // A card staff stopped from collecting on its own is sent to the cashier, without saying why.
-        if (!context.requireCashier && context.autoBlocked) {
+        if (!cashier && context.autoBlocked) {
           await record('blocked');
           return { outcome: 'not_eligible' as const, reason: 'cashier_required' };
         }
@@ -301,7 +306,7 @@ export function collectionModule(
             return { outcome: 'not_eligible' as const, reason: 'outside_zone' };
           }
         }
-        if (context.requireCashier) {
+        if (cashier) {
           await record('pending', distance, accuracy);
           return { outcome: 'pending' as const };
         }
@@ -324,6 +329,12 @@ export function collectionModule(
             ).rows[0].value as Record<string, unknown>,
         );
         if (!result.eligible) {
+          // A first scan at a cashier-approval shop that the branch's hourly cap turned away is
+          // handed to the cashier like any other scan there.
+          if (context.requireCashier && result.reason === 'busy') {
+            await record('pending', distance, accuracy);
+            return { outcome: 'pending' as const };
+          }
           const blocked = result.reason === 'blocked',
             spam = result.reason === 'spam_blocked';
           await record(

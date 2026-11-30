@@ -207,14 +207,40 @@ test('only the platform team changes collection rules, and unsafe combinations a
   // Location cannot be required before the branches have a position.
   await configure({ requireLocation: true }, 422);
 });
-test('default rules keep the cashier flow: a sticker tap becomes a pending request', async () => {
+test('default rules keep the cashier flow: the first scan stamps, later taps become pending requests', async () => {
   await configure({});
   const who = await customer();
+  // The card's first scan gives its first stamp at once, without the cashier.
+  const first = await collect(who);
+  assert.equal(first.statusCode, 200, first.body);
+  assert.equal(first.json().outcome, 'awarded', first.body);
+  assert.equal(await balance(who.membership), 1);
+  assert.equal(
+    (
+      await db.query('SELECT source FROM loyalty_transactions WHERE membership_id=$1', [
+        who.membership,
+      ])
+    ).rows[0].source,
+    'auto',
+  );
   const r = await collect(who);
   assert.equal(r.statusCode, 200, r.body);
   assert.equal(r.json().outcome, 'pending');
   assert.match(r.json().request.code, /^\d{6}$/);
-  assert.equal(await balance(who.membership), 0);
+  assert.equal(await balance(who.membership), 1);
+});
+test('the first-scan stamp is once per card: a card the cashier already stamped goes to the cashier', async () => {
+  await configure({});
+  const who = await customer();
+  assert.equal((await cashierAward(who, 1)).statusCode, 200);
+  const r = await collect(who);
+  assert.equal(r.json().outcome, 'pending', r.body);
+  assert.equal(await balance(who.membership), 1);
+  // Parallel first taps on a fresh card still give one stamp.
+  const fresh = await customer();
+  const replies = await Promise.all(Array.from({ length: 4 }, () => collect(fresh)));
+  assert.equal(replies.filter((x) => x.json().outcome === 'awarded').length, 1);
+  assert.equal(await balance(fresh.membership), 1);
 });
 test('automatic collection without location: one stamp, replay-safe, then a clear daily limit', async () => {
   await configure({
@@ -327,6 +353,7 @@ test('location is verified by the server: asked only when needed, refused outsid
 test('location plus cashier: the request is created only from inside the zone', async () => {
   await configure({ requireLocation: true, requireCashier: true });
   const who = await customer();
+  assert.equal((await cashierAward(who, 1)).statusCode, 200);
   assert.equal((await collect(who)).json().outcome, 'location_required');
   assert.equal((await collect(who, outside)).json().reason, 'outside_zone');
   assert.equal(
@@ -336,7 +363,11 @@ test('location plus cashier: the request is created only from inside the zone', 
   );
   const r = (await collect(who, inside)).json();
   assert.equal(r.outcome, 'pending');
-  assert.equal(await balance(who.membership), 0);
+  assert.equal(await balance(who.membership), 1);
+  // A first visit is stamped from inside the zone only, still without the cashier.
+  const fresh = await customer();
+  assert.equal((await collect(fresh, outside)).json().reason, 'outside_zone');
+  assert.equal((await collect(fresh, inside)).json().outcome, 'awarded');
 });
 test('cooldown, stamps per day and the multiple-stamps switch are separate rules', async () => {
   await configure({ cooldownMinutes: 30, stampsPerDay: 4, maxStampsPerCollection: 3 });

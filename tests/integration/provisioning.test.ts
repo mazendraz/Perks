@@ -756,6 +756,123 @@ test('a transfer activates the shop at once; the review verifies or pauses it, a
   assert.equal(gated.statusCode, 409, gated.body);
   assert.equal(gated.json().error.code, 'ONBOARDING_REVIEW_REQUIRED');
 });
+
+test('a first shop goes live on a 14-day free trial; paying converts it, an unpaid end pauses stamps', async () => {
+  const a = await newOwner();
+  const plans = (
+    await app.inject({ url: '/api/v1/merchant-onboarding/plans', headers: a.headers })
+  ).json();
+  assert.equal(plans.trialDays, 14);
+  const first = await readyDraft(a.headers, 'Trial café');
+  // No transfer: publishing starts the trial on the picked plan at its price.
+  const published = await publishDraft(a.headers, first.draft);
+  assert.equal(published.statusCode, 200, published.body);
+  const merchantId = published.json().publication.merchantId;
+  const sub = async () =>
+    (
+      await db.query(
+        `SELECT s.status,s.price_minor,s.trial_ends_at,s.current_period_start,s.current_period_end,
+                p.key AS plan, merchant_earning_allowed(s.merchant_id) AS earning
+         FROM merchant_subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.merchant_id=$1`,
+        [merchantId],
+      )
+    ).rows[0];
+  const trial = await sub();
+  assert.equal(trial.status, 'trialing');
+  assert.equal(trial.plan, 'growth');
+  assert.equal(trial.price_minor, first.order.amount_minor);
+  assert.equal(trial.current_period_end, null);
+  assert.equal(trial.earning, true);
+  const days = (trial.trial_ends_at.getTime() - Date.now()) / 86_400_000;
+  assert.ok(days > 13.9 && days <= 14, String(days));
+  const event = await db.query(
+    "SELECT after FROM subscription_events WHERE merchant_id=$1 AND event_type='subscription.trial_started'",
+    [merchantId],
+  );
+  assert.equal(event.rows[0].after.days, 14);
+
+  // One trial per owner: their next shop pays before going live.
+  assert.equal(
+    (await app.inject({ url: '/api/v1/merchant-onboarding/plans', headers: a.headers })).json()
+      .trialDays,
+    0,
+  );
+  const second = await readyDraft(a.headers, 'Second trial café');
+  const refused = await publishDraft(a.headers, second.draft);
+  assert.equal(refused.statusCode, 409, refused.body);
+  assert.equal(refused.json().error.code, 'ONBOARDING_RECEIPT_REQUIRED');
+
+  // Paying during the trial: allowed at once, the paid month starts when the trial ends.
+  const billingUrl = '/api/v1/merchant-onboarding/billing?merchantId=' + merchantId;
+  const billing = (await app.inject({ url: billingUrl, headers: a.headers })).json().billing;
+  assert.equal(billing.trial, true);
+  assert.equal(billing.trialEnded, false);
+  assert.equal(billing.renewal, 'available');
+  const opened = await app.inject({
+    method: 'POST',
+    url: '/api/v1/merchant-onboarding/billing/renewal',
+    headers: a.headers,
+    payload: { merchantId },
+  });
+  assert.equal(opened.statusCode, 200, opened.body);
+  const payment = opened.json().billing.openRenewal;
+  assert.equal(payment.amount_minor, first.order.amount_minor);
+  assert.equal(
+    (await sendReceipt(a.headers, payment.id, 'IPN-trial-' + randomUUID())).statusCode,
+    200,
+  );
+  const paid = await sub();
+  assert.equal(paid.status, 'active');
+  assert.equal(paid.current_period_start.getTime(), trial.trial_ends_at.getTime());
+  assert.equal(paid.current_period_end.getTime() - trial.trial_ends_at.getTime(), 30 * 86_400_000);
+  // The calendar leaves a converted trial alone.
+  await db.query('SELECT advance_subscription_states()');
+  assert.equal((await sub()).status, 'active');
+
+  // Another owner's trial that ends unpaid: stamps stop until the payment, data kept.
+  const b = await newOwner();
+  const lapsing = await readyDraft(b.headers, 'Lapsed café');
+  const live = await publishDraft(b.headers, lapsing.draft);
+  assert.equal(live.statusCode, 200, live.body);
+  const lapsedId = live.json().publication.merchantId;
+  await db.query(
+    "UPDATE merchant_subscriptions SET trial_ends_at=clock_timestamp()-interval '1 hour' WHERE merchant_id=$1",
+    [lapsedId],
+  );
+  await db.query('SELECT advance_subscription_states()');
+  const lapsed = await db.query(
+    `SELECT s.status, merchant_earning_allowed(s.merchant_id) AS earning, m.status AS shop
+     FROM merchant_subscriptions s JOIN merchants m ON m.id=s.merchant_id WHERE s.merchant_id=$1`,
+    [lapsedId],
+  );
+  assert.deepEqual(lapsed.rows[0], { status: 'past_due', earning: false, shop: 'active' });
+  const lapsedBillingUrl = '/api/v1/merchant-onboarding/billing?merchantId=' + lapsedId;
+  const lapsedBilling = (await app.inject({ url: lapsedBillingUrl, headers: b.headers })).json()
+    .billing;
+  assert.equal(lapsedBilling.trialEnded, true);
+  assert.equal(lapsedBilling.renewal, 'available');
+  const late = await app.inject({
+    method: 'POST',
+    url: '/api/v1/merchant-onboarding/billing/renewal',
+    headers: b.headers,
+    payload: { merchantId: lapsedId },
+  });
+  assert.equal(late.statusCode, 200, late.body);
+  assert.equal(
+    (await sendReceipt(b.headers, late.json().billing.openRenewal.id, 'IPN-late-' + randomUUID()))
+      .statusCode,
+    200,
+  );
+  const restored = await db.query(
+    `SELECT status, merchant_earning_allowed(merchant_id) AS earning,
+            current_period_end-current_period_start AS length
+     FROM merchant_subscriptions WHERE merchant_id=$1`,
+    [lapsedId],
+  );
+  assert.equal(restored.rows[0].status, 'active');
+  assert.equal(restored.rows[0].earning, true);
+  assert.equal(restored.rows[0].length.days, 30);
+});
 test('non-admin cannot provision; admin must prove MFA', async () => {
   const owner = await login(app, 'owner@bunn.test');
   assert.equal(

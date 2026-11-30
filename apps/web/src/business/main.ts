@@ -533,6 +533,8 @@ const TAGS: Record<PublicPlanKey, string> = {
 
 /** Plans an owner can sign up for and pay on the site (monthly); kept in step with migration 067. */
 const SELF_SERVE_PLANS = new Set<string>(['starter', 'growth', 'pro']);
+/** A shop that signs up on the site starts on a free trial; kept in step with migration 076. */
+const TRIAL_DAYS = 14;
 const plansBox = one<HTMLElement>('[data-plans]');
 const planCards = publicPlanCatalog.map((p) => {
   const card = el('article', 'plan');
@@ -600,7 +602,7 @@ one<HTMLElement>('[data-fine]').textContent =
   money(setupFeePerBranch) +
   ' ' +
   currency.unit +
-  ' للفرع في الاشتراك الشهري، ومجانًا في السنوي. لو سجّلت محلك بنفسك من الموقع، أول دفعة هي الاشتراك الشهري بس من غير رسوم تجهيز. Starter مفيهاش فرع زيادة: لو محتاج فرع تاني طلّع على Growth.';
+  ' للفرع في الاشتراك الشهري، ومجانًا في السنوي. لو سجّلت محلك بنفسك من الموقع، أول 14 يوم مجانًا ومن غير ما تدفع حاجة، وبعدها بتدفع الاشتراك الشهري بس من غير رسوم تجهيز. Starter مفيهاش فرع زيادة: لو محتاج فرع تاني طلّع على Growth.';
 
 function renderPlans() {
   one('[data-br]').textContent = branchesLabel(state.branches);
@@ -643,7 +645,18 @@ function renderPlans() {
     const extras =
       isRec && r.kind === 'plan' && (r.quote.extraBranches > 0 || r.quote.extraStaff > 0);
     const selfServe = !state.annual && !extras && SELF_SERVE_PLANS.has(p.key);
-    c.cta.textContent = selfServe ? 'ابدأ بـ ' + p.name : 'عايز ' + p.name;
+    c.cta.textContent = selfServe
+      ? 'جرّب ' + p.name + ' ' + TRIAL_DAYS + ' يوم مجانًا'
+      : 'عايز ' + p.name;
+    if (selfServe)
+      c.sub.textContent =
+        'أول ' +
+        TRIAL_DAYS +
+        ' يوم مجانًا، وبعدها ' +
+        money(p.monthlyPrice) +
+        ' ' +
+        currency.unit +
+        ' في الشهر';
     c.cta.href = selfServe ? '/onboarding/signup?plan=' + p.key : chat;
     if (selfServe) {
       c.cta.removeAttribute('target');

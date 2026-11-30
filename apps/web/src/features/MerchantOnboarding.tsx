@@ -88,6 +88,8 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
   const ar = lang === 'ar';
   const [draft, setDraft] = useState<Draft | null>(null);
   const [plans, setPlans] = useState<Plan[] | null>(null);
+  // Days of free trial this owner gets (0: pays before going live).
+  const [trialDays, setTrialDays] = useState(0);
   const [order, setOrder] = useState<Order | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -99,13 +101,14 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
     let active = true;
     void Promise.all([
       api<{ draft: Draft | null }>(endpoint),
-      api<{ plans: Plan[] }>('/merchant-onboarding/plans'),
+      api<{ plans: Plan[]; trialDays?: number }>('/merchant-onboarding/plans'),
       api<{ order: Order | null }>('/merchant-onboarding/order'),
     ])
       .then(([saved, catalog, payment]) => {
         if (!active) return;
         setDraft(saved.draft);
         setPlans(catalog.plans);
+        setTrialDays(catalog.trialDays ?? 0);
         setOrder(payment.order);
         setLoaded(true);
       })
@@ -144,10 +147,13 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
     );
 
   const receiptSent = !!order?.submitted_reference && !order.rejection_reason;
+  // A first shop goes live on a free trial: picking the plan is enough. A draft whose transfer
+  // was already sent keeps the paid path.
+  const trial = trialDays > 0 && !order?.submitted_reference;
   const done: Record<StepId, boolean> = {
     name: !!draft?.details.name,
     card: !!draft?.details.setup,
-    payment: receiptSent,
+    payment: trial ? !!order && !order.rejection_reason : receiptSent,
     publish: false,
   };
   const order_: StepId[] = ['name', 'card', 'payment', 'publish'];
@@ -169,9 +175,9 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
     },
     {
       id: 'payment',
-      label: ar ? 'الباقة والدفع' : 'Plan and payment',
+      label: trial ? (ar ? 'الباقة' : 'Plan') : ar ? 'الباقة والدفع' : 'Plan and payment',
       summary:
-        receiptSent && order
+        done.payment && order
           ? `${planName(ar, plans, order.plan_key)} · ${money(ar, order.amount_minor)}`
           : undefined,
     },
@@ -185,9 +191,13 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
       <header className="onboarding-head">
         <h1>{ar ? 'جهّز محلك' : 'Set up your shop'}</h1>
         <p className="muted">
-          {ar
-            ? 'خطوات قليلة وتبدأ تدّي أختام لزباينك. أول ما تبعت إيصال التحويل محلك بيشتغل على طول. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.'
-            : 'A few steps and you can start stamping. Your shop goes live as soon as you send the transfer receipt. Everything is saved as you go.'}
+          {trial
+            ? ar
+              ? `خطوات قليلة وتبدأ تدّي أختام لزباينك. أول ${trialDays} يوم مجانًا، ومش محتاج تدفع حاجة دلوقتي. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.`
+              : `A few steps and you can start stamping. The first ${trialDays} days are free, with nothing to pay now. Everything is saved as you go.`
+            : ar
+              ? 'خطوات قليلة وتبدأ تدّي أختام لزباينك. أول ما تبعت إيصال التحويل محلك بيشتغل على طول. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.'
+              : 'A few steps and you can start stamping. Your shop goes live as soon as you send the transfer receipt. Everything is saved as you go.'}
         </p>
       </header>
       <ol className="onboarding-steps" aria-label={ar ? 'خطوات التجهيز' : 'Setup steps'}>
@@ -214,7 +224,11 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
           </li>
         ))}
       </ol>
-      <GuideSays key={open} line={ONBOARDING[open]} lang={lang} />
+      <GuideSays
+        key={open}
+        line={ONBOARDING[open === 'payment' && trial ? 'trial' : open]}
+        lang={lang}
+      />
       <section className="panel onboarding-step" aria-labelledby={'onboarding-step-' + open}>
         {open === 'name' && (
           <NameStep
@@ -244,9 +258,10 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
             lang={lang}
             plans={plans ?? []}
             order={order}
+            trialDays={trial ? trialDays : 0}
             onOrder={(next) => {
               setOrder(next);
-              if (next.submitted_reference) advance();
+              if (trial || next.submitted_reference) advance();
             }}
           />
         )}
@@ -257,6 +272,7 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
             draft={draft}
             order={order}
             plans={plans}
+            trialDays={trial ? trialDays : 0}
             onPublished={(publication) => setDraft({ ...draft, publication })}
             onRefresh={reload}
           />
@@ -592,11 +608,14 @@ function PaymentStep({
   lang,
   plans,
   order,
+  trialDays,
   onOrder,
 }: {
   lang: Language;
   plans: Plan[];
   order: Order | null;
+  /** Days of free trial; 0 asks for the transfer here. */
+  trialDays: number;
   onOrder: (order: Order) => void;
 }) {
   const ar = lang === 'ar';
@@ -649,9 +668,13 @@ function PaymentStep({
     return (
       <form onSubmit={choose} aria-busy={busy}>
         <StepHeading id="payment" title={ar ? 'اختار باقتك' : 'Choose your plan'}>
-          {ar
-            ? 'الدفع شهري بـ InstaPay، ومن غير رسوم تجهيز. تقدر تغيّر الباقة بعدين من لوحة المحل.'
-            : 'Paid monthly by InstaPay, with no setup fee. You can change plans later from the dashboard.'}
+          {trialDays
+            ? ar
+              ? `أول ${trialDays} يوم مجانًا، ومش محتاج تدفع حاجة دلوقتي. بعدها بتدفع سعر الباقة كل شهر بـ InstaPay، ومن غير رسوم تجهيز. تقدر تغيّر الباقة بعدين من لوحة المحل.`
+              : `The first ${trialDays} days are free, with nothing to pay now. After that you pay the plan price monthly by InstaPay, with no setup fee. You can change plans later from the dashboard.`
+            : ar
+              ? 'الدفع شهري بـ InstaPay، ومن غير رسوم تجهيز. تقدر تغيّر الباقة بعدين من لوحة المحل.'
+              : 'Paid monthly by InstaPay, with no setup fee. You can change plans later from the dashboard.'}
         </StepHeading>
         {order?.rejection_reason && (
           <p role="alert" className="notice error">
@@ -678,6 +701,13 @@ function PaymentStep({
                     <small>{ar ? ' / شهريًا' : ' / month'}</small>
                   </span>
                 </span>
+                {trialDays > 0 && (
+                  <small className="plan-choice-trial">
+                    {ar
+                      ? `أول ${trialDays} يوم مجانًا، وبعدها ${money(ar, plan.amount_minor)} في الشهر`
+                      : `${trialDays} days free, then ${money(ar, plan.amount_minor)} a month`}
+                  </small>
+                )}
                 <small className="muted">{planLimits(ar, plan.plan_key)}</small>
               </span>
             </label>
@@ -690,7 +720,17 @@ function PaymentStep({
         )}
         <div className="form-actions">
           <button className="primary" disabled={!selected || busy}>
-            {busy ? (ar ? 'لحظة…' : 'One moment…') : ar ? 'كمّل للدفع' : 'Continue to payment'}
+            {busy
+              ? ar
+                ? 'لحظة…'
+                : 'One moment…'
+              : trialDays
+                ? ar
+                  ? `ابدأ ${trialDays} يوم مجانًا`
+                  : `Start ${trialDays} days free`
+                : ar
+                  ? 'كمّل للدفع'
+                  : 'Continue to payment'}
           </button>
           {order && !order.rejection_reason && (
             <button type="button" className="secondary" onClick={() => setChoosing(false)}>
@@ -774,6 +814,7 @@ function PublishStep({
   draft,
   order,
   plans,
+  trialDays,
   onPublished,
   onRefresh,
 }: {
@@ -783,6 +824,8 @@ function PublishStep({
   draft: Draft;
   order: Order;
   plans: Plan[] | null;
+  /** The shop goes live on a free trial of this many days (0: on the transfer just sent). */
+  trialDays: number;
   onPublished: (publication: Publication) => void;
   onRefresh: () => void;
 }) {
@@ -846,6 +889,13 @@ function PublishStep({
             {ar ? 'حدّث حالة الدفع' : 'Refresh payment status'}
           </button>
         </div>
+      ) : trialDays ? (
+        <p className="notice success" role="status">
+          <Icon name="check" size={18} />{' '}
+          {ar
+            ? `تجربتك المجانية بتبدأ دلوقتي: ${trialDays} يوم من غير ما تدفع حاجة.`
+            : `Your free trial starts now: ${trialDays} days with nothing to pay.`}
+        </p>
       ) : order.confirmed_at ? (
         <p className="notice success" role="status">
           <Icon name="check" size={18} /> {ar ? 'التحويل اتأكد.' : 'Your payment is confirmed.'}
@@ -889,7 +939,14 @@ function PublishStep({
           {ar ? 'شهريًا' : 'a month'}
         </dd>
       </dl>
-      {!order.confirmed_at && !needsReview && (
+      {trialDays > 0 && !needsReview && (
+        <p className="muted">
+          {ar
+            ? `بعد الـ${trialDays} يوم، الاشتراك ${money(ar, order.amount_minor)} في الشهر بـ InstaPay. تقدر تدفع من «باقتي» في لوحة المحل في أي وقت أثناء التجربة، والشهر المدفوع بيبدأ لما التجربة تخلص. لو التجربة خلصت من غير دفع، الأختام الجديدة بتقف لحد ما تدفع، وكل بيانات المحل وكروت زباينك وأختامهم محفوظة.`
+            : `After the ${trialDays} days the plan is ${money(ar, order.amount_minor)} a month by InstaPay. Pay from My plan in the dashboard any time during the trial; the paid month starts when the trial ends. If the trial ends unpaid, new stamps stop until you pay. All shop data, customer cards and stamps are kept.`}
+        </p>
+      )}
+      {!trialDays && !order.confirmed_at && !needsReview && (
         <p className="muted">
           {ar
             ? 'مش لازم تستنى المراجعة: محلك بيتفعّل دلوقتي وزباينك يبدأوا ياخدوا أختام على طول، ومدة الاشتراك بتبدأ من لحظة التفعيل. لو طلعت مشكلة في التحويل، هنبعتلك إيميل بالسبب والاشتراك هيتوقف مؤقتًا لحد ما تصلّحها، وكل بيانات المحل وكروت زباينك وأختامهم محفوظة.'

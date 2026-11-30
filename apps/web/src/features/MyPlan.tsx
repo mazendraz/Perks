@@ -109,7 +109,29 @@ export function PlanBanners({
     return p ? (ar ? p.name_ar : p.name_en) : key || '';
   };
   const lines: { tone: 'warning' | 'error' | 'info'; text: string; dismissible?: boolean }[] = [];
-  if (kind === 'billing' && s.status === 'past_due' && !dismissed)
+  // A trial that ended without any paid month: stamping is paused until the owner pays.
+  const trialLapsed =
+    (s.status === 'past_due' || s.status === 'grace') && !!s.trialEndsAt && !s.currentPeriodEnd;
+  if (kind === 'billing' && trialLapsed)
+    lines.push({
+      tone: 'error',
+      text: ar
+        ? 'التجربة المجانية خلصت، فالأختام الجديدة واقفة. ادفع الاشتراك من «باقتي» وكل حاجة ترجع تشتغل على طول.'
+        : 'Your free trial has ended, so new stamps are paused. Pay for your plan in My plan and everything works again straight away.',
+    });
+  if (kind === 'billing' && s.status === 'trialing' && s.trialEndsAt) {
+    const left = Math.max(0, Math.ceil((Date.parse(s.trialEndsAt) - Date.now()) / 86400000));
+    if (left <= 3)
+      lines.push({
+        tone: 'warning',
+        text: ar
+          ? left === 0
+            ? 'التجربة المجانية بتخلص النهارده. ادفع الاشتراك عشان الأختام متقفش.'
+            : `فاضل ${left === 1 ? 'يوم واحد' : left === 2 ? 'يومين' : left + ' أيام'} على آخر التجربة المجانية. ادفع الاشتراك عشان الأختام متقفش.`
+          : `${left === 0 ? 'Your free trial ends today.' : `Your free trial ends in ${left} day${left === 1 ? '' : 's'}.`} Pay for your plan so stamping does not stop.`,
+      });
+  }
+  if (kind === 'billing' && s.status === 'past_due' && !trialLapsed && !dismissed)
     lines.push({
       tone: 'warning',
       dismissible: true,
@@ -117,7 +139,7 @@ export function PlanBanners({
         ? `معاد التجديد عدّى. ادفع عشان كل حاجة تفضل شغالة، وكلّمنا على ${PHONE}.`
         : `Your renewal date has passed. Pay to keep everything running, and call us on ${PHONE}.`,
     });
-  if (kind === 'billing' && s.status === 'grace')
+  if (kind === 'billing' && s.status === 'grace' && !trialLapsed)
     lines.push({
       tone: 'error',
       text: ar

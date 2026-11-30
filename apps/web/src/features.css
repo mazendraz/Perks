@@ -2718,6 +2718,9 @@ input[inputmode='numeric'] {
   font-weight: 400;
   color: var(--muted);
 }
+.plan-choice-trial {
+  font-weight: 600;
+}
 .transfer-steps {
   margin: 0 0 18px;
   padding-inline-start: 22px;

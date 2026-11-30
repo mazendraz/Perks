@@ -609,7 +609,7 @@ export const TAB_HINTS: Record<string, GuideLine> = {
 
 /** The mascot on the new-shop sign-up and setup screens. */
 export const ONBOARDING: Record<
-  'signup' | 'name' | 'card' | 'payment' | 'publish' | 'checklist',
+  'signup' | 'name' | 'card' | 'payment' | 'trial' | 'publish' | 'checklist',
   GuideLine
 > = {
   signup: {
@@ -635,6 +635,13 @@ export const ONBOARDING: Record<
     mood: 'present',
     ar: 'اختار الباقة المناسبة ليك، وحوّل على InstaPay، وارفع صورة الإيصال.',
     en: 'Pick the plan that suits you, transfer with InstaPay and upload the receipt.',
+  },
+  // The plan step of an owner's first shop, which starts on a free trial (no transfer yet).
+  trial: {
+    voice: 'onboarding-trial',
+    mood: 'present',
+    ar: 'اختار الباقة المناسبة ليك. أول 14 يوم مجانًا، وبعدها تدفع على InstaPay.',
+    en: 'Pick the plan that suits you. The first 14 days are free; after that you pay by InstaPay.',
   },
   publish: {
     voice: 'onboarding-publish',

@@ -4,6 +4,10 @@ import { api, errorText } from '../api.js';
 import { CopyField, money, PaymentReceipt, type Order } from './MerchantOnboarding.js';
 
 type Billing = {
+  /** On a free trial that has no paid month yet (running, or ended unpaid). */
+  trial: boolean;
+  trialEndsAt: string | null;
+  trialEnded: boolean;
   paymentStatus: 'pending_review' | 'verified' | 'rejected' | 'awaiting_transfer';
   purpose: 'activation' | 'renewal';
   amountMinor: number | null;
@@ -126,6 +130,19 @@ export function SelfServeBilling({ merchantId, lang }: { merchantId: string; lan
           {ar ? 'صحّح بيانات التحويل' : 'Correct transfer details'}
         </a>
       )}
+      {billing.trial && billing.trialEndsAt && !renewalOrder && (
+        <p className={billing.trialEnded ? 'notice error' : 'notice'} role="status">
+          {billing.trialEnded
+            ? ar
+              ? 'التجربة المجانية خلصت، فالأختام الجديدة واقفة لحد ما تدفع. كروت زباينك وأختامهم محفوظة.'
+              : 'Your free trial has ended, so new stamps are paused until you pay. Customer cards and stamps are kept.'
+            : (ar ? 'أنت في التجربة المجانية لحد ' : 'You are on a free trial until ') +
+              day(ar, billing.trialEndsAt) +
+              (ar
+                ? '. ادفع في أي وقت قبلها عشان محلك يفضل شغال؛ الشهر المدفوع بيبدأ لما التجربة تخلص.'
+                : '. Pay any time before then to keep your shop running; the paid month starts when the trial ends.')}
+        </p>
+      )}
       {billing.currentPeriodEnd && (
         <p className="muted">
           {(ar ? 'الاشتراك شغال لحد ' : 'Subscription runs until ') +
@@ -146,7 +163,13 @@ export function SelfServeBilling({ merchantId, lang }: { merchantId: string; lan
             disabled={busy}
             onClick={() => void startRenewal()}
           >
-            {ar ? 'جدّد شهر' : 'Renew for a month'}
+            {billing.trial
+              ? ar
+                ? 'ادفع الاشتراك'
+                : 'Pay for the plan'
+              : ar
+                ? 'جدّد شهر'
+                : 'Renew for a month'}
             {billing.renewalPriceMinor ? ' · ' + money(ar, billing.renewalPriceMinor) : ''}
           </button>
         </div>
@@ -170,9 +193,13 @@ export function SelfServeBilling({ merchantId, lang }: { merchantId: string; lan
               <CopyField value={renewalOrder.recipient_account} lang={lang} />
             </li>
             <li>
-              {ar
-                ? 'اكتب رقم العملية وارفع صورة الإيصال. الشهر الجديد بيتضاف على طول، وإحنا بنراجع التحويل بعدها.'
-                : 'Enter the transaction number and upload the receipt. The new month is added straight away; we review the transfer afterwards.'}
+              {billing.trial && !billing.trialEnded
+                ? ar
+                  ? 'اكتب رقم العملية وارفع صورة الإيصال. الشهر المدفوع بيتضاف بعد التجربة المجانية على طول، وإحنا بنراجع التحويل بعدها.'
+                  : 'Enter the transaction number and upload the receipt. The paid month is added after your free trial straight away; we review the transfer afterwards.'
+                : ar
+                  ? 'اكتب رقم العملية وارفع صورة الإيصال. الشهر الجديد بيتضاف على طول، وإحنا بنراجع التحويل بعدها.'
+                  : 'Enter the transaction number and upload the receipt. The new month is added straight away; we review the transfer afterwards.'}
             </li>
           </ol>
           <PaymentReceipt

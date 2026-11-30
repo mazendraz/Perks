@@ -150,8 +150,8 @@ export function MerchantSignup({ lang }: { lang: Language }) {
             </h1>
             <p className="muted">
               {ar
-                ? 'اكتب اسمك وإيميلك وهنبعتلك كود من 6 أرقام نتأكد بيه إن الإيميل بتاعك. بعدها تختار باسورد، وتجهّز محلك وتدفع الاشتراك الشهري بـ InstaPay.'
-                : 'Enter your name and email and we will send a 6-digit code to confirm the address is yours. Then choose a password, set up your shop and pay the monthly plan by InstaPay.'}
+                ? 'اكتب اسمك وإيميلك وهنبعتلك كود من 6 أرقام نتأكد بيه إن الإيميل بتاعك. بعدها تختار باسورد، وتجهّز محلك، وتبدأ أول 14 يوم مجانًا من غير ما تدفع حاجة. بعد التجربة بتدفع الاشتراك الشهري بـ InstaPay.'
+                : 'Enter your name and email and we will send a 6-digit code to confirm the address is yours. Then choose a password, set up your shop and start with 14 days free, with nothing to pay now. After the trial you pay the monthly plan by InstaPay.'}
             </p>
             {plan && (
               <p className="notice">
@@ -159,7 +159,9 @@ export function MerchantSignup({ lang }: { lang: Language }) {
                 <bdi>
                   <strong>{PLAN_NAMES[plan]}</strong>
                 </bdi>
-                {ar ? '. تقدر تغيّرها وقت الدفع.' : ' plan. You can change it at payment.'}
+                {ar
+                  ? '. تقدر تغيّرها وانت بتجهّز محلك.'
+                  : ' plan. You can change it while setting up your shop.'}
               </p>
             )}
             <form onSubmit={submit(() => sendCode(false))} aria-busy={busy}>

@@ -18,6 +18,8 @@ const draftInput = z.object({
 });
 
 const draftFields = 'id, details, revision, publication, logo_id';
+/** Free trial of a self-service shop; kept in step with migration 076. */
+const TRIAL_DAYS = 14;
 
 export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: Config) {
   const path = '/api/v1/merchant-onboarding/draft';
@@ -293,6 +295,7 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
     const row = (
       await db.query(
         `SELECT d.id AS draft_id, s.current_period_end, s.price_minor, s.status AS subscription_status,
+                s.trial_ends_at,
                 m.status AS merchant_status, onboarding_owner_needs_review(d.owner_id) AS needs_review,
                 o.id AS order_id, o.purpose, onboarding_payment_status(o) AS payment_status,
                 o.amount_minor, o.submitted_reference, o.receipt_submitted_at, o.rejection_reason,
@@ -314,17 +317,22 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
     ).rows[0];
     if (!row) return null;
     const end = row.current_period_end ? new Date(row.current_period_end) : null;
+    // A free trial that never had a paid month: the first payment can be sent at any time.
+    const trial = !end && !!row.trial_ends_at;
     const opensAt = end ? new Date(end.getTime() - 7 * 86_400_000) : null;
     const renewal = row.open_renewal
       ? 'open'
       : row.merchant_status !== 'active' || row.unresolved || row.needs_review
         ? 'blocked'
-        : !end || !row.price_minor
+        : (!end && !trial) || !row.price_minor
           ? 'blocked'
-          : opensAt! > new Date()
+          : opensAt && opensAt > new Date()
             ? 'too_early'
             : 'available';
     return {
+      trial,
+      trialEndsAt: trial ? row.trial_ends_at : null,
+      trialEnded: trial && row.subscription_status !== 'trialing',
       paymentStatus: row.payment_status ?? 'awaiting_transfer',
       purpose: row.purpose ?? 'activation',
       amountMinor: row.amount_minor,
@@ -371,11 +379,19 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
   app.get('/api/v1/merchant-onboarding/plans', async (req) => {
     const actor = authenticated(req);
     requireCondition(actor.authMethod !== 'device', 'FORBIDDEN', 403);
-    if (!c.ONBOARDING_INSTAPAY_ADDRESS) return { plans: [] };
-    const result = await pools.pool.query(
-      'SELECT plan_key, name_ar, name_en, amount_minor FROM merchant_onboarding_monthly_plans()',
+    if (!c.ONBOARDING_INSTAPAY_ADDRESS) return { plans: [], trialDays: 0 };
+    return transaction(
+      pools.pool,
+      async (db) => {
+        const result = await db.query(
+          'SELECT plan_key, name_ar, name_en, amount_minor FROM merchant_onboarding_monthly_plans()',
+        );
+        // A first shop goes live on a free trial; anyone else pays before going live.
+        const trial = (await db.query('SELECT onboarding_trial_available() AS ok')).rows[0].ok;
+        return { plans: result.rows, trialDays: trial ? TRIAL_DAYS : 0 };
+      },
+      actor,
     );
-    return { plans: result.rows };
   });
 
   app.get(orderPath, async (req) => {

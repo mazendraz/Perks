@@ -482,17 +482,19 @@ try {
           [firstMember],
         )
       ).rows[0].n,
-      1,
+      0,
     );
+    // Migration 075: the first scan stamps the card straight away, even at a shop that approves
+    // stamps at the till.
     assert.equal(
       (await db.query('SELECT balance FROM loyalty_accounts WHERE membership_id=$1', [firstMember]))
         .rows[0].balance,
-      0,
+      1,
     );
     await newcomer.close();
     pass(
       project.name +
-        ': first NFC scan needs only name/phone/terms/submit, preserves context, reveals the card in 720ms and requests one first stamp without granting it',
+        ': first NFC scan needs only name/phone/terms/submit, preserves context, reveals the card in 720ms and grants the first stamp without the cashier',
     );
     const memberId = new URL(page.url()).pathname.split('/').at(-1)!;
     await page.getByRole('button', { name: 'My account', exact: true }).click();
@@ -564,6 +566,11 @@ try {
       }
       await route.continue();
     };
+    // A first scan at this cashier-approval shop would stamp straight away (migration 075). These
+    // scans test the cashier request, so the card waits for the cashier as a blocked card does.
+    await db.query('UPDATE memberships SET auto_collect_blocked_at=clock_timestamp() WHERE id=$1', [
+      memberId,
+    ]);
     await page.route('**/api/v1/me/stamp-collections', interruptRequest);
     await page.addInitScript(() => {
       (window as unknown as { placementClicks: number }).placementClicks = 0;
@@ -607,6 +614,7 @@ try {
       );
     }
     await page.unroute('**/api/v1/me/stamp-collections', interruptRequest);
+    await db.query('UPDATE memberships SET auto_collect_blocked_at=NULL WHERE id=$1', [memberId]);
     assert.equal(lostRequest, true);
     assert.ok(autoKeys.length >= 4);
     assert.equal(autoKeys[0], autoKeys[1]);

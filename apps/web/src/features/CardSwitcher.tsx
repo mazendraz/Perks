@@ -1,4 +1,4 @@
-import { useEffectEvent, useLayoutEffect, useRef } from 'react';
+import { useEffectEvent, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import type { Language, SavedCard } from '../../../../packages/contracts/src/index.js';
 import { Icon } from '../../../../packages/ui/src/Icon.js';
 import { LoyaltyCard } from '../../../../packages/ui/src/LoyaltyCard.js';
@@ -289,6 +289,15 @@ export function CardSwitcher({
       {multiple && (
         <div className="customer-card-controls">
           <span role="status">
+            <span className="customer-card-dots" aria-hidden="true">
+              {cards.map((card, i) => (
+                <span
+                  key={card.id}
+                  data-active={i === index}
+                  style={{ '--dot': card.primary_color } as CSSProperties}
+                />
+              ))}
+            </span>
             <bdi className="sr-only">{cards[index]?.merchant_name} </bdi>
             {ar ? `كارت ${index + 1} من ${cards.length}` : `Card ${index + 1} of ${cards.length}`}
           </span>

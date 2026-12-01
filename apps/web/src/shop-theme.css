@@ -1,0 +1,256 @@
+/* A shop's own colors on the customer screens (join page and "My cards").
+   The variables are set on <html> by useShopTheme. Registered as colors so switching
+   from one shop's card to the next fades instead of jumping. */
+@property --shop {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #181b38;
+}
+@property --shop-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #cbff64;
+}
+@property --shop-text {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #181b38;
+}
+@property --shop-ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+@property --shop-accent-ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #181b38;
+}
+@property --shop-paper {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f5f5f1;
+}
+
+html[data-shop-theme] {
+  --paper: var(--shop-paper);
+  --shop-soft: color-mix(in srgb, var(--shop) 9%, white);
+  --shop-line: color-mix(in srgb, var(--shop) 24%, white);
+}
+html[data-shop-theme='live'] {
+  transition:
+    --shop 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    --shop-accent 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    --shop-text 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    --shop-ink 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    --shop-accent-ink 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    --shop-paper 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-shop-theme] {
+    transition: none;
+  }
+}
+html[data-shop-theme] body {
+  background:
+    radial-gradient(
+        130% 520px at 50% -120px,
+        color-mix(in srgb, var(--shop) 20%, transparent),
+        transparent 75%
+      )
+      no-repeat,
+    var(--shop-paper);
+}
+html[data-shop-theme] .topbar {
+  background: color-mix(in srgb, var(--shop) 6%, white);
+  border-bottom-color: var(--shop-line);
+}
+
+/* Controls in the shop's color. */
+html[data-shop-theme] .primary {
+  background: var(--shop);
+  color: var(--shop-ink);
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--shop) 70%, transparent);
+}
+html[data-shop-theme] .primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--shop) 88%, black);
+}
+html[data-shop-theme] input:focus,
+html[data-shop-theme] select:focus,
+html[data-shop-theme] textarea:focus {
+  border-color: var(--shop-text);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--shop) 28%, transparent);
+}
+html[data-shop-theme] input[type='checkbox'],
+html[data-shop-theme] input[type='radio'] {
+  accent-color: var(--shop);
+}
+html[data-shop-theme] button:focus-visible,
+html[data-shop-theme] a:focus-visible {
+  outline-color: var(--shop-text);
+}
+html[data-shop-theme] main a,
+html[data-shop-theme] main summary {
+  color: var(--shop-text);
+}
+
+/* Join page: the shop introduces itself on a panel in its own color. */
+html[data-shop-theme] .join-brand {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 30px 22px 28px;
+  border-radius: 28px;
+  background: linear-gradient(
+    155deg,
+    var(--shop) 0%,
+    color-mix(in srgb, var(--shop) 80%, black) 100%
+  );
+  color: var(--shop-ink);
+  box-shadow: 0 22px 44px -26px color-mix(in srgb, var(--shop) 85%, black);
+}
+html[data-shop-theme] .join-brand::before,
+html[data-shop-theme] .join-brand::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--shop-accent);
+  opacity: 0.22;
+}
+html[data-shop-theme] .join-brand::before {
+  inline-size: 220px;
+  block-size: 220px;
+  inset-block-start: -110px;
+  inset-inline-end: -70px;
+}
+html[data-shop-theme] .join-brand::after {
+  inline-size: 130px;
+  block-size: 130px;
+  inset-block-end: -70px;
+  inset-inline-start: -40px;
+  opacity: 0.14;
+}
+html[data-shop-theme] .join-brand h1 {
+  color: var(--shop-ink);
+  margin-block: 6px 4px;
+}
+html[data-shop-theme] .join-brand .muted {
+  color: color-mix(in srgb, var(--shop-ink) 82%, transparent);
+  margin: 0;
+}
+html[data-shop-theme] .join-brand .eyebrow {
+  display: inline-block;
+  margin: 0;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--shop-accent);
+  color: var(--shop-accent-ink);
+  font-weight: 600;
+}
+html[data-shop-theme] .join-logo {
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--shop-accent) 55%, transparent),
+    0 10px 26px -10px rgb(0 0 0 / 45%);
+  margin-block-end: 16px;
+}
+html[data-shop-theme] .join-program {
+  position: relative;
+  overflow: hidden;
+  background: var(--shop-soft);
+  border: 1px solid var(--shop-line);
+  border-inline-start: 6px solid var(--shop);
+}
+html[data-shop-theme] .join-program strong {
+  color: var(--shop-text);
+  font-size: 1.15em;
+}
+html[data-shop-theme] .customer-first-visit {
+  border-color: var(--shop-line);
+  box-shadow: 0 18px 40px -30px color-mix(in srgb, var(--shop) 60%, black);
+}
+
+/* My cards: the card in front sets the scene. */
+html[data-shop-theme] .customer-carousel {
+  position: relative;
+  isolation: isolate;
+}
+html[data-shop-theme] .customer-carousel::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 4% 2% 30%;
+  border-radius: 40%;
+  background: var(--shop);
+  opacity: 0.32;
+  filter: blur(42px);
+  pointer-events: none;
+}
+html[data-shop-theme] .customer-card-controls {
+  color: var(--shop-text);
+}
+html[data-shop-theme] .customer-card-controls button.secondary {
+  border-color: var(--shop-line);
+  color: var(--shop-text);
+  background: white;
+}
+html[data-shop-theme] .customer-card-controls button.secondary:hover:not(:disabled) {
+  background: var(--shop-soft);
+  border-color: var(--shop);
+}
+html[data-shop-theme] .customer-card-number strong {
+  color: var(--shop-text);
+}
+html[data-shop-theme] .customer-wallet .customer-card-number,
+html[data-shop-theme] .customer-history {
+  border-color: var(--shop-line);
+}
+html[data-shop-theme] .customer-stamp-dock:not(:empty) {
+  background: color-mix(in srgb, var(--shop) 6%, white);
+  border-block-start-color: var(--shop-line);
+}
+
+/* One dot per card, each in its own shop's color. */
+.customer-card-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.customer-card-dots span {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 999px;
+  background: var(--dot);
+  opacity: 0.45;
+  transition:
+    inline-size 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 300ms ease;
+}
+.customer-card-dots span[data-active='true'] {
+  inline-size: 22px;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .customer-card-dots span {
+    transition: none;
+  }
+}
+.customer-card-controls > span[role='status'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.customer-card-dots span {
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+html[data-shop-theme] .join-welcome {
+  background: color-mix(in srgb, var(--shop-accent) 22%, white);
+  border-inline-start: 4px solid var(--shop-accent);
+}
+html[data-shop-theme] .compact-nav button[aria-current='page'] {
+  background: var(--shop);
+  color: var(--shop-ink);
+}
+html[data-shop-theme] .compact-nav button[aria-current='page'] svg {
+  color: var(--shop-accent);
+}

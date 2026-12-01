@@ -12,6 +12,7 @@ import { RedeemRewards, type RewardAction } from './RedeemRewards.js';
 import { WalletPanel, useWalletAvailability } from './WalletPanel.js';
 import { CardSwitcher } from './CardSwitcher.js';
 import { useCardExperience } from '../useCardExperience.js';
+import { useShopTheme } from '../useShopTheme.js';
 import { StampCelebration, gainedStamp, type StampMoment } from './StampCelebration.js';
 import {
   useCallback,
@@ -55,6 +56,8 @@ export function EnrollmentPage({
         name: string;
         terms: string;
         primary_color: string;
+        accent_color: string;
+        surface_color: string;
         status: string;
         logo_asset_id?: string | null;
       };
@@ -268,6 +271,13 @@ export function EnrollmentPage({
       setBusy(false);
     }
   };
+  useShopTheme(
+    info && {
+      primary: info.merchant.primary_color,
+      accent: info.merchant.accent_color,
+      surface: info.merchant.surface_color,
+    },
+  );
   return (
     <main
       id="main"
@@ -760,6 +770,13 @@ export function CustomerPage({
 
   const card = cards.find((x) => x.id === membershipId);
   useCardExperience(card?.id);
+  useShopTheme(
+    card && {
+      primary: card.primary_color,
+      accent: card.accent_color,
+      surface: card.surface_color,
+    },
+  );
   // When the cashier approves (or a sticker visit is awarded), the card comes up full-screen
   // and the new stamp is pressed in front of the customer.
   const [moment, setMoment] = useState<StampMoment | null>(null),

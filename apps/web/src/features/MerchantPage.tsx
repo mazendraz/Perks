@@ -186,6 +186,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
         at: string;
         source?: string;
         staff_name?: string | null;
+        receipt?: string | null;
       }[]
     >([]),
     [invite, setInvite] = useState<{
@@ -1217,8 +1218,26 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                 <thead>
                   <tr>
                     {(ar
-                      ? ['الوقت', 'العميل', 'النوع', 'الكمية', 'الكاشير', 'الفرع', 'المرجع']
-                      : ['Time', 'Customer', 'Type', 'Quantity', 'Cashier', 'Branch', 'Reference']
+                      ? [
+                          'الوقت',
+                          'العميل',
+                          'النوع',
+                          'الكمية',
+                          'الكاشير',
+                          'رقم الإيصال',
+                          'الفرع',
+                          'المرجع',
+                        ]
+                      : [
+                          'Time',
+                          'Customer',
+                          'Type',
+                          'Quantity',
+                          'Cashier',
+                          'Receipt',
+                          'Branch',
+                          'Reference',
+                        ]
                     ).map((h) => (
                       <th key={h}>{h}</th>
                     ))}
@@ -1262,6 +1281,9 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                         ) : (
                           '—'
                         )}
+                      </td>
+                      <td data-label={ar ? 'رقم الإيصال' : 'Receipt'}>
+                        {t.receipt ? <bdi dir="ltr">{t.receipt}</bdi> : '—'}
                       </td>
                       <td data-label={ar ? 'الفرع' : 'Branch'}>{t.branch_name}</td>
                       <td data-label={ar ? 'المرجع' : 'Reference'}>

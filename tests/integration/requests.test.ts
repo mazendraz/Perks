@@ -129,6 +129,18 @@ test('requests require holder/branch authority; one approval per request, the re
     ).rows[0].receipt_note,
     'REQ-1',
   );
+  // The owner sees the receipt the cashier typed next to the cashier's name in the transactions log.
+  const owner = await login(app, 'owner@bunn.test'),
+    logged = (
+      await app.inject({
+        url: '/api/v1/merchants/' + ids.merchantA + '/transactions',
+        headers: owner,
+      })
+    )
+      .json()
+      .transactions.find((t: { id: string }) => t.id === replies[0]!.json().transactionId);
+  assert.equal(logged.receipt, 'REQ-1');
+  assert.ok(logged.staff_name);
   const own = (await app.inject({ url: '/api/v1/me/stamp-requests', headers: cu })).json()
     .requests[0];
   assert.equal(own.status, 'approved');

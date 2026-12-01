@@ -1,9 +1,9 @@
 {
-  "at": "2026-11-29T12:04:29.769Z",
+  "at": "2026-12-01T23:31:15.984Z",
   "status": "passed",
   "checks": [
     "chromium-pixel5: name/phone/terms registration survives Arabic/English switching, reaches the card within 30 seconds, and needs no email/password or UUID/Popover/ResizeObserver/Animation.finished",
-    "chromium-pixel5: first NFC scan needs only name/phone/terms/submit, preserves context, reveals the card in 720ms and requests one first stamp without granting it",
+    "chromium-pixel5: first NFC scan needs only name/phone/terms/submit, preserves context, reveals the card in 720ms and grants the first stamp without the cashier",
     "chromium-pixel5: first home-screen offer uses the native prompt or the two-step Safari guide",
     "chromium-pixel5: five placement scans open the existing card with zero customer taps, create one request, and reload creates none",
     "chromium-pixel5: interruption, session expiry during POST and a lost committed reply restore the device session and retry the same request key without a duplicate",
@@ -23,7 +23,7 @@
     "PWA: a new release activates without a prompt and the next load keeps the authenticated card",
     "chromium-pixel5: paused branches and revoked NFC placements show plain guidance without technical codes or creating a request",
     "webkit-iphone12: name/phone/terms registration survives Arabic/English switching, reaches the card within 30 seconds, and needs no email/password or UUID/Popover/ResizeObserver/Animation.finished",
-    "webkit-iphone12: first NFC scan needs only name/phone/terms/submit, preserves context, reveals the card in 720ms and requests one first stamp without granting it",
+    "webkit-iphone12: first NFC scan needs only name/phone/terms/submit, preserves context, reveals the card in 720ms and grants the first stamp without the cashier",
     "webkit-iphone12: first home-screen offer uses the native prompt or the two-step Safari guide",
     "webkit-iphone12: five placement scans open the existing card with zero customer taps, create one request, and reload creates none",
     "webkit-iphone12: interruption, session expiry during POST and a lost committed reply restore the device session and retry the same request key without a duplicate",
@@ -49,7 +49,7 @@
     "chromium-pixel5",
     "webkit-iphone12"
   ],
-  "build": "590355abf029868b5591",
-  "indexSha256": "b98b7266644999a73ebdbe8be5a4f9679624876ae23e973b9c730a2df555338f",
+  "build": "803244a741277832481e",
+  "indexSha256": "4a3e3851db11ee082daafb6a7b676fb60bfe970982ecce3889231fcd0012db11",
   "installabilityErrors": []
 }

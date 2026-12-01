@@ -1046,8 +1046,14 @@ try {
         );
         throw error;
       }
+      // "/" is the landing page: offline it gets the offline page, never the app shell (which
+      // opened a dead-end "workspace not available" screen for a signed-in owner).
+      const cardUrl = page.url();
+      await page.goto(new URL('/', cardUrl).href, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('link', { name: 'حاول تاني · Try again', exact: true }).waitFor();
+      assert.equal(await page.locator('#root').count(), 0);
       await customer.setOffline(false);
-      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.goto(cardUrl, { waitUntil: 'domcontentloaded' });
       await page.getByRole('progressbar', { name: 'Stamp progress', exact: true }).waitFor();
       pass(
         'PWA: offline shell opens while API responses remain network-only and absent from CacheStorage',

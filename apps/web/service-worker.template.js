@@ -93,7 +93,8 @@ self.addEventListener('fetch', event => {
     if(self.navigator.onLine!==false)return;
     event.respondWith(fetch(request).catch(async()=>{
       const cache=await caches.open(CACHE);
-      return (await cache.match('/index.html')) || (await cache.match('/offline.html')) || new Response('<!doctype html><html lang="ar" dir="rtl"><meta charset="UTF-8"><p>مفيش نت دلوقتي. وصّل النت وجرب تاني.</p><p lang="en" dir="ltr">You are offline. Reconnect and try again.</p></html>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+      // "/" is the landing page, not the app: the app shell there opens a broken workspace.
+      return (url.pathname!=='/' && await cache.match('/index.html')) || (await cache.match('/offline.html')) || new Response('<!doctype html><html lang="ar" dir="rtl"><meta charset="UTF-8"><p>مفيش نت دلوقتي. وصّل النت وجرب تاني.</p><p lang="en" dir="ltr">You are offline. Reconnect and try again.</p></html>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     }));
     return;
   }

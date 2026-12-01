@@ -200,7 +200,13 @@ export function App() {
     if (route.endsWith('/login') && route !== '/login' && route !== '/customer/login') {
       history.replaceState({}, '', '/login');
       window.dispatchEvent(new PopStateEvent('popstate'));
-    } else if ((route === '/app' || route === '/portals') && session && sessionPortal === portal)
+    } else if (
+      // "/" is the landing page; the app only runs there when the service worker answered an
+      // offline load with the app shell. Send a signed-in person on to their own home.
+      (route === '/' || route === '/app' || route === '/portals') &&
+      session &&
+      sessionPortal === portal
+    )
       navigate(homeRoute(session));
   }, [session, sessionPortal, portal, route]);
   useEffect(() => {

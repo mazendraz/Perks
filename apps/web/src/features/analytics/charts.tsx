@@ -46,16 +46,20 @@ export function VisitsTrend({ data, lang }: { data: AnalyticsResponse; lang: Lan
         <bdi>{rows[0]?.label}</bdi>
         <bdi>{pick(copy.today, lang)}</bdi>
       </figcaption>
-      <table className="sr-only">
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              <th scope="row">{r.label}</th>
-              <td>{r.visits}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* A table ignores height: 1px, so the hidden box is a div around it; a hidden table on
+        its own kept its full height and stretched the page past the footer. */}
+      <div className="sr-only">
+        <table>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                <th scope="row">{r.label}</th>
+                <td>{r.visits}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

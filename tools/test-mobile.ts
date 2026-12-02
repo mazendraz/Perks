@@ -769,6 +769,9 @@ try {
     await page.getByRole('progressbar', { name: 'Stamp progress', exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Not now', exact: true }).count(), 0);
     assert.equal(await page.getByRole('dialog', { name: 'Add My Cards', exact: true }).count(), 0);
+    await page.waitForFunction(
+      () => document.querySelectorAll('.filled .nq-stamp-ink').length === 1,
+    );
     assert.deepEqual(
       await page.locator('.filled .nq-stamp-ink').evaluateAll((elements) =>
         elements.map((el) => ({

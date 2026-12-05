@@ -77,7 +77,7 @@ const PlatformTeam = lazy(() =>
 import { CustomerPage, EnrollmentPage, InvitePage } from './features/CustomerPage.js';
 import { MerchantOnboarding } from './features/MerchantOnboarding.js';
 import { StaffGuide } from './guide/StaffGuide.js';
-import { MerchantSignup } from './features/MerchantSignup.js';
+import { ADD_SHOP_PATH, MerchantSignup } from './features/MerchantSignup.js';
 import { OnboardingPayments } from './features/OnboardingPayments.js';
 export function App() {
   useDialogAccessibility();
@@ -95,6 +95,7 @@ export function App() {
         : initialLanguage();
     });
   const portal = portalForPath(route);
+  const onboarding = route === '/onboarding' || route === ADD_SHOP_PATH;
   useEffect(
     () => applyPortalManifest(route.startsWith('/cashier') ? 'cashier' : portal),
     [route, portal],
@@ -216,10 +217,11 @@ export function App() {
       !session &&
       !networkUnavailable() &&
       /^\/(platform|merchant|cashier)(\/|$)/.test(route) &&
-      !route.endsWith('/login')
+      !route.endsWith('/login') &&
+      !onboarding
     )
       navigate('/login');
-  }, [loading, sessionPortal, portal, session, route]);
+  }, [loading, sessionPortal, portal, session, route, onboarding]);
   useEffect(() => {
     const expired = () => {
       setSession(null);
@@ -381,8 +383,13 @@ export function App() {
             />
           ) : route === '/onboarding/signup' ? (
             <MerchantSignup lang={lang} />
-          ) : route === '/onboarding' && session ? (
-            <MerchantOnboarding key={session.user.id} lang={lang} />
+          ) : onboarding && session ? (
+            <MerchantOnboarding
+              key={route + ':' + session.user.id}
+              lang={lang}
+              addShop={route === ADD_SHOP_PATH}
+              hasShop={session.grants.some((g) => g.role === 'owner')}
+            />
           ) : !session || route === '/login' || route === '/app' || route === '/portals' ? (
             <Login
               key={
@@ -403,11 +410,7 @@ export function App() {
                 sessionFor.current = portal;
                 setSessionPortal(portal);
                 setNotice('');
-                if (
-                  route !== '/onboarding' &&
-                  !route.startsWith('/join/') &&
-                  !route.startsWith('/invite/')
-                )
+                if (!onboarding && !route.startsWith('/join/') && !route.startsWith('/invite/'))
                   navigate(homeRoute(next));
               }}
             />
@@ -703,6 +706,11 @@ function Workspace({
                 ))}
               </Select>
             </label>
+          )}
+          {portal === 'merchant' && grants.some((g) => g.role === 'owner') && (
+            <a className="secondary small merchant-picker" href={ADD_SHOP_PATH}>
+              {ar ? 'أضف محل' : 'Add a shop'}
+            </a>
           )}
           <nav aria-label={ar ? 'التنقل الرئيسي' : 'Main navigation'}>
             {nav.map((n) => (

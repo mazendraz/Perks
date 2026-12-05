@@ -85,7 +85,15 @@ function planLimits(ar: boolean, key: string) {
   return [branches, staff, programs].join(' · ');
 }
 
-export function MerchantOnboarding({ lang }: { lang: Language }) {
+export function MerchantOnboarding({
+  lang,
+  addShop,
+  hasShop,
+}: {
+  lang: Language;
+  addShop: boolean;
+  hasShop: boolean;
+}) {
   const ar = lang === 'ar';
   const [draft, setDraft] = useState<Draft | null>(null);
   const [plans, setPlans] = useState<Plan[] | null>(null);
@@ -102,14 +110,18 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
 
   useEffect(() => {
     let active = true;
+    const merchantId = addShop ? new URLSearchParams(location.search).get('merchantId') : null;
+    const draftPath = merchantId
+      ? endpoint + '?merchantId=' + encodeURIComponent(merchantId)
+      : endpoint;
     void Promise.all([
-      api<{ draft: Draft | null }>(endpoint),
+      api<{ draft: Draft | null }>(draftPath),
       api<{ plans: Plan[]; trialDays?: number }>('/merchant-onboarding/plans'),
       api<{ order: Order | null }>('/merchant-onboarding/order'),
     ])
       .then(([saved, catalog, payment]) => {
         if (!active) return;
-        setDraft(saved.draft);
+        setDraft(addShop && !merchantId && saved.draft?.publication ? null : saved.draft);
         setPlans(catalog.plans);
         setTrialDays(catalog.trialDays ?? 0);
         setOrder(payment.order);
@@ -121,7 +133,7 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [addShop, attempt]);
   const reload = () => {
     setError(null);
     setAttempt((value) => value + 1);
@@ -234,7 +246,18 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
   return (
     <main id="main" className="join-page onboarding-page">
       <header className="onboarding-head">
-        <h1>{ar ? 'جهّز محلك' : 'Set up your shop'}</h1>
+        <h1>
+          {addShop
+            ? ar
+              ? 'جهّز محل جديد'
+              : 'Set up a new shop'
+            : ar
+              ? 'جهّز محلك'
+              : 'Set up your shop'}
+        </h1>
+        {addShop && hasShop && (
+          <p>{ar ? 'حسابك عليه محل بالفعل.' : 'Your account already has a shop on Perks.'}</p>
+        )}
         <p className="muted">
           {trial
             ? ar
@@ -320,6 +343,11 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
             trialDays={trial ? trialDays : 0}
             onPublished={(publication) => {
               setJustLive(true);
+              if (addShop) {
+                const url = new URL(location.href);
+                url.searchParams.set('merchantId', publication.merchantId);
+                history.replaceState(history.state, '', url);
+              }
               setDraft({ ...draft, publication });
             }}
             onRefresh={reload}

@@ -6,6 +6,7 @@ import { ONBOARDING } from '../guide/guides.js';
 import { PasswordField } from '../controls/PasswordField.js';
 
 const RESEND_AFTER_SECONDS = 60;
+export const ADD_SHOP_PATH = '/merchant/onboarding';
 /** The plan picked on the landing page, preselected later in the setup's payment step. */
 export const SIGNUP_PLAN_KEY = 'perks-signup-plan';
 const PLAN_NAMES: Record<string, string> = { starter: 'Starter', growth: 'Growth', pro: 'Pro' };
@@ -220,13 +221,15 @@ export function MerchantSignup({ lang }: { lang: Language }) {
           <>
             <h1 id="merchant-signup-title">{ar ? 'اكتب كود التأكيد' : 'Enter your code'}</h1>
             <p>
-              {ar ? 'بعتنا كود من 6 أرقام على:' : 'We sent a 6-digit code to:'}
+              {ar ? 'الإيميل اللي طلبت عليه كود التأكيد:' : 'Email for this verification request:'}
               <span className="signup-email">
                 <bdi dir="ltr">
                   <strong>{email}</strong>
                 </bdi>
               </span>
-              {ar ? 'الكود شغال 10 دقايق.' : 'It works for 10 minutes.'}
+              {ar
+                ? 'لو وصلك كود، استخدمه خلال 10 دقايق.'
+                : 'If a code is sent, it works for 10 minutes.'}
             </p>
             <form onSubmit={submit(verify)} aria-busy={busy}>
               <label>
@@ -247,16 +250,16 @@ export function MerchantSignup({ lang }: { lang: Language }) {
               </label>
               {failure}
               {resent && error == null && (
-                <p className="notice success" role="status">
+                <p className="notice" role="status">
                   {ar
-                    ? 'بعتنا كود جديد. استخدم آخر كود وصلك بس.'
-                    : 'We sent a new code. Only the latest one works.'}
+                    ? 'استلمنا طلب إعادة الإرسال. لو وصلك كود جديد، استخدمه.'
+                    : 'Resend requested. If a new code arrives, use it.'}
                 </p>
               )}
               <p className="muted small-print">
                 {ar
-                  ? 'مش لاقيه؟ بص في الـSpam أو Promotions. ولو الإيميل ده عليه حساب قبل كده، مش هيوصلك كود: سجّل دخول أو استخدم «نسيت كلمة المرور».'
-                  : 'Not there? Check Spam or Promotions. If this email already has an account no code is sent: sign in or use “Forgot password”.'}
+                  ? 'لو الإيميل ده عليه حساب Perks، سجّل دخول عشان تضيف محل بنفس الإيميل. لو بتسجّل لأول مرة، راجع الـSpam أو Promotions.'
+                  : 'If you already have a Perks account, sign in to add a shop with the same email. If you’re new to Perks, check Spam or Promotions.'}
               </p>
               <div className="form-actions">
                 <button className="primary" disabled={busy || code.length !== 6}>
@@ -338,7 +341,7 @@ export function MerchantSignup({ lang }: { lang: Language }) {
           </>
         )}
         <p>
-          <a href="/login">{ar ? 'عندك حساب؟ سجّل دخول' : 'Already registered? Sign in'}</a>
+          <a href={ADD_SHOP_PATH}>{ar ? 'سجّل دخول عشان تضيف محل' : 'Sign in to add a shop'}</a>
         </p>
       </section>
     </main>

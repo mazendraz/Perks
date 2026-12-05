@@ -1745,38 +1745,6 @@ button[aria-busy='true']::after {
 .compare-plan.enterprise {
   background: #f5f5f1;
 }
-.plan-celebrate {
-  text-align: center;
-}
-.celebrate-burst {
-  display: grid;
-  place-items: center;
-  width: 84px;
-  height: 84px;
-  margin: 0 auto 8px;
-  border-radius: 50%;
-  background: #cbff64;
-  font-size: 40px;
-  animation: celebrate-pop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
-}
-@keyframes celebrate-pop {
-  from {
-    transform: scale(0.4);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .celebrate-burst {
-    animation: none;
-  }
-}
-.plan-celebrate .form-actions {
-  justify-content: center;
-}
 
 /* ---- "وصلت لحد باقتك" sheet: a bottom sheet on phones, a dialog on wide screens */
 .sheet-backdrop {
@@ -1989,9 +1957,6 @@ button[aria-busy='true']::after {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-}
-.celebrate-limits {
-  font-weight: 600;
 }
 .locked-pill {
   gap: 4px;

@@ -12,6 +12,7 @@ import {
   TemplatePicker,
 } from './BrandControls.js';
 import { suggestedStamps } from '../../../../packages/contracts/src/branding.js';
+import { SubscriptionReceipt } from './SubscriptionReceipt.js';
 import { publicPlanCatalog } from '../../../../packages/contracts/src/plan-catalog.js';
 import type { MerchantOnboardingSetup } from '../../../../packages/contracts/src/merchant-onboarding.js';
 import { SIGNUP_PLAN_KEY } from './MerchantSignup.js';
@@ -92,6 +93,8 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
   const [trialDays, setTrialDays] = useState(0);
   const [order, setOrder] = useState<Order | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // Set when the shop goes live in this visit: the receipt printer plays once over the result.
+  const [justLive, setJustLive] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   // A finished step the owner chose to reopen; otherwise the first unfinished step is open.
@@ -124,7 +127,49 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
     setAttempt((value) => value + 1);
   };
 
-  if (draft?.publication) return <Published draft={draft} lang={lang} />;
+  if (draft?.publication) {
+    const onTrial = trialDays > 0 && !order?.submitted_reference;
+    return (
+      <>
+        <Published draft={draft} lang={lang} />
+        {justLive && order && (
+          <SubscriptionReceipt
+            lang={lang}
+            plan={planName(ar, plans, order.plan_key)}
+            shop={draft.details.name}
+            seed={order.id}
+            rows={
+              onTrial
+                ? [
+                    {
+                      label: ar ? 'تجربة مجانية' : 'Free trial',
+                      value: ar ? `${trialDays} يوم` : `${trialDays} days`,
+                    },
+                    {
+                      label: ar ? 'بعد التجربة' : 'After trial',
+                      value: money(ar, order.amount_minor),
+                    },
+                  ]
+                : [
+                    { label: ar ? 'الدفع' : 'Paid with', value: 'InstaPay' },
+                    ...(order.submitted_reference
+                      ? [
+                          {
+                            label: ar ? 'رقم العملية' : 'Transaction',
+                            value: order.submitted_reference,
+                          },
+                        ]
+                      : []),
+                  ]
+            }
+            total={money(ar, onTrial ? 0 : order.amount_minor)}
+            totalLabel={onTrial ? (ar ? 'المطلوب دلوقتي' : 'DUE TODAY') : undefined}
+            onClose={() => setJustLive(false)}
+          />
+        )}
+      </>
+    );
+  }
   if (!loaded)
     return (
       <main id="main" className="join-page onboarding-page">
@@ -273,7 +318,10 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
             order={order}
             plans={plans}
             trialDays={trial ? trialDays : 0}
-            onPublished={(publication) => setDraft({ ...draft, publication })}
+            onPublished={(publication) => {
+              setJustLive(true);
+              setDraft({ ...draft, publication });
+            }}
             onRefresh={reload}
           />
         )}

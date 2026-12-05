@@ -1,5 +1,6 @@
 import { WhyDisabled } from '../controls/WhyDisabled.js';
 import { SelfServeBilling } from './SelfServeBilling.js';
+import { SubscriptionReceipt } from './SubscriptionReceipt.js';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import {
@@ -939,62 +940,51 @@ export function MyPlan({
         </div>
       )}
 
-      {celebrate && (
-        <div className="modal-backdrop">
-          <section
-            className="dialog plan-celebrate"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="celebrate-title"
-          >
-            <div className="celebrate-burst" aria-hidden="true">
-              <span>🎉</span>
-            </div>
-            <h2 id="celebrate-title">
-              {ar ? `تمام! انت دلوقتي على ${celebrate} 🎉` : `Done! You are now on ${celebrate} 🎉`}
-            </h2>
-            <p className="celebrate-limits">
-              {(() => {
-                const b = e.limits.max_branches,
-                  st = e.limits.max_staff;
-                const branches =
-                  b === null
-                    ? ar
-                      ? 'فروع من غير حد'
-                      : 'unlimited branches'
-                    : ar
-                      ? b === 1
-                        ? 'فرع واحد'
-                        : b === 2
-                          ? 'فرعين'
-                          : `${b} فروع`
-                      : `${b} branch${b === 1 ? '' : 'es'}`;
-                const staff =
-                  st === null
-                    ? ar
-                      ? 'موظفين من غير حد'
-                      : 'unlimited staff'
-                    : ar
-                      ? `${st} موظف`
-                      : `${st} staff`;
-                return ar ? `عندك ${branches} و${staff}.` : `You have ${branches} and ${staff}.`;
-              })()}
-            </p>
-            <p>
-              {ar ? 'الحدود الجديدة شغالة من دلوقتي.' : 'Your new limits work from now on.'}
-              {!state.items.some((i) => i.locked) &&
-                (ar
-                  ? ' وأي حاجة كانت مقفولة رجعت تشتغل لوحدها.'
-                  : ' Anything that was locked is working again.')}
-            </p>
-            <div className="form-actions">
-              <button className="primary" data-dialog-close onClick={() => setCelebrate(null)}>
-                {ar ? 'يلا بينا' : 'Let’s go'}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
+      {celebrate &&
+        (() => {
+          const b = e.limits.max_branches,
+            st = e.limits.max_staff;
+          const branches =
+            b === null
+              ? ar
+                ? 'من غير حد'
+                : 'Unlimited'
+              : ar
+                ? b === 1
+                  ? 'فرع واحد'
+                  : b === 2
+                    ? 'فرعين'
+                    : `${b} فروع`
+                : String(b);
+          const staff = st === null ? (ar ? 'من غير حد' : 'Unlimited') : String(st);
+          return (
+            <SubscriptionReceipt
+              lang={lang}
+              plan={celebrate}
+              seed={merchantId + ':' + e.plan.key + ':' + (s.currentPeriodStart ?? '')}
+              rows={[
+                {
+                  label: ar ? 'الدفع' : 'Billing',
+                  value:
+                    s.billingPeriod === 'annual'
+                      ? ar
+                        ? 'سنوي'
+                        : 'Annual'
+                      : ar
+                        ? 'شهري'
+                        : 'Monthly',
+                },
+                { label: ar ? 'الفروع' : 'Branches', value: branches },
+                { label: ar ? 'الموظفين' : 'Staff', value: staff },
+                ...(s.currentPeriodEnd
+                  ? [{ label: ar ? 'لحد' : 'Renews', value: day(s.currentPeriodEnd, lang) }]
+                  : []),
+              ]}
+              total={money(s.priceMinor, s.currency, lang)}
+              onClose={() => setCelebrate(null)}
+            />
+          );
+        })()}
     </section>
   );
 }

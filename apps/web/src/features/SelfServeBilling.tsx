@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import { api, errorText } from '../api.js';
 import { CopyField, money, PaymentReceipt, type Order } from './MerchantOnboarding.js';
-import { PaymentReceiptConfirmation } from './PaymentReceiptConfirmation.js';
 
 type Billing = {
   /** On a free trial that has no paid month yet (running, or ended unpaid). */
@@ -35,7 +34,6 @@ const day = (ar: boolean, value: string) =>
 export function SelfServeBilling({ merchantId, lang }: { merchantId: string; lang: Language }) {
   const ar = lang === 'ar';
   const [billing, setBilling] = useState<Billing | null>(null);
-  const [receipt, setReceipt] = useState<Order | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -105,9 +103,7 @@ export function SelfServeBilling({ merchantId, lang }: { merchantId: string; lan
 
   return (
     <section className="panel self-serve-billing" aria-labelledby="self-serve-billing-title">
-      <h3 id="self-serve-billing-title" tabIndex={-1}>
-        {ar ? 'الدفع بـ InstaPay' : 'InstaPay payments'}
-      </h3>
+      <h3 id="self-serve-billing-title">{ar ? 'الدفع بـ InstaPay' : 'InstaPay payments'}</h3>
       {status.text && (
         <p className={status.tone} role="status">
           <strong>
@@ -209,19 +205,10 @@ export function SelfServeBilling({ merchantId, lang }: { merchantId: string; lan
           <PaymentReceipt
             order={renewalOrder}
             lang={lang}
-            onSaved={(next) => {
-              setReceipt(next);
-              setAttempt((value) => value + 1);
-            }}
+            onSaved={() => setAttempt((value) => value + 1)}
           />
         </>
       )}
-      <PaymentReceiptConfirmation
-        order={receipt}
-        lang={lang}
-        onClose={() => setReceipt(null)}
-        returnFocusId="self-serve-billing-title"
-      />
     </section>
   );
 }

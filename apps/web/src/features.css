@@ -2791,6 +2791,128 @@ input[inputmode='numeric'] {
 .onboarding-review-status p {
   margin: 0;
 }
+.payment-confirmation-backdrop {
+  z-index: 10050;
+}
+.dialog.payment-confirmation {
+  max-width: 390px;
+  max-height: calc(100vh - 44px);
+  max-height: calc(100dvh - 44px);
+  padding: clamp(14px, 5vw, 24px);
+  background: var(--paper);
+  box-shadow: 0 22px 60px #181b3840;
+  --receipt-paper: #fff;
+}
+.payment-confirmation-printer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 14px 19px;
+  border-radius: 16px;
+  background: linear-gradient(165deg, #303458, var(--ink));
+  color: white;
+  box-shadow:
+    inset 0 1px #ffffff29,
+    0 3px 8px #181b3833;
+}
+.payment-confirmation-printer::after {
+  content: '';
+  position: absolute;
+  inset-inline: 11px;
+  bottom: 0;
+  height: 7px;
+  border-radius: 5px 5px 0 0;
+  background: #0e1026;
+}
+.payment-confirmation-printer h2 {
+  margin: 0;
+  line-height: 1.35;
+}
+.payment-confirmation-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--lime);
+  color: var(--ink);
+}
+.payment-confirmation-output {
+  overflow: hidden;
+  padding: 0 18px 12px;
+}
+.payment-confirmation-paper {
+  position: relative;
+  padding: 18px clamp(12px, 4vw, 20px) 15px;
+  background: var(--receipt-paper);
+  box-shadow: 0 4px 12px #181b3817;
+  animation: payment-receipt-feed 1.28s steps(10, end) 140ms both;
+}
+.payment-confirmation-paper::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  height: 5px;
+  background:
+    linear-gradient(135deg, var(--receipt-paper) 25%, transparent 25%) 0 0 / 10px 10px repeat-x,
+    linear-gradient(225deg, var(--receipt-paper) 25%, transparent 25%) 0 0 / 10px 10px repeat-x;
+}
+.payment-confirmation-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 800;
+}
+.payment-confirmation-paper dl {
+  display: grid;
+  gap: 9px;
+  margin: 12px 0;
+  padding-block: 12px;
+  border-block: 1px dashed var(--border);
+}
+.payment-confirmation-paper dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.payment-confirmation-paper dt,
+.payment-confirmation-paper p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.payment-confirmation-paper dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.payment-confirmation-amount {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.payment-confirmation-paper p {
+  margin: 0;
+  text-align: center;
+  line-height: 1.6;
+}
+.payment-confirmation > button {
+  width: 100%;
+  margin-block-start: 5px;
+}
+@keyframes payment-receipt-feed {
+  from {
+    transform: translateY(calc(-100% - 5px));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
 @media (max-width: 520px) {
   .onboarding-step .form-grid {
     grid-template-columns: 1fr;

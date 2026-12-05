@@ -17,6 +17,7 @@ import type { MerchantOnboardingSetup } from '../../../../packages/contracts/src
 import { SIGNUP_PLAN_KEY } from './MerchantSignup.js';
 import { GuideSays } from '../guide/GuideSays.js';
 import { ONBOARDING } from '../guide/guides.js';
+import { PaymentReceiptConfirmation } from './PaymentReceiptConfirmation.js';
 
 type Draft = {
   logo_id?: string | null;
@@ -91,6 +92,7 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
   // Days of free trial this owner gets (0: pays before going live).
   const [trialDays, setTrialDays] = useState(0);
   const [order, setOrder] = useState<Order | null>(null);
+  const [receipt, setReceipt] = useState<Order | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
@@ -124,7 +126,21 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
     setAttempt((value) => value + 1);
   };
 
-  if (draft?.publication) return <Published draft={draft} lang={lang} />;
+  const confirmation = (
+    <PaymentReceiptConfirmation
+      order={receipt}
+      lang={lang}
+      onClose={() => setReceipt(null)}
+      returnFocusId="main"
+    />
+  );
+  if (draft?.publication)
+    return (
+      <>
+        <Published draft={draft} lang={lang} onReceiptSaved={setReceipt} />
+        {confirmation}
+      </>
+    );
   if (!loaded)
     return (
       <main id="main" className="join-page onboarding-page">
@@ -186,8 +202,8 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
   // Payment cannot be reopened once a receipt is with the reviewer.
   const editable = (id: StepId) => done[id] && id !== open && (id === 'name' || id === 'card');
 
-  return (
-    <main id="main" className="join-page onboarding-page">
+  const setupPage = (
+    <main id="main" className="join-page onboarding-page" tabIndex={-1}>
       <header className="onboarding-head">
         <h1>{ar ? 'جهّز محلك' : 'Set up your shop'}</h1>
         <p className="muted">
@@ -263,6 +279,11 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
               setOrder(next);
               if (trial || next.submitted_reference) advance();
             }}
+            onReceiptSaved={(next) => {
+              setReceipt(next);
+              setOrder(next);
+              advance();
+            }}
           />
         )}
         {open === 'publish' && draft && order && (
@@ -279,6 +300,12 @@ export function MerchantOnboarding({ lang }: { lang: Language }) {
         )}
       </section>
     </main>
+  );
+  return (
+    <>
+      {setupPage}
+      {confirmation}
+    </>
   );
 }
 
@@ -610,6 +637,7 @@ function PaymentStep({
   order,
   trialDays,
   onOrder,
+  onReceiptSaved,
 }: {
   lang: Language;
   plans: Plan[];
@@ -617,6 +645,7 @@ function PaymentStep({
   /** Days of free trial; 0 asks for the transfer here. */
   trialDays: number;
   onOrder: (order: Order) => void;
+  onReceiptSaved: (order: Order) => void;
 }) {
   const ar = lang === 'ar';
   const [selected, setSelected] = useState(() => {
@@ -774,7 +803,7 @@ function PaymentStep({
             : 'Enter the transaction number and upload the screenshot here. Your shop goes live straight away; we review the transfer afterwards and email you the result.'}
         </li>
       </ol>
-      <PaymentReceipt activates order={order} onSaved={onOrder} lang={lang} />
+      <PaymentReceipt activates order={order} onSaved={onReceiptSaved} lang={lang} />
     </>
   );
 }
@@ -975,11 +1004,19 @@ function PublishStep({
   );
 }
 
-function Published({ draft, lang }: { draft: Draft; lang: Language }) {
+function Published({
+  draft,
+  lang,
+  onReceiptSaved,
+}: {
+  draft: Draft;
+  lang: Language;
+  onReceiptSaved: (order: Order) => void;
+}) {
   const ar = lang === 'ar';
   const { merchantId, placementId, code } = draft.publication!;
   return (
-    <main id="main" className="join-page onboarding-page">
+    <main id="main" className="join-page onboarding-page" tabIndex={-1}>
       <section className="panel onboarding-published">
         {draft.logo_id && !draft.rejection_reason && (
           <img
@@ -1001,7 +1038,7 @@ function Published({ draft, lang }: { draft: Draft; lang: Language }) {
               <strong>{ar ? 'السبب: ' : 'Reason: '}</strong>
               {draft.rejection_reason}
             </p>
-            <PaymentCorrection draft={draft} lang={lang} />
+            <PaymentCorrection draft={draft} lang={lang} onReceiptSaved={onReceiptSaved} />
           </>
         ) : (
           <>
@@ -1055,7 +1092,15 @@ function Published({ draft, lang }: { draft: Draft; lang: Language }) {
   );
 }
 
-function PaymentCorrection({ draft, lang }: { draft: Draft; lang: Language }) {
+function PaymentCorrection({
+  draft,
+  lang,
+  onReceiptSaved,
+}: {
+  draft: Draft;
+  lang: Language;
+  onReceiptSaved: (order: Order) => void;
+}) {
   const ar = lang === 'ar';
   const [order, setOrder] = useState<Order | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1111,7 +1156,14 @@ function PaymentCorrection({ draft, lang }: { draft: Draft; lang: Language }) {
                 : 'Enter the new transaction number and upload the receipt.'}
             </li>
           </ol>
-          <PaymentReceipt order={order} onSaved={setOrder} lang={lang} />
+          <PaymentReceipt
+            order={order}
+            lang={lang}
+            onSaved={(next) => {
+              setOrder(next);
+              onReceiptSaved(next);
+            }}
+          />
         </>
       )}
     </section>

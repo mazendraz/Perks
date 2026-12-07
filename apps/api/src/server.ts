@@ -42,6 +42,7 @@ import { collectionModule } from './modules/collection.js';
 import { requestsModule } from './modules/requests.js';
 import { redeemRequestsModule } from './modules/redeem-requests.js';
 import { customersModule } from './modules/customers.js';
+import { merchantMenuModule } from './modules/merchant-menu.js';
 import { materialsModule } from './modules/materials.js';
 import { platformModule } from './modules/platform.js';
 import { administrationModule } from './modules/administration.js';
@@ -202,6 +203,7 @@ export async function buildApp(
   walletModule(app, pools, c);
   customersModule(app, pools, c);
   materialsModule(app, pools, c);
+  merchantMenuModule(app, pools, c);
   platformModule(app, pools, c);
   administrationModule(app, pools);
   guidesModule(app, pools);

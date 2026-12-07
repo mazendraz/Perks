@@ -46,6 +46,7 @@ import { LoyaltyCard } from '../../../../packages/ui/src/LoyaltyCard.js';
 import { api, errorText } from '../api.js';
 import { EmailTypoHint } from './EmailTypoHint.js';
 import { intlLocale } from '../locale.js';
+import { MerchantMenuEditor } from './MerchantMenu.js';
 import { useUrlTab } from '../url-tab.js';
 import { StaffActivity } from './StaffActivity.js';
 import { OwnerToday } from './TodayStrip.js';
@@ -133,6 +134,7 @@ const ownerTabs = [
   'brand',
   'programs',
   'materials',
+  'menu',
   'team',
   'branches',
   'subscription',
@@ -467,6 +469,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     ['branches', ar ? 'الفروع' : 'Branches'],
     ...(grant.role === 'owner'
       ? [
+          ['menu', ar ? 'المنيو الرقمي' : 'Digital menu'],
           ['team', ar ? 'الفريق' : 'Team'],
           ['brand', ar ? 'الهوية' : 'Branding'],
           ['subscription', ar ? 'باقتي' : 'My plan'],
@@ -481,6 +484,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     outreach: 'message',
     messages: 'message',
     materials: 'qr',
+    menu: 'cards',
     programs: 'gift',
     branches: 'branch',
     team: 'people',
@@ -507,7 +511,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
       id: 'business',
       label: ar ? 'إدارة المحل' : 'Business',
       icon: 'shop',
-      tabs: ['branches', 'team', 'subscription'],
+      tabs: ['menu', 'branches', 'team', 'subscription'],
     },
     {
       id: 'activity',
@@ -795,6 +799,14 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
           </>
         )}
         {tab === 'support' && <Support lang={lang} merchantId={grant.merchant_id} />}
+        {tab === 'menu' && owner && (
+          <MerchantMenuEditor
+            key={grant.merchant_id}
+            merchantId={grant.merchant_id}
+            shopName={grant.name}
+            lang={lang}
+          />
+        )}
         {tab === 'materials' && <Materials grant={grant} lang={lang} />}
         {tab === 'customers' && (
           <>

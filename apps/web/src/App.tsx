@@ -79,7 +79,23 @@ import { MerchantOnboarding } from './features/MerchantOnboarding.js';
 import { StaffGuide } from './guide/StaffGuide.js';
 import { ADD_SHOP_PATH, MerchantSignup } from './features/MerchantSignup.js';
 import { OnboardingPayments } from './features/OnboardingPayments.js';
+const PublicMerchantMenu = lazy(() =>
+  import('./features/MerchantMenu.js').then((m) => ({ default: m.PublicMerchantMenu })),
+);
+
 export function App() {
+  const path = useRoute();
+  const menuCode = /^\/menu\/([a-f0-9]{32})\/?$/.exec(path)?.[1];
+  if (menuCode)
+    return (
+      <Suspense fallback={<p role="status">…</p>}>
+        <PublicMerchantMenu key={menuCode} code={menuCode} />
+      </Suspense>
+    );
+  return <PortalApp />;
+}
+
+function PortalApp() {
   useDialogAccessibility();
   useEffect(() => {
     document.documentElement.dataset.nuqtaReady = 'true';

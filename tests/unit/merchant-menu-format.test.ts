@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   formatPrice,
+  menuProblems,
   menuText,
   parsePrice,
   priceInput,
+  priceProblem,
+  sameMenu,
+  searchKey,
 } from '../../apps/web/src/features/merchant-menu-format.js';
 import { merchantMenuSchema } from '../../packages/contracts/src/merchant-menu.js';
 
@@ -64,4 +68,86 @@ test('the menu contract rejects fractional piasters and nameless items', () => {
   assert.equal(merchantMenuSchema.safeParse(menu(4950)).success, true);
   assert.equal(merchantMenuSchema.safeParse(menu(49.5)).success, false);
   assert.equal(merchantMenuSchema.safeParse(menu(4950, { ar: ' ', en: '' })).success, false);
+});
+
+test('an empty or unreadable price is a problem, never a silent 0 or the old price', () => {
+  assert.equal(parsePrice('٤٥'), 4500);
+  assert.equal(parsePrice('٤٥،٥'), 4550);
+  assert.equal(priceProblem('٤٥', 'ar'), undefined);
+  assert.equal(priceProblem('0', 'en'), undefined);
+  assert.match(priceProblem('', 'en')!, /Type 0 if it is free/);
+  assert.match(priceProblem('   ', 'ar')!, /اكتب سعر/);
+  assert.match(priceProblem('-5', 'en')!, /negative/);
+  assert.match(priceProblem('abc', 'en')!, /numbers only/);
+  assert.match(priceProblem('49.505', 'en')!, /2 decimals/);
+  assert.match(priceProblem('1234567', 'en')!, /too high/);
+});
+
+test('menu problems name the exact category and item, in page order', () => {
+  const blank = { ar: '', en: '' };
+  const latte = '00000000-0000-4000-8000-000000000021';
+  const nameless = '00000000-0000-4000-8000-000000000022';
+  const menu = {
+    title: { ar: 'منيو', en: '' },
+    description: blank,
+    layout: 'list' as const,
+    hero: 'compact' as const,
+    font: 'modern' as const,
+    categories: [
+      {
+        id: '00000000-0000-4000-8000-000000000020',
+        name: { ar: 'مشروبات', en: '' },
+        items: [
+          {
+            id: latte,
+            name: { ar: 'لاتيه', en: '' },
+            description: blank,
+            price: 4500,
+            available: true,
+          },
+          { id: nameless, name: blank, description: blank, price: 0, available: true },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(menuProblems(menu, {}, 'ar'), [
+    {
+      field: `item-${nameless}-name`,
+      message: 'الصنف ده محتاج اسم.',
+      summary: 'الصنف رقم 2 في «مشروبات» من غير اسم.',
+    },
+  ]);
+  const problems = menuProblems(menu, { [latte]: '', [nameless]: '10' }, 'ar');
+  assert.deepEqual(
+    problems.map((problem) => problem.field),
+    [`item-${latte}-price`, `item-${nameless}-name`],
+  );
+  assert.match(problems[0]!.summary, /^«لاتيه» في «مشروبات»: /);
+  assert.deepEqual(menuProblems({ ...menu, title: blank, categories: [] }, {}, 'en'), [
+    { field: 'title', message: 'Give the menu a name.', summary: 'Give the menu a name.' },
+  ]);
+});
+
+test('search ignores hamza, taa marbuta, alef maqsura and harakat', () => {
+  const finds = (value: string, query: string) => searchKey(value).includes(searchKey(query));
+  assert.ok(finds('إسبريسو', 'اسبريسو'));
+  assert.ok(finds('كرواسون بالزبدة', 'زبده'));
+  assert.ok(finds('شاي بالنعناع مع حلوى', 'حلوي'));
+  assert.ok(finds('قَهْوَة', 'قهوه'));
+  assert.ok(finds('Flat White', 'flat white'));
+  assert.ok(!finds('لاتيه', 'موكا'));
+});
+
+test('a trailing space mid-typing is not an unsaved change', () => {
+  const base = {
+    title: { ar: 'منيو', en: '' },
+    description: { ar: '', en: '' },
+    layout: 'list' as const,
+    hero: 'compact' as const,
+    font: 'modern' as const,
+    categories: [],
+  };
+  assert.ok(sameMenu(base, { ...base, title: { ar: 'منيو ', en: '' } }));
+  assert.ok(!sameMenu(base, { ...base, title: { ar: 'منيو جديد', en: '' } }));
+  assert.ok(!sameMenu(base, null));
 });

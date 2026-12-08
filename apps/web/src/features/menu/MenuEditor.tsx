@@ -1,0 +1,1600 @@
+import { useEffect, useRef, useState, type DragEvent } from 'react';
+import type { Language } from '../../../../../packages/contracts/src/index.js';
+import type {
+  MenuItem,
+  MenuOffer,
+  MerchantMenu,
+  MerchantMenuState,
+} from '../../../../../packages/contracts/src/merchant-menu.js';
+import { api, ApiError, errorText } from '../../api.js';
+import { ColorField } from '../BrandControls.js';
+import {
+  countChanges,
+  formatPrice,
+  menuProblems,
+  menuText,
+  parsePrice,
+  priceInput,
+  sameMenu,
+  type MenuField,
+} from '../merchant-menu-format.js';
+import { FontPicker } from './FontPicker.js';
+import { ItemSheet, type SheetState, type Upload } from './ItemSheet.js';
+import { menuLook } from './menu-theme.js';
+import { MenuView } from './MenuView.js';
+import {
+  autoCrop,
+  ownerImage,
+  PhotoPick,
+  problemText,
+  uploadPhoto,
+  type PickedPhoto,
+} from './PhotoPick.js';
+import './menu-editor.css';
+
+type Copy = MerchantMenu['title'];
+type Category = MerchantMenu['categories'][number];
+type Tab = 'items' | 'offers' | 'look' | 'share';
+/** Typed price text, only for boxes that don't simply show the saved price. */
+type Prices = Record<string, string>;
+/** Unsaved edits kept on this device, so leaving the tab (or a failed save) loses nothing. */
+type Backup = { revision: number; menu: MerchantMenu; prices: Prices };
+type Removed =
+  | { kind: 'item'; categoryId: string; index: number; item: MenuItem; name: string }
+  | { kind: 'category'; index: number; category: Category; name: string }
+  | { kind: 'offer'; index: number; offer: MenuOffer; name: string };
+type Autosave = 'idle' | 'saving' | 'saved' | 'failed';
+
+const blank = (): Copy => ({ ar: '', en: '' });
+const newMenu = (): MerchantMenu => ({
+  title: blank(),
+  description: blank(),
+  layout: 'list',
+  hero: 'centered',
+  categories: [],
+});
+const ownerPreviewPath = /^\/platform\/merchants\/[^/]+\/owner-view\/?$/;
+const moveTo = <T,>(list: T[], from: number, to: number) => {
+  const next = [...list];
+  const [entry] = next.splice(from, 1);
+  next.splice(Math.max(0, Math.min(next.length, to)), 0, entry!);
+  return next;
+};
+const withItem = (menu: MerchantMenu, id: string, change: (item: MenuItem) => MenuItem) => ({
+  ...menu,
+  categories: menu.categories.map((category) =>
+    category.items.some((item) => item.id === id)
+      ? { ...category, items: category.items.map((item) => (item.id === id ? change(item) : item)) }
+      : category,
+  ),
+});
+
+function readBackup(key: string): Backup | undefined {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Backup> | null;
+    if (
+      value &&
+      typeof value.revision === 'number' &&
+      Array.isArray(value.menu?.categories) &&
+      value.prices &&
+      typeof value.prices === 'object'
+    )
+      return value as Backup;
+  } catch {
+    // A broken backup is no backup.
+  }
+  return undefined;
+}
+function writeBackup(key: string, backup: Backup | undefined) {
+  try {
+    if (backup) localStorage.setItem(key, JSON.stringify(backup));
+    else localStorage.removeItem(key);
+  } catch {
+    // Private mode or a full disk: the server autosave still runs.
+  }
+}
+
+export function MenuEditor({
+  merchantId,
+  lang,
+  onOpenBrand,
+}: {
+  merchantId: string;
+  lang: Language;
+  /** Opens the shop identity (logo, colors, font) in the dashboard. */
+  onOpenBrand?: () => void;
+}) {
+  const ar = lang === 'ar';
+  const other: Language = ar ? 'en' : 'ar';
+  const readOnly = ownerPreviewPath.test(location.pathname);
+  const backupKey = 'perks.menu-draft.' + merchantId;
+  const root = useRef<HTMLElement>(null);
+  const previewDialog = useRef<HTMLDialogElement>(null);
+  const [menu, setMenu] = useState(newMenu);
+  const [prices, setPrices] = useState<Prices>({});
+  const [state, setState] = useState<MerchantMenuState>();
+  const [tab, setTab] = useState<Tab>('items');
+  const [preview, setPreview] = useState<Language>(lang);
+  const [status, setStatus] = useState('');
+  const [problem, setProblem] = useState('');
+  const [conflict, setConflict] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [attempt, retry] = useState(0);
+  const [autosave, setAutosave] = useState<Autosave>('idle');
+  const [failedEdit, setFailedEdit] = useState<{ menu: MerchantMenu; prices: Prices }>();
+  const [saveError, setSaveError] = useState('');
+  const [showErrors, setShowErrors] = useState(false);
+  const [focusField, setFocusField] = useState<MenuField>();
+  const [removed, setRemoved] = useState<Removed>();
+  const [confirming, setConfirming] = useState<string>();
+  const [confirmUnpublish, setConfirmUnpublish] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [olderBackup, setOlderBackup] = useState<Backup>();
+  const [sheet, setSheet] = useState<SheetState>();
+  const [uploads, setUploads] = useState<Record<string, Upload & { kind: 'item' | 'offer' }>>({});
+  const [photoNote, setPhotoNote] = useState('');
+  const [otherNames, setOtherNames] = useState<Record<string, boolean>>({});
+  const [copied, setCopied] = useState(false);
+  // Phones reorder one category at a time: its rows swap price and switch for ↑ ↓.
+  const [reordering, setReordering] = useState<string>();
+  const dragging = useRef<{ kind: 'item' | 'category'; id: string } | null>(null);
+  const [dropTarget, setDropTarget] = useState<string>();
+  const path = '/merchants/' + merchantId + '/menu';
+  const imageUrl = (id: string) => ownerImage(merchantId, id);
+
+  useEffect(() => {
+    let active = true;
+    void api<MerchantMenuState>(path, { timeoutMs: 12000 })
+      .then((result) => {
+        if (!active) return;
+        const saved = result.menu ?? newMenu();
+        const backup = readOnly ? undefined : readBackup(backupKey);
+        setState(result);
+        setShowErrors(false);
+        if (backup && backup.revision === result.revision) {
+          // Nothing was saved since these edits: they simply continue.
+          setMenu(backup.menu);
+          setPrices(backup.prices);
+          setRestored(!sameMenu(backup.menu, saved) || Object.keys(backup.prices).length > 0);
+        } else {
+          setMenu(saved);
+          setPrices({});
+          if (backup && !sameMenu(backup.menu, saved)) setOlderBackup(backup);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) setProblem(errorText(error, lang));
+      });
+    return () => {
+      active = false;
+    };
+  }, [path, attempt]);
+
+  const saved = state?.menu ?? newMenu();
+  const problems = menuProblems(menu, prices, lang);
+  const errorFor = (field: MenuField, itemId?: string) => {
+    const found = problems.find((entry) => entry.field === field);
+    if (!found) return undefined;
+    // A half-typed price is flagged at once; empty boxes only once the owner tries to publish.
+    if (showErrors || (itemId && (prices[itemId] ?? '').trim())) return found.message;
+    return undefined;
+  };
+  const pricePending = problems.some((entry) => entry.field.endsWith('-price'));
+  const dirty = !!state && (!sameMenu(menu, saved) || pricePending);
+  const blocked = problems.length > 0;
+  const uploading = Object.values(uploads).some((upload) => upload.status === 'uploading');
+
+  useEffect(() => {
+    if (!(dirty || uploading) || readOnly) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, [dirty, uploading, readOnly]);
+
+  // Keep a copy on this device on every change, and drop it once the server has everything.
+  useEffect(() => {
+    if (!state || readOnly || olderBackup) return;
+    writeBackup(backupKey, dirty ? { revision: state.revision, menu, prices } : undefined);
+  }, [state, menu, prices, dirty, readOnly, olderBackup]);
+
+  // Save the draft by itself a moment after the owner stops typing.
+  const failedThisEdit = failedEdit?.menu === menu && failedEdit.prices === prices;
+  useEffect(() => {
+    if (!state || readOnly || !dirty || blocked || busy || conflict || olderBackup) return;
+    if (autosave === 'saving' || failedThisEdit) return;
+    const timer = setTimeout(() => void saveDraft(), 1200);
+    return () => clearTimeout(timer);
+  });
+
+  useEffect(() => {
+    if (!focusField) return;
+    const input = root.current?.querySelector<HTMLElement>(`[data-field="${focusField}"]`);
+    input?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    input?.focus({ preventScroll: true });
+    setFocusField(undefined);
+  }, [focusField]);
+
+  useEffect(() => {
+    if (!removed) return;
+    const timer = setTimeout(() => setRemoved(undefined), 15000);
+    return () => clearTimeout(timer);
+  }, [removed]);
+
+  function conflictFound() {
+    setConflict(true);
+    setProblem(
+      ar
+        ? 'فيه نسخة أحدث من المنيو اتحفظت من مكان تاني. تعديلاتك هنا محفوظة على الجهاز ده بس لحد ما تحمّل أحدث نسخة.'
+        : 'A newer version of this menu was saved elsewhere. Your edits here are kept on this device until you load the latest version.',
+    );
+  }
+
+  async function saveDraft() {
+    if (!state) return;
+    const sent = { menu, prices };
+    setAutosave('saving');
+    setSaveError('');
+    try {
+      const result = await api<MerchantMenuState>(path, {
+        method: 'PUT',
+        revision: state.revision,
+        timeoutMs: 12000,
+        body: { action: 'save', menu: sent.menu },
+      });
+      // The editor keeps what the owner is typing; only the saved copy moves forward.
+      setState(result);
+      setAutosave('saved');
+      setFailedEdit(undefined);
+      setRestored(false);
+    } catch (error) {
+      setAutosave('failed');
+      setFailedEdit(sent);
+      if (error instanceof ApiError && error.code === 'REVISION_CONFLICT') conflictFound();
+      else setSaveError(errorText(error, lang));
+    }
+  }
+
+  /** Shows a field wherever it lives: its tab, or the item's sheet for an item name. */
+  function reveal(field: MenuField) {
+    if (field === 'title') setTab('look');
+    else if (field.startsWith('offer-')) setTab('offers');
+    else {
+      setTab('items');
+      const match = /^item-(.+)-name$/.exec(field);
+      if (match) setSheet({ mode: 'edit', itemId: match[1]! });
+    }
+    setFocusField(field);
+  }
+  function showProblems() {
+    setShowErrors(true);
+    if (problems[0]) reveal(problems[0].field);
+  }
+
+  async function act(action: 'publish' | 'unpublish') {
+    if (!state || busy) return;
+    setProblem('');
+    setStatus('');
+    if (action === 'publish' && blocked) {
+      showProblems();
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await api<MerchantMenuState>(path, {
+        method: 'PUT',
+        revision: state.revision,
+        timeoutMs: 12000,
+        body: action === 'unpublish' ? { action } : { action, menu },
+      });
+      setState(result);
+      setConfirmUnpublish(false);
+      setStatus(
+        action === 'publish'
+          ? ar
+            ? 'اتنشر. الزباين بيشوفوا النسخة دي على نفس الرابط ونفس الـQR.'
+            : 'Published. Customers now see this version at the same link and QR.'
+          : ar
+            ? 'اتلغى النشر. الرابط مقفول، والمسودة محفوظة عندك.'
+            : 'Unpublished. The link is closed and your draft is kept.',
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'REVISION_CONFLICT') conflictFound();
+      else setProblem(errorText(error, lang));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // ---- Photos: uploaded in the background, each with its own retry ----
+  const onUploaded = useRef(new Map<string, (asset: string) => void>());
+  async function runUpload(id: string, base64: string) {
+    setUploads((all) => ({ ...all, [id]: { ...all[id]!, status: 'uploading', error: '' } }));
+    try {
+      const asset = await uploadPhoto(merchantId, base64);
+      setUploads((all) => ({ ...all, [id]: { ...all[id]!, status: 'done', assetId: asset } }));
+      onUploaded.current.get(id)?.(asset);
+    } catch (error) {
+      setUploads((all) => ({
+        ...all,
+        [id]: { ...all[id]!, status: 'failed', error: errorText(error, lang) },
+      }));
+    }
+  }
+  function startUpload(id: string, photo: PickedPhoto, kind: 'item' | 'offer' = 'item') {
+    onUploaded.current.set(
+      id,
+      kind === 'item'
+        ? (asset) =>
+            setMenu((current) => withItem(current, id, (item) => ({ ...item, image: asset })))
+        : (asset) =>
+            setMenu((current) => ({
+              ...current,
+              offers: [
+                ...(current.offers ?? []),
+                { id, image: asset, title: blank(), subtitle: blank(), price: null },
+              ],
+            })),
+    );
+    setUploads((all) => ({ ...all, [id]: { ...photo, kind, status: 'uploading' } }));
+    void runUpload(id, photo.base64);
+  }
+  const retryUpload = (id: string) => {
+    const upload = uploads[id];
+    if (upload) void runUpload(id, upload.base64);
+  };
+
+  if (!state)
+    return (
+      <section className="panel">
+        {problem ? (
+          <div className="notice error" role="alert">
+            <p>{problem}</p>
+            <button
+              type="button"
+              className="secondary small"
+              onClick={() => {
+                setProblem('');
+                retry(attempt + 1);
+              }}
+            >
+              {ar ? 'حاول تاني' : 'Try again'}
+            </button>
+          </div>
+        ) : (
+          <p role="status">{ar ? 'المنيو بيتحمّل…' : 'Loading menu…'}</p>
+        )}
+      </section>
+    );
+
+  const brand = state.brand;
+  const look = menuLook(menu, brand);
+  const logoUrl = brand.logoAssetId ? imageUrl(brand.logoAssetId) : null;
+  const offers = menu.offers ?? [];
+  const pendingOffers = Object.entries(uploads).filter(
+    ([, upload]) => upload.kind === 'offer' && upload.status !== 'done',
+  );
+  const itemCount = menu.categories.reduce((total, entry) => total + entry.items.length, 0);
+  const hasItems = itemCount > 0;
+  const changes = countChanges(menu, state.live);
+  const qrPath = state.publicUrl
+    ? '/api/v1/public/menus/' + state.publicUrl.split('/').pop() + '/qr'
+    : '';
+
+  const updateCategory = (updated: Category) =>
+    setMenu({
+      ...menu,
+      categories: menu.categories.map((category) =>
+        category.id === updated.id ? updated : category,
+      ),
+    });
+  const changeItem = (item: MenuItem) => setMenu(withItem(menu, item.id, () => item));
+  const typePrice = (item: MenuItem, text: string) => {
+    setPrices({ ...prices, [item.id]: text });
+    const cents = parsePrice(text);
+    if (cents !== undefined && cents !== item.price) changeItem({ ...item, price: cents });
+  };
+  // Once a price reads well, show it the way it was saved: "٤٥" becomes "45".
+  const tidyPrice = (item: { id: string; price?: number | null }) => {
+    const typed = prices[item.id];
+    if (
+      typed !== undefined &&
+      (parsePrice(typed) === item.price || (!typed.trim() && item.price == null))
+    ) {
+      const rest = { ...prices };
+      delete rest[item.id];
+      setPrices(rest);
+    }
+  };
+  const moveItem = (itemId: string, toCategory: string, toIndex?: number) => {
+    const from = menu.categories.find((category) =>
+      category.items.some((item) => item.id === itemId),
+    );
+    const item = from?.items.find((entry) => entry.id === itemId);
+    if (!from || !item) return;
+    const target = menu.categories.find((category) => category.id === toCategory);
+    if (!target || (target.id !== from.id && target.items.length >= 40)) return;
+    setMenu({
+      ...menu,
+      categories: menu.categories.map((category) => {
+        if (category.id === from.id && category.id === toCategory)
+          return {
+            ...category,
+            items: moveTo(
+              category.items,
+              category.items.indexOf(item),
+              toIndex ?? category.items.length,
+            ),
+          };
+        if (category.id === from.id)
+          return { ...category, items: category.items.filter((entry) => entry.id !== itemId) };
+        if (category.id === toCategory) {
+          const items = [...category.items];
+          items.splice(toIndex ?? items.length, 0, item);
+          return { ...category, items };
+        }
+        return category;
+      }),
+    });
+  };
+  const removeItem = (itemId: string) => {
+    const category = menu.categories.find((entry) =>
+      entry.items.some((item) => item.id === itemId),
+    );
+    if (!category) return;
+    const index = category.items.findIndex((item) => item.id === itemId);
+    const item = category.items[index]!;
+    updateCategory({ ...category, items: category.items.filter((entry) => entry.id !== itemId) });
+    setRemoved({
+      kind: 'item',
+      categoryId: category.id,
+      index,
+      item,
+      name: menuText(item.name, lang) || (ar ? 'الصنف' : 'the item'),
+    });
+  };
+  const removeCategory = (category: Category, index: number) => {
+    setConfirming(undefined);
+    setMenu({ ...menu, categories: menu.categories.filter((entry) => entry.id !== category.id) });
+    setRemoved({
+      kind: 'category',
+      index,
+      category,
+      name: menuText(category.name, lang) || (ar ? 'القسم' : 'the category'),
+    });
+  };
+  const undo = () => {
+    if (!removed) return;
+    if (removed.kind === 'category') {
+      const categories = [...menu.categories];
+      categories.splice(Math.min(removed.index, categories.length), 0, removed.category);
+      setMenu({ ...menu, categories });
+    } else if (removed.kind === 'offer') {
+      const list = [...offers];
+      list.splice(Math.min(removed.index, list.length), 0, removed.offer);
+      setMenu({ ...menu, offers: list });
+    } else {
+      const category = menu.categories.find((entry) => entry.id === removed.categoryId);
+      if (category) {
+        const items = [...category.items];
+        items.splice(Math.min(removed.index, items.length), 0, removed.item);
+        updateCategory({ ...category, items });
+      }
+    }
+    setRemoved(undefined);
+  };
+  const undoCategory =
+    removed?.kind === 'item'
+      ? menu.categories.find((entry) => entry.id === removed.categoryId)
+      : undefined;
+  const canUndo = removed
+    ? removed.kind === 'category'
+      ? menu.categories.length < 20 && itemCount + removed.category.items.length <= 240
+      : removed.kind === 'offer'
+        ? offers.length < 5
+        : !!undoCategory && undoCategory.items.length < 40 && itemCount < 240
+    : false;
+  const newCategory = () => {
+    const id = crypto.randomUUID();
+    setMenu({ ...menu, categories: [...menu.categories, { id, name: blank(), items: [] }] });
+    setFocusField(`category-${id}-name`);
+  };
+  const openNewItem = (categoryId: string) =>
+    setSheet({ mode: 'new', categoryId, itemId: crypto.randomUUID() });
+  /** Many photos at once: each becomes an item waiting for its name and price. */
+  async function addPhotos(category: Category, files: File[]) {
+    setPhotoNote('');
+    const room = Math.min(40 - category.items.length, 240 - itemCount);
+    const accepted: { id: string; photo: PickedPhoto }[] = [];
+    const failures: string[] = [];
+    for (const file of files.slice(0, room)) {
+      try {
+        accepted.push({ id: crypto.randomUUID(), photo: await autoCrop(file, 1) });
+      } catch (error) {
+        failures.push(`${file.name}: ${problemText(error, ar)}`);
+      }
+    }
+    if (files.length > room)
+      failures.push(
+        ar
+          ? `القسم مايشيلش أكتر من 40 صنف؛ اتضاف ${room} بس.`
+          : `A category holds 40 items; only ${room} were added.`,
+      );
+    if (accepted.length) {
+      setMenu((current) => ({
+        ...current,
+        categories: current.categories.map((entry) =>
+          entry.id === category.id
+            ? {
+                ...entry,
+                items: [
+                  ...entry.items,
+                  ...accepted.map(({ id }) => ({
+                    id,
+                    name: blank(),
+                    description: blank(),
+                    price: 0,
+                    available: true,
+                    image: null,
+                  })),
+                ],
+              }
+            : entry,
+        ),
+      }));
+      setPrices((current) => ({
+        ...current,
+        ...Object.fromEntries(accepted.map(({ id }) => [id, ''])),
+      }));
+      for (const { id, photo } of accepted) startUpload(id, photo);
+    }
+    setPhotoNote(
+      (accepted.length
+        ? ar
+          ? `اتضاف ${accepted.length} ${accepted.length === 1 ? 'صنف' : 'أصناف'} بالصور. اكتب لكل واحد اسمه وسعره.`
+          : `Added ${accepted.length} item${accepted.length === 1 ? '' : 's'} from photos. Give each a name and a price.`
+        : '') + (failures.length ? ' ' + failures.join(' ') : ''),
+    );
+  }
+
+  // ---- Drag to reorder (desktop); the arrow buttons do the same on phones ----
+  const dragProps = (kind: 'item' | 'category', id: string) => ({
+    draggable: !readOnly,
+    onDragStart: (event: DragEvent) => {
+      dragging.current = { kind, id };
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', id);
+    },
+    onDragEnd: () => {
+      dragging.current = null;
+      setDropTarget(undefined);
+    },
+  });
+  const dropOnItem = (category: Category, index: number, targetId: string) => ({
+    onDragOver: (event: DragEvent) => {
+      if (dragging.current?.kind !== 'item') return;
+      event.preventDefault();
+      setDropTarget(targetId);
+    },
+    onDrop: (event: DragEvent) => {
+      event.preventDefault();
+      const drag = dragging.current;
+      if (drag?.kind === 'item' && drag.id !== targetId) moveItem(drag.id, category.id, index);
+      dragging.current = null;
+      setDropTarget(undefined);
+    },
+  });
+  const dropOnCategory = (index: number, category: Category) => ({
+    onDragOver: (event: DragEvent) => {
+      if (!dragging.current) return;
+      event.preventDefault();
+      setDropTarget(category.id);
+    },
+    onDrop: (event: DragEvent) => {
+      event.preventDefault();
+      const drag = dragging.current;
+      if (drag?.kind === 'category' && drag.id !== category.id) {
+        const from = menu.categories.findIndex((entry) => entry.id === drag.id);
+        setMenu({ ...menu, categories: moveTo(menu.categories, from, index) });
+      } else if (drag?.kind === 'item') moveItem(drag.id, category.id);
+      dragging.current = null;
+      setDropTarget(undefined);
+    },
+  });
+
+  const saveLine = readOnly ? null : autosave === 'saving' ? (
+    <span className="me-save-state">{ar ? 'بيتحفظ…' : 'Saving…'}</span>
+  ) : dirty && blocked ? (
+    <span className="me-save-state blocked">
+      {ar
+        ? `ماتحفظش لسه: ${problems.length === 1 ? 'حاجة ناقصة' : problems.length + ' حاجات ناقصة'}.`
+        : `Not saved yet: ${problems.length === 1 ? '1 thing needs' : problems.length + ' things need'} fixing.`}{' '}
+      <button type="button" className="text-button" onClick={showProblems}>
+        {ar ? 'وريني' : 'Show me'}
+      </button>
+    </span>
+  ) : autosave === 'failed' && failedThisEdit && !conflict ? (
+    <span className="me-save-state blocked" role="alert">
+      {(ar
+        ? 'ماتحفظش على السيرفر، بس محفوظ على الجهاز ده. '
+        : 'Not saved to the server, but kept on this device. ') + saveError}{' '}
+      <button
+        type="button"
+        className="text-button"
+        onClick={() => {
+          setFailedEdit(undefined);
+          void saveDraft();
+        }}
+      >
+        {ar ? 'جرّب تاني' : 'Try again'}
+      </button>
+    </span>
+  ) : dirty ? (
+    <span className="me-save-state">{ar ? 'هيتحفظ لوحده…' : 'Saving shortly…'}</span>
+  ) : state.menu ? (
+    <span className="me-save-state done">{ar ? 'اتحفظ ✓' : 'Saved ✓'}</span>
+  ) : null;
+
+  const tabs: [Tab, string][] = [
+    ['items', ar ? 'الأصناف' : 'Items'],
+    ['offers', ar ? 'العروض' : 'Offers'],
+    ['look', ar ? 'الشكل' : 'Look'],
+    ['share', ar ? 'المشاركة' : 'Share'],
+  ];
+
+  const nameInput = (
+    value: Copy,
+    update: (value: Copy) => void,
+    field: MenuField | undefined,
+    label: string,
+    key: string,
+  ) => (
+    <div className="me-names">
+      <input
+        className="me-inline-input"
+        aria-label={label}
+        data-field={field}
+        lang={lang}
+        dir={ar ? 'rtl' : 'ltr'}
+        maxLength={100}
+        placeholder={label}
+        value={value[lang]}
+        aria-invalid={field && errorFor(field) ? true : undefined}
+        onChange={(event) => update({ ...value, [lang]: event.target.value })}
+      />
+      {otherNames[key] || value[other] ? (
+        <input
+          className="me-inline-input me-other"
+          aria-label={label + (ar ? ' بالإنجليزي' : ' in Arabic')}
+          lang={other}
+          dir={other === 'ar' ? 'rtl' : 'ltr'}
+          maxLength={100}
+          placeholder={ar ? 'بالإنجليزي (اختياري)' : 'In Arabic (optional)'}
+          value={value[other]}
+          onChange={(event) => update({ ...value, [other]: event.target.value })}
+        />
+      ) : (
+        <button
+          type="button"
+          className="me-chip"
+          onClick={() => setOtherNames({ ...otherNames, [key]: true })}
+        >
+          {ar ? 'EN' : 'ع'}
+        </button>
+      )}
+      {field && errorFor(field) && <small className="me-error">{errorFor(field)}</small>}
+    </div>
+  );
+
+  const itemsPanel = (
+    <div className="me-items">
+      {!menu.categories.length && (
+        <div className="me-empty">
+          <p>
+            {ar
+              ? 'ابدأ بقسم، زي «مشروبات سخنة»، وبعدين ضيف أصنافه بصورها.'
+              : 'Start with a category, like “Hot drinks”, then add its items with photos.'}
+          </p>
+        </div>
+      )}
+      {photoNote && (
+        <p className="notice" role="status">
+          {photoNote}
+        </p>
+      )}
+      {menu.categories.map((category, index) => (
+        <section
+          key={category.id}
+          className={
+            'me-category' +
+            (dropTarget === category.id ? ' drop' : '') +
+            (reordering === category.id ? ' reordering' : '')
+          }
+          {...dropOnCategory(index, category)}
+        >
+          <header className="me-category-head">
+            <span className="me-handle" aria-hidden="true" {...dragProps('category', category.id)}>
+              ⠿
+            </span>
+            {nameInput(
+              category.name,
+              (name) => updateCategory({ ...category, name }),
+              `category-${category.id}-name`,
+              ar ? 'اسم القسم' : 'Category name',
+              category.id,
+            )}
+            <span className="me-count">{category.items.length}</span>
+            <button
+              type="button"
+              className="me-chip me-reorder-toggle"
+              aria-pressed={reordering === category.id}
+              onClick={() => setReordering(reordering === category.id ? undefined : category.id)}
+            >
+              {reordering === category.id ? (ar ? 'تمام' : 'Done') : ar ? 'رتّب' : 'Reorder'}
+            </button>
+            <span className="me-order">
+              <button
+                type="button"
+                className="me-icon-button"
+                aria-label={ar ? 'طلّع القسم فوق' : 'Move category up'}
+                disabled={index === 0}
+                onClick={() =>
+                  setMenu({ ...menu, categories: moveTo(menu.categories, index, index - 1) })
+                }
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="me-icon-button"
+                aria-label={ar ? 'نزّل القسم تحت' : 'Move category down'}
+                disabled={index === menu.categories.length - 1}
+                onClick={() =>
+                  setMenu({ ...menu, categories: moveTo(menu.categories, index, index + 1) })
+                }
+              >
+                ↓
+              </button>
+            </span>
+          </header>
+          {category.items.length > 0 && (
+            <ul className="me-rows">
+              {category.items.map((item, itemIndex) => {
+                const name = menuText(item.name, lang);
+                const upload = uploads[item.id];
+                const thumb = item.image ? imageUrl(item.image) : upload?.preview;
+                const priceError = errorFor(`item-${item.id}-price`, item.id);
+                const nameMissing = !name;
+                return (
+                  <li
+                    key={item.id}
+                    className={
+                      'me-row' +
+                      (dropTarget === item.id ? ' drop' : '') +
+                      (item.available ? '' : ' off')
+                    }
+                    {...dropOnItem(category, itemIndex, item.id)}
+                  >
+                    <span className="me-handle" aria-hidden="true" {...dragProps('item', item.id)}>
+                      ⠿
+                    </span>
+                    <button
+                      type="button"
+                      className="me-thumb"
+                      aria-label={ar ? 'افتح تفاصيل الصنف' : 'Open item details'}
+                      onClick={() => setSheet({ mode: 'edit', itemId: item.id })}
+                    >
+                      {thumb ? (
+                        <img src={thumb} alt="" />
+                      ) : (
+                        <span aria-hidden="true">{Array.from(name)[0] ?? '+'}</span>
+                      )}
+                      {upload?.status === 'uploading' && (
+                        <span className="me-thumb-state" aria-label={ar ? 'بتترفع' : 'Uploading'} />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className={'me-row-name' + (nameMissing ? ' missing' : '')}
+                      onClick={() => setSheet({ mode: 'edit', itemId: item.id })}
+                    >
+                      <strong dir="auto">{name || (ar ? 'من غير اسم' : 'No name yet')}</strong>
+                      {upload?.status === 'failed' && !item.image ? (
+                        <small className="me-error">
+                          {ar ? 'الصورة ماترفعتش' : 'Photo not uploaded'}
+                        </small>
+                      ) : (
+                        menuText(item.description, lang) && (
+                          <small dir="auto">{menuText(item.description, lang)}</small>
+                        )
+                      )}
+                    </button>
+                    {upload?.status === 'failed' && !item.image && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => retryUpload(item.id)}
+                      >
+                        {ar ? 'جرّب تاني' : 'Retry'}
+                      </button>
+                    )}
+                    <label className="me-row-price">
+                      <span className="sr-only">{ar ? 'السعر بالجنيه' : 'Price (EGP)'}</span>
+                      <input
+                        inputMode="decimal"
+                        dir="ltr"
+                        autoComplete="off"
+                        data-field={`item-${item.id}-price`}
+                        placeholder={ar ? 'السعر' : 'Price'}
+                        value={prices[item.id] ?? priceInput(item.price)}
+                        aria-invalid={priceError ? true : undefined}
+                        onChange={(event) => typePrice(item, event.target.value)}
+                        onBlur={() => tidyPrice(item)}
+                      />
+                    </label>
+                    <label className="me-switch me-row-switch" title={ar ? 'متاح' : 'Available'}>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={item.available}
+                        aria-label={
+                          (name || (ar ? 'الصنف' : 'Item')) + (ar ? ': متاح' : ': available')
+                        }
+                        onChange={(event) =>
+                          changeItem({ ...item, available: event.target.checked })
+                        }
+                      />
+                      <span aria-hidden="true">
+                        {item.available ? (ar ? 'متاح' : 'On') : ar ? 'خلص' : 'Out'}
+                      </span>
+                    </label>
+                    <span className="me-order">
+                      <button
+                        type="button"
+                        className="me-icon-button"
+                        aria-label={ar ? 'طلّع الصنف فوق' : 'Move item up'}
+                        disabled={itemIndex === 0}
+                        onClick={() => moveItem(item.id, category.id, itemIndex - 1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="me-icon-button"
+                        aria-label={ar ? 'نزّل الصنف تحت' : 'Move item down'}
+                        disabled={itemIndex === category.items.length - 1}
+                        onClick={() => moveItem(item.id, category.id, itemIndex + 1)}
+                      >
+                        ↓
+                      </button>
+                    </span>
+                    {priceError && <small className="me-error me-row-error">{priceError}</small>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="me-category-actions">
+            <button
+              type="button"
+              className="secondary small"
+              disabled={category.items.length >= 40 || itemCount >= 240}
+              onClick={() => openNewItem(category.id)}
+            >
+              {ar ? '+ ضيف صنف' : '+ Add item'}
+            </button>
+            <PhotoPick
+              ar={ar}
+              aspect={1}
+              multiple
+              className="text-button"
+              label={ar ? 'أصناف من صور' : 'Items from photos'}
+              onMany={(files) => void addPhotos(category, files)}
+            />
+            {confirming === category.id ? (
+              <span className="me-confirm" role="group">
+                <span>
+                  {ar
+                    ? `هيتحذف القسم ومعاه ${category.items.length} ${category.items.length === 1 ? 'صنف' : 'أصناف'}.`
+                    : `This deletes the category and its ${category.items.length} item${category.items.length === 1 ? '' : 's'}.`}
+                </span>
+                <button
+                  type="button"
+                  className="danger small"
+                  onClick={() => removeCategory(category, index)}
+                >
+                  {ar ? 'احذف القسم' : 'Delete category'}
+                </button>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => setConfirming(undefined)}
+                >
+                  {ar ? 'لأ' : 'Cancel'}
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="text-button me-danger-text"
+                onClick={() =>
+                  category.items.length
+                    ? setConfirming(category.id)
+                    : removeCategory(category, index)
+                }
+              >
+                {ar ? 'احذف القسم' : 'Remove category'}
+              </button>
+            )}
+          </div>
+        </section>
+      ))}
+      <button
+        type="button"
+        className="secondary"
+        disabled={menu.categories.length >= 20}
+        onClick={newCategory}
+      >
+        {ar ? '+ قسم جديد' : '+ New category'}
+      </button>
+    </div>
+  );
+
+  const updateOffer = (offer: MenuOffer) =>
+    setMenu({ ...menu, offers: offers.map((entry) => (entry.id === offer.id ? offer : entry)) });
+  const offersPanel = (
+    <div className="me-offers">
+      <p className="muted">
+        {ar
+          ? 'لحد 5 صور بتظهر أول ما الزبون يفتح المنيو، وبتتقلب لوحدها. العنوان والسطر والسعر والتواريخ كلهم اختياري.'
+          : 'Up to 5 pictures shown first when customers open the menu, turning by themselves. Title, line, price and dates are all optional.'}
+      </p>
+      {offers.map((offer, index) => (
+        <article key={offer.id} className="me-offer">
+          <img src={imageUrl(offer.image)} alt="" />
+          <div className="me-offer-fields">
+            <label className="me-field">
+              <span>{ar ? 'العنوان' : 'Title'}</span>
+              <input
+                maxLength={80}
+                value={offer.title[lang]}
+                onChange={(event) =>
+                  updateOffer({ ...offer, title: { ...offer.title, [lang]: event.target.value } })
+                }
+              />
+            </label>
+            <label className="me-field">
+              <span>{ar ? 'سطر صغير' : 'Short line'}</span>
+              <input
+                maxLength={140}
+                value={offer.subtitle[lang]}
+                onChange={(event) =>
+                  updateOffer({
+                    ...offer,
+                    subtitle: { ...offer.subtitle, [lang]: event.target.value },
+                  })
+                }
+              />
+            </label>
+            <div className="me-field-row">
+              <label className="me-field">
+                <span>{ar ? 'السعر (اختياري)' : 'Price (optional)'}</span>
+                <input
+                  inputMode="decimal"
+                  dir="ltr"
+                  data-field={`offer-${offer.id}-price`}
+                  value={prices[offer.id] ?? (offer.price == null ? '' : priceInput(offer.price))}
+                  aria-invalid={errorFor(`offer-${offer.id}-price`, offer.id) ? true : undefined}
+                  onChange={(event) => {
+                    const text = event.target.value;
+                    setPrices({ ...prices, [offer.id]: text });
+                    const cents = parsePrice(text);
+                    if (!text.trim()) updateOffer({ ...offer, price: null });
+                    else if (cents !== undefined) updateOffer({ ...offer, price: cents });
+                  }}
+                  onBlur={() => tidyPrice(offer)}
+                />
+                {errorFor(`offer-${offer.id}-price`, offer.id) && (
+                  <small className="me-error">
+                    {errorFor(`offer-${offer.id}-price`, offer.id)}
+                  </small>
+                )}
+              </label>
+              <label className="me-field">
+                <span>{ar ? 'يبدأ' : 'Starts'}</span>
+                <input
+                  type="date"
+                  value={offer.startsOn ?? ''}
+                  max={offer.endsOn ?? undefined}
+                  onChange={(event) =>
+                    updateOffer({ ...offer, startsOn: event.target.value || null })
+                  }
+                />
+              </label>
+              <label className="me-field">
+                <span>{ar ? 'ينتهي' : 'Ends'}</span>
+                <input
+                  type="date"
+                  value={offer.endsOn ?? ''}
+                  min={offer.startsOn ?? undefined}
+                  onChange={(event) =>
+                    updateOffer({ ...offer, endsOn: event.target.value || null })
+                  }
+                />
+              </label>
+            </div>
+            <div className="me-offer-actions">
+              <button
+                type="button"
+                className="me-icon-button"
+                aria-label={ar ? 'قدّم العرض' : 'Move offer earlier'}
+                disabled={index === 0}
+                onClick={() => setMenu({ ...menu, offers: moveTo(offers, index, index - 1) })}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="me-icon-button"
+                aria-label={ar ? 'أخّر العرض' : 'Move offer later'}
+                disabled={index === offers.length - 1}
+                onClick={() => setMenu({ ...menu, offers: moveTo(offers, index, index + 1) })}
+              >
+                ↓
+              </button>
+              {offer.price != null && <bdi className="muted">{formatPrice(offer.price, lang)}</bdi>}
+              <button
+                type="button"
+                className="text-button me-danger-text"
+                onClick={() => {
+                  setMenu({ ...menu, offers: offers.filter((entry) => entry.id !== offer.id) });
+                  setRemoved({
+                    kind: 'offer',
+                    index,
+                    offer,
+                    name: menuText(offer.title, lang) || (ar ? 'العرض' : 'the offer'),
+                  });
+                }}
+              >
+                {ar ? 'احذف العرض' : 'Delete offer'}
+              </button>
+            </div>
+          </div>
+        </article>
+      ))}
+      {pendingOffers.map(([id, upload]) => (
+        <article key={id} className="me-offer pending">
+          <img src={upload.preview} alt="" />
+          <div className="me-offer-fields">
+            {upload.status === 'failed' ? (
+              <p className="me-error" role="alert">
+                {(ar ? 'الصورة ماترفعتش. ' : 'The picture didn’t upload. ') + (upload.error ?? '')}{' '}
+                <button type="button" className="text-button" onClick={() => retryUpload(id)}>
+                  {ar ? 'جرّب تاني' : 'Try again'}
+                </button>
+              </p>
+            ) : (
+              <p role="status">{ar ? 'الصورة بتترفع…' : 'Uploading picture…'}</p>
+            )}
+          </div>
+        </article>
+      ))}
+      {offers.length + pendingOffers.length < 5 && (
+        <PhotoPick
+          ar={ar}
+          aspect={16 / 9}
+          label={ar ? '+ ضيف عرض بصورة' : '+ Add an offer picture'}
+          onPicked={(photo) => startUpload(crypto.randomUUID(), photo, 'offer')}
+        />
+      )}
+      <label className="me-switch">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={menu.autoplay !== false}
+          onChange={(event) => setMenu({ ...menu, autoplay: event.target.checked })}
+        />
+        <span>{ar ? 'قلّب العروض لوحدها كل 5 ثواني' : 'Turn offers every 5 seconds'}</span>
+      </label>
+    </div>
+  );
+
+  const theme = menu.theme;
+  const lookPanel = (
+    <div className="me-look">
+      <div className="me-field">
+        <span>{ar ? 'اسم المنيو' : 'Menu name'}</span>
+        {nameInput(
+          menu.title,
+          (title) => setMenu({ ...menu, title }),
+          'title',
+          ar ? 'اسم المنيو' : 'Menu name',
+          'title',
+        )}
+      </div>
+      <label className="me-field">
+        <span>{ar ? 'سطر تحت الاسم (اختياري)' : 'Line under the name (optional)'}</span>
+        <input
+          maxLength={300}
+          lang={lang}
+          dir={ar ? 'rtl' : 'ltr'}
+          value={menu.description[lang]}
+          onChange={(event) =>
+            setMenu({ ...menu, description: { ...menu.description, [lang]: event.target.value } })
+          }
+        />
+      </label>
+      <fieldset className="me-choices">
+        <legend>{ar ? 'القالب' : 'Template'}</legend>
+        {(
+          [
+            ['list', ar ? 'قايمة بصورة صغيرة' : 'List with small photos'],
+            ['grid', ar ? 'كروت، صورتين في الصف' : 'Cards, two per row'],
+            ['editorial', ar ? 'صور كبيرة للمميز' : 'Large photos for featured'],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value} className="me-choice">
+            <input
+              type="radio"
+              name="menu-layout"
+              checked={menu.layout === value}
+              onChange={() => setMenu({ ...menu, layout: value })}
+            />
+            <span className={'me-mini me-mini-' + value} aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+            <span>{label}</span>
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="me-choices">
+        <legend>{ar ? 'شكل الغلاف' : 'Header'}</legend>
+        {(
+          [
+            ['compact', ar ? 'اللوجو جنب الاسم' : 'Logo beside the name'],
+            ['centered', ar ? 'اللوجو كبير في النص' : 'Large logo, centred'],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value} className="me-choice">
+            <input
+              type="radio"
+              name="menu-hero"
+              checked={menu.hero === value}
+              onChange={() => setMenu({ ...menu, hero: value })}
+            />
+            <span className={'me-mini me-mini-hero-' + value} aria-hidden="true">
+              <i />
+              <i />
+            </span>
+            <span>{label}</span>
+          </label>
+        ))}
+      </fieldset>
+      <section className="me-identity">
+        <h3>{ar ? 'هوية المحل' : 'Shop identity'}</h3>
+        <div className="me-identity-row">
+          {logoUrl ? (
+            <img src={logoUrl} alt="" />
+          ) : (
+            <span className="me-identity-logo">{Array.from(brand.name)[0]}</span>
+          )}
+          {[look.primary, look.accent, look.surface].map((color) => (
+            <span key={color} className="me-swatch" style={{ background: color }} title={color} />
+          ))}
+          <span className="me-identity-font">{look.font}</span>
+        </div>
+        <p className="muted">
+          {theme
+            ? ar
+              ? 'المنيو دي ليها ألوان وخط مختلفين عن هوية المحل.'
+              : 'This menu uses its own colors and font instead of the shop identity.'
+            : ar
+              ? 'المنيو بتاخد اللوجو والألوان والخط من هوية المحل، زي كارت الولاء.'
+              : 'The menu takes the logo, colors and font from the shop identity, like the loyalty card.'}
+        </p>
+        {onOpenBrand && !readOnly && (
+          <button type="button" className="secondary small" onClick={onOpenBrand}>
+            {ar ? 'عدّل هوية المحل' : 'Edit shop identity'}
+          </button>
+        )}
+        <label className="me-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={!!theme}
+            onChange={(event) =>
+              setMenu({
+                ...menu,
+                theme: event.target.checked
+                  ? {
+                      primary: brand.primary,
+                      accent: brand.accent,
+                      surface: brand.surface,
+                      font: brand.font,
+                    }
+                  : null,
+              })
+            }
+          />
+          <span>{ar ? 'ألوان مختلفة للمنيو دي بس' : 'Different colors for this menu only'}</span>
+        </label>
+        {theme && (
+          <div className="me-theme">
+            <div className="form-grid">
+              {(
+                [
+                  ['primary', ar ? 'الأساسي' : 'Primary'],
+                  ['accent', ar ? 'التمييز' : 'Accent'],
+                  ['surface', ar ? 'الخلفية' : 'Background'],
+                ] as const
+              ).map(([key, label]) => (
+                <ColorField
+                  key={key}
+                  name={'menu-' + key}
+                  label={label}
+                  value={theme[key]}
+                  onChange={(value) => setMenu({ ...menu, theme: { ...theme, [key]: value } })}
+                />
+              ))}
+            </div>
+            <FontPicker
+              ar={ar}
+              name="menu-font"
+              sample={brand.name}
+              value={theme.font}
+              onChange={(font) => setMenu({ ...menu, theme: { ...theme, font } })}
+            />
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setMenu({ ...menu, theme: null })}
+            >
+              {ar ? 'ارجع لهوية المحل' : 'Back to the shop identity'}
+            </button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+
+  const sharePanel =
+    state.publicUrl && state.published ? (
+      <div className="me-share">
+        <img src={qrPath} alt={ar ? 'QR المنيو' : 'Menu QR code'} width={168} height={168} />
+        <div>
+          <p className="muted">{ar ? 'رابط المنيو' : 'Menu link'}</p>
+          <bdi className="url-box" dir="ltr">
+            {state.publicUrl}
+          </bdi>
+          <div className="me-toolbar">
+            <button
+              type="button"
+              className="secondary small"
+              onClick={() =>
+                void navigator.clipboard?.writeText(state.publicUrl!).then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2500);
+                })
+              }
+            >
+              {copied ? (ar ? 'اتنسخ ✓' : 'Copied ✓') : ar ? 'انسخ الرابط' : 'Copy link'}
+            </button>
+            <a className="secondary small" href={state.publicUrl} target="_blank" rel="noreferrer">
+              {ar ? 'افتح المنيو' : 'Open menu'}
+            </a>
+            <a className="secondary small" href={qrPath} download="perks-menu-qr.png">
+              {ar ? 'نزّل الـQR' : 'Download QR'}
+            </a>
+          </div>
+          {!readOnly && (
+            <div className="me-unpublish">
+              {confirmUnpublish ? (
+                <p className="me-confirm" role="group">
+                  <span>
+                    {ar
+                      ? 'الرابط والـQR هيتقفلوا للزباين. متأكد؟'
+                      : 'The link and QR will close for customers. Sure?'}
+                  </span>
+                  <button
+                    type="button"
+                    className="danger small"
+                    disabled={busy}
+                    onClick={() => void act('unpublish')}
+                  >
+                    {ar ? 'ألغي النشر' : 'Unpublish'}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => setConfirmUnpublish(false)}
+                  >
+                    {ar ? 'لأ' : 'Cancel'}
+                  </button>
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  className="text-button me-danger-text"
+                  onClick={() => setConfirmUnpublish(true)}
+                >
+                  {ar ? 'إلغاء النشر' : 'Unpublish'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    ) : (
+      <p className="me-empty">
+        {ar
+          ? 'المنيو لسه مش منشورة. انشرها الأول، وهنا هتلاقي الـQR والرابط.'
+          : 'The menu isn’t published yet. Publish it first; the QR and link will be here.'}
+      </p>
+    );
+
+  const view = (
+    <MenuView
+      menu={menu}
+      lang={preview}
+      brand={brand}
+      imageUrl={imageUrl}
+      logoUrl={logoUrl}
+      actions={
+        <button
+          type="button"
+          lang={preview === 'ar' ? 'en' : 'ar'}
+          onClick={() => setPreview(preview === 'ar' ? 'en' : 'ar')}
+        >
+          {preview === 'ar' ? 'English' : 'العربية'}
+        </button>
+      }
+    />
+  );
+
+  return (
+    <section ref={root} className="panel me-studio" aria-labelledby="me-title">
+      <header className="me-header">
+        <div>
+          <h2 id="me-title">{ar ? 'المنيو الرقمي' : 'Digital menu'}</h2>
+          <div className="me-state" aria-live="polite" data-testid="menu-state">
+            <span className={'badge ' + (state.published ? 'me-badge-live' : 'me-badge-off')}>
+              {state.published
+                ? ar
+                  ? 'منشورة للزباين'
+                  : 'Live'
+                : ar
+                  ? 'مش منشورة'
+                  : 'Not published'}
+            </span>
+            {saveLine}
+          </div>
+        </div>
+      </header>
+      {readOnly && (
+        <p className="notice" role="note">
+          {ar
+            ? 'معاينة الإدارة للقراءة بس. الحفظ والنشر من حساب صاحب المحل.'
+            : 'Admin preview is read-only. Saving and publishing happen from the owner account.'}
+        </p>
+      )}
+      {restored && (
+        <p className="notice" role="status">
+          {ar
+            ? 'رجّعنا التعديلات اللي ماكانتش اتحفظت لما خرجت من الصفحة.'
+            : 'We brought back the edits that weren’t saved when you left this page.'}
+        </p>
+      )}
+      {olderBackup && (
+        <div className="notice" role="alert">
+          <p>
+            {ar
+              ? 'عندك تعديلات على الجهاز ده ماتحفظتش، بس المنيو اتغيرت من مكان تاني من ساعتها. لو رجّعتها هتحل محل النسخة المحفوظة.'
+              : 'This device has edits that weren’t saved, but the menu changed elsewhere since. Bringing them back replaces the saved version.'}
+          </p>
+          <div className="me-toolbar">
+            <button
+              type="button"
+              className="secondary small"
+              onClick={() => {
+                setMenu(olderBackup.menu);
+                setPrices(olderBackup.prices);
+                setOlderBackup(undefined);
+              }}
+            >
+              {ar ? 'رجّع تعديلاتي' : 'Bring my edits back'}
+            </button>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                writeBackup(backupKey, undefined);
+                setOlderBackup(undefined);
+              }}
+            >
+              {ar ? 'امسحها' : 'Discard them'}
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="me-columns">
+        <div className="me-main">
+          <div
+            className="me-tabs"
+            role="tablist"
+            aria-label={ar ? 'أجزاء المنيو' : 'Menu sections'}
+          >
+            {tabs.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                id={'me-tab-' + key}
+                aria-selected={tab === key}
+                aria-controls="me-panel"
+                onClick={() => setTab(key)}
+              >
+                {label}
+                {key === 'offers' && offers.length > 0 && (
+                  <span className="me-tab-count">{offers.length}</span>
+                )}
+              </button>
+            ))}
+          </div>
+          <fieldset
+            id="me-panel"
+            role="tabpanel"
+            aria-labelledby={'me-tab-' + tab}
+            className="me-panel"
+            disabled={busy || readOnly}
+          >
+            {tab === 'items'
+              ? itemsPanel
+              : tab === 'offers'
+                ? offersPanel
+                : tab === 'look'
+                  ? lookPanel
+                  : sharePanel}
+          </fieldset>
+          {showErrors && blocked && (
+            <div className="me-problems" role="alert">
+              <ul>
+                {problems.slice(0, 3).map((entry) => (
+                  <li key={entry.field}>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => reveal(entry.field)}
+                    >
+                      {entry.summary}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {problems.length > 3 && (
+                <p>{ar ? `و${problems.length - 3} كمان.` : `And ${problems.length - 3} more.`}</p>
+              )}
+            </div>
+          )}
+          {problem && (
+            <div className="notice error" role="alert">
+              <p>{problem}</p>
+              {conflict && (
+                <button
+                  type="button"
+                  className="secondary small"
+                  onClick={() => {
+                    setProblem('');
+                    setConflict(false);
+                    setAutosave('idle');
+                    setFailedEdit(undefined);
+                    setState(undefined);
+                    retry(attempt + 1);
+                  }}
+                >
+                  {ar ? 'حمّل أحدث نسخة' : 'Load the latest version'}
+                </button>
+              )}
+            </div>
+          )}
+          {status && (
+            <p className="notice success" role="status">
+              {status}
+            </p>
+          )}
+        </div>
+        <aside
+          className="me-preview"
+          aria-label={ar ? 'معاينة زي ما الزبون هيشوفها' : 'Preview as customers see it'}
+        >
+          <p className="me-preview-label">{ar ? 'زي ما الزبون هيشوفها' : 'As customers see it'}</p>
+          <div className="me-phone">{view}</div>
+        </aside>
+      </div>
+      {!readOnly && (
+        <div className="me-bar">
+          {removed && (
+            <p className="me-undo" role="status">
+              <span>{ar ? `اتحذف «${removed.name}».` : `Deleted “${removed.name}”.`}</span>
+              {canUndo && (
+                <button type="button" className="secondary small" onClick={undo}>
+                  {ar ? 'تراجع' : 'Undo'}
+                </button>
+              )}
+            </p>
+          )}
+          <div className="me-bar-row">
+            <button
+              type="button"
+              className="secondary me-see"
+              onClick={() => previewDialog.current?.showModal()}
+            >
+              {ar ? 'شوف المنيو' : 'See menu'}
+            </button>
+            <span className="me-bar-state">
+              {uploading ? (ar ? 'الصور بتترفع…' : 'Photos uploading…') : saveLine}
+            </span>
+            <button
+              type="button"
+              className="primary me-publish"
+              disabled={
+                busy ||
+                uploading ||
+                !hasItems ||
+                (state.published && !state.hasUnpublishedChanges && !dirty)
+              }
+              onClick={() => void act('publish')}
+            >
+              {state.published
+                ? ar
+                  ? 'انشر التعديلات'
+                  : 'Publish changes'
+                : ar
+                  ? 'انشر المنيو'
+                  : 'Publish menu'}
+              {state.published && changes > 0 && <span className="me-changes">{changes}</span>}
+            </button>
+          </div>
+        </div>
+      )}
+      <dialog ref={previewDialog} className="me-preview-dialog" aria-label={ar ? 'المنيو' : 'Menu'}>
+        <button
+          type="button"
+          className="me-icon-button me-preview-close"
+          aria-label={ar ? 'ارجع للتعديل' : 'Back to editing'}
+          onClick={() => previewDialog.current?.close()}
+        >
+          ×
+        </button>
+        {view}
+      </dialog>
+      {sheet && (
+        <ItemSheet
+          key={sheet.itemId}
+          sheet={sheet}
+          menu={menu}
+          lang={lang}
+          prices={prices}
+          upload={uploads[sheet.itemId]}
+          imageUrl={imageUrl}
+          errorFor={errorFor}
+          close={() => setSheet(undefined)}
+          changeItem={changeItem}
+          moveItem={(itemId, categoryId) => moveItem(itemId, categoryId)}
+          typePrice={typePrice}
+          tidyPrice={tidyPrice}
+          addItem={(categoryId, item, more) => {
+            const category = menu.categories.find((entry) => entry.id === categoryId);
+            if (!category || category.items.length >= 40 || itemCount >= 240) return;
+            updateCategory({ ...category, items: [...category.items, item] });
+            setSheet(more ? { mode: 'new', categoryId, itemId: crypto.randomUUID() } : undefined);
+          }}
+          removeItem={removeItem}
+          startUpload={(id, photo) => startUpload(id, photo)}
+          retryUpload={retryUpload}
+        />
+      )}
+    </section>
+  );
+}

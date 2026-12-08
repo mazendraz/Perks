@@ -9,12 +9,13 @@ import {
   logoStyles,
   logoMarkPositions,
   LOGO_MARK_MAX_BLEED,
+  brandFont,
 } from '../../../../packages/contracts/src/branding.js';
 import { draftInput, draftActivationInput } from '../../../../packages/contracts/src/commands.js';
 import type { FastifyInstance } from 'fastify';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { createFileStore } from '../storage/file-store.js';
-import { sanitizeLogo } from '../storage/logo.js';
+import { sanitizeLogo, sanitizePhoto } from '../storage/logo.js';
 import { z } from 'zod';
 import {
   provisioningInput,
@@ -816,6 +817,7 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
           stampStyle: stampDesign.stampStyle.removeDefault().optional(),
           terms: z.string().min(4).max(3000),
           logoAssetId: z.uuid().nullable().optional(),
+          brandFont: brandFont.optional(),
         })
         .strict()
         .parse(req.body),
@@ -827,7 +829,7 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
         else await merchantGrant(db, actor, m, ['owner']);
         const row = (
           await db.query(
-            'UPDATE merchants SET name=$1,primary_color=$2,accent_color=$3,surface_color=$4,template=$5,terms=$6,logo_asset_id=coalesce($7,logo_asset_id),stamp_shape=coalesce($10,stamp_shape),stamp_icon=coalesce($11,stamp_icon),stamp_style=coalesce($12,stamp_style),contact_email=coalesce($13,contact_email),contact_phone=coalesce($14,contact_phone),logo_style=coalesce($15,logo_style),logo_size=coalesce($16,logo_size),logo_mark_position=coalesce($17,logo_mark_position),logo_mark_bleed=coalesce($18,logo_mark_bleed),revision=revision+1 WHERE id=$8 AND revision=$9 RETURNING *',
+            'UPDATE merchants SET name=$1,primary_color=$2,accent_color=$3,surface_color=$4,template=$5,terms=$6,logo_asset_id=coalesce($7,logo_asset_id),stamp_shape=coalesce($10,stamp_shape),stamp_icon=coalesce($11,stamp_icon),stamp_style=coalesce($12,stamp_style),contact_email=coalesce($13,contact_email),contact_phone=coalesce($14,contact_phone),logo_style=coalesce($15,logo_style),logo_size=coalesce($16,logo_size),logo_mark_position=coalesce($17,logo_mark_position),logo_mark_bleed=coalesce($18,logo_mark_bleed),brand_font=coalesce($19,brand_font),revision=revision+1 WHERE id=$8 AND revision=$9 RETURNING *',
             [
               body.name,
               body.primaryColor,
@@ -847,6 +849,7 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
               body.logoSize ?? null,
               body.logoMarkPosition ?? null,
               body.logoMarkBleed ?? null,
+              body.brandFont ?? null,
             ],
           )
         ).rows[0];
@@ -861,8 +864,14 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
     const actor = authenticated(req),
       { m } = uuidParams.parse(req.params),
       body = z
-        .object({ base64: z.string().max(2_800_000), publishLogo: z.boolean().default(false) })
+        .object({
+          base64: z.string().max(2_800_000),
+          publishLogo: z.boolean().default(false),
+          // A photo (menu item or offer) is stored as WebP and can never become the logo.
+          kind: z.enum(['logo', 'photo']).default('logo'),
+        })
         .strict()
+        .refine((value) => !(value.publishLogo && value.kind === 'photo'))
         .parse(req.body);
     const rev = body.publishLogo ? expectedRevision(req) : null;
     const uploadKey = body.publishLogo ? idempotencyKey(req) : null;
@@ -874,9 +883,11 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
       },
       actor,
     );
-    const sanitized = await sanitizeLogo(body.base64),
+    const photo = body.kind === 'photo',
+      sanitized = photo ? await sanitizePhoto(body.base64) : await sanitizeLogo(body.base64),
       output = sanitized.bytes,
-      info = sanitized;
+      info = sanitized,
+      mime = photo ? 'image/webp' : 'image/png';
     return transaction(
       pools.pool,
       async (db) => {
@@ -895,8 +906,8 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
               409,
             );
           const id = randomUUID(),
-            key = m + '/' + id + '.png';
-          await files.put(key, output, { contentType: 'image/png' });
+            key = m + '/' + id + (photo ? '.webp' : '.png');
+          await files.put(key, output, { contentType: mime });
           const asset = (
             await db.query(
               'INSERT INTO assets(id,merchant_id,storage_key,mime,bytes,width,height,sha256,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,mime,width,height',
@@ -904,7 +915,7 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
                 id,
                 m,
                 key,
-                'image/png',
+                mime,
                 output.length,
                 info.width,
                 info.height,
@@ -947,24 +958,26 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
   app.get('/api/v1/merchants/:m/assets/:id', async (req, reply) => {
     const actor = authenticated(req),
       { m, id } = z.object({ m: z.uuid(), id: z.uuid() }).parse(req.params);
-    await transaction(
+    const asset = await transaction(
       pools.pool,
       async (db) => {
         if (actor.role === 'platform_admin') platform(actor, false);
         else await merchantGrant(db, actor, m, ['owner', 'manager']);
-        requireCondition(
-          (await db.query('SELECT id FROM assets WHERE merchant_id=$1 AND id=$2', [m, id]))
-            .rowCount,
-          'NOT_FOUND',
-          404,
-        );
+        const row = (
+          await db.query<{ storage_key: string; mime: string }>(
+            'SELECT storage_key,mime FROM assets WHERE merchant_id=$1 AND id=$2',
+            [m, id],
+          )
+        ).rows[0];
+        requireCondition(row, 'NOT_FOUND', 404);
+        return row;
       },
       actor,
     );
     return reply
-      .type('image/png')
+      .type(asset.mime)
       .header('X-Content-Type-Options', 'nosniff')
-      .send(await files.get(m + '/' + id + '.png'));
+      .send(await files.get(asset.storage_key));
   });
   app.get('/api/v1/merchants/:m/programs', async (req) => {
     const actor = authenticated(req),

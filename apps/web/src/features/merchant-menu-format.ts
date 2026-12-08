@@ -65,7 +65,11 @@ export function searchKey(value: string) {
 
 /** A field in the menu editor. Problems point at one so the editor can show the message under it. */
 export type MenuField =
-  'title' | `category-${string}-name` | `item-${string}-name` | `item-${string}-price`;
+  | 'title'
+  | `category-${string}-name`
+  | `item-${string}-name`
+  | `item-${string}-price`
+  | `offer-${string}-price`;
 export type MenuProblem = { field: MenuField; message: string; summary: string };
 
 /**
@@ -119,6 +123,17 @@ export function menuProblems(
         });
     });
   });
+  (menu.offers ?? []).forEach((offer, index) => {
+    const typed = prices[offer.id];
+    // An offer's price is optional: only something unreadable is a problem.
+    const problem = typed?.trim() ? priceProblem(typed, lang) : undefined;
+    if (problem)
+      problems.push({
+        field: `offer-${offer.id}-price`,
+        message: problem,
+        summary: (ar ? `العرض رقم ${index + 1}: ` : `Offer ${index + 1}: `) + problem,
+      });
+  });
   return problems;
 }
 
@@ -129,4 +144,74 @@ export function sameMenu(a: MerchantMenu | null | undefined, b: MerchantMenu | n
       typeof value === 'string' ? value.trim() : value,
     );
   return tidy(a) === tidy(b);
+}
+
+const tidy = (value: unknown) =>
+  JSON.stringify(value ?? null, (_key, entry: unknown) =>
+    typeof entry === 'string' ? entry.trim() : entry,
+  );
+
+/**
+ * How many edits customers don't see yet: each item, category or offer added, removed or
+ * changed counts once, each reordered list once, and each changed setting once.
+ */
+export function countChanges(draft: MerchantMenu, live: MerchantMenu | null) {
+  if (!live) return 0;
+  let changes = 0;
+  const diff = <T extends { id: string }>(
+    next: T[],
+    before: T[],
+    same: (a: T, b: T) => boolean,
+  ) => {
+    const old = new Map(before.map((entry) => [entry.id, entry]));
+    for (const entry of next) {
+      const previous = old.get(entry.id);
+      if (!previous || !same(entry, previous)) changes++;
+      old.delete(entry.id);
+    }
+    changes += old.size;
+    const kept = next.filter((entry) => before.some((previous) => previous.id === entry.id));
+    const order = before.filter((entry) => next.some((current) => current.id === entry.id));
+    if (kept.some((entry, index) => entry.id !== order[index]!.id)) changes++;
+  };
+  diff(draft.categories, live.categories, (a, b) => tidy(a.name) === tidy(b.name));
+  const items = (menu: MerchantMenu) =>
+    menu.categories.flatMap((category) =>
+      category.items.map((item) => ({ ...item, category: category.id })),
+    );
+  const before = items(live);
+  // Items are compared across the menu, so moving one to another category is one change.
+  const old = new Map(before.map((item) => [item.id, item]));
+  for (const item of items(draft)) {
+    const previous = old.get(item.id);
+    if (!previous || tidy(previous) !== tidy(item)) changes++;
+    old.delete(item.id);
+  }
+  changes += old.size;
+  for (const category of draft.categories) {
+    const previous = live.categories.find((entry) => entry.id === category.id);
+    if (!previous) continue;
+    const kept = category.items.filter((item) => previous.items.some((p) => p.id === item.id));
+    const order = previous.items.filter((item) => kept.some((k) => k.id === item.id));
+    if (kept.some((item, index) => item.id !== order[index]!.id)) changes++;
+  }
+  diff(draft.offers ?? [], live.offers ?? [], (a, b) => tidy(a) === tidy(b));
+  for (const key of ['title', 'description', 'layout', 'hero', 'theme'] as const)
+    if (tidy(draft[key]) !== tidy(live[key])) changes++;
+  if ((draft.autoplay ?? true) !== (live.autoplay ?? true)) changes++;
+  return changes;
+}
+
+/** "2026-12-08" in the viewer's own calendar, to compare with an offer's dates. */
+export const localDay = (date = new Date()) =>
+  [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part, index) => String(part).padStart(index ? 2 : 4, '0'))
+    .join('-');
+
+/** The offers showing today: an offer with dates disappears by itself once it ends. */
+export function activeOffers(menu: MerchantMenu, today = localDay()) {
+  return (menu.offers ?? []).filter(
+    (offer) =>
+      (!offer.startsOn || offer.startsOn <= today) && (!offer.endsOn || today <= offer.endsOn),
+  );
 }

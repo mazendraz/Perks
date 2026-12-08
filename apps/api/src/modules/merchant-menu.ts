@@ -3,19 +3,24 @@ import type { FastifyInstance } from 'fastify';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import {
+  menuImageIds,
   merchantMenuSchema,
+  type MenuBrand,
   type MerchantMenu,
+  type MerchantMenuState,
   type PublicMerchantMenu,
 } from '../../../../packages/contracts/src/merchant-menu.js';
 import { authenticated } from '../auth.js';
 import type { Config } from '../config.js';
 import { audit, transaction, type Pools } from '../db.js';
+import { createFileStore } from '../storage/file-store.js';
 import { requireCondition } from '../errors.js';
 import { expectedRevision } from '../operations.js';
 import { merchantGrant } from '../policy.js';
 
 const merchantParams = z.object({ m: z.uuid() });
 const publicParams = z.object({ code: z.string().regex(/^[a-f0-9]{32}$/) });
+const imageParams = publicParams.extend({ id: z.uuid() });
 const changes = z.discriminatedUnion('action', [
   z.object({ action: z.literal('save'), menu: merchantMenuSchema }).strict(),
   z.object({ action: z.literal('publish'), menu: merchantMenuSchema }).strict(),
@@ -24,22 +29,53 @@ const changes = z.discriminatedUnion('action', [
 
 type MenuRow = {
   draft: MerchantMenu;
+  published: MerchantMenu | null;
   revision: number;
   public_code: string;
   is_published: boolean;
   has_unpublished_changes: boolean;
 };
 
+type Db = { query: Pools['pool']['query'] };
+
 export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: Config) {
-  const state = (row?: MenuRow) => ({
+  const files = createFileStore(config);
+  const state = (brand: MenuBrand, row?: MenuRow): MerchantMenuState => ({
     menu: row?.draft ?? null,
+    live: row?.published ?? null,
     revision: row?.revision ?? 1,
     publicUrl: row ? config.PUBLIC_APP_ORIGIN + '/menu/' + row.public_code : null,
     published: row?.is_published ?? false,
     hasUnpublishedChanges: row?.has_unpublished_changes ?? false,
+    brand,
   });
   const fields =
-    'draft, revision, public_code, published IS NOT NULL AS is_published, published IS NOT NULL AND draft IS DISTINCT FROM published AS has_unpublished_changes';
+    'draft, published, revision, public_code, published IS NOT NULL AS is_published, published IS NOT NULL AND draft IS DISTINCT FROM published AS has_unpublished_changes';
+  // The shop identity (logo, colors, font) every menu follows unless it has its own theme.
+  const brandOf = async (db: Db, m: string): Promise<MenuBrand> => {
+    const row = (
+      await db.query<{
+        name: string;
+        logo_asset_id: string | null;
+        primary_color: string;
+        accent_color: string;
+        surface_color: string;
+        brand_font: MenuBrand['font'];
+      }>(
+        'SELECT name, logo_asset_id, primary_color, accent_color, surface_color, brand_font FROM merchants WHERE id=$1',
+        [m],
+      )
+    ).rows[0];
+    requireCondition(row, 'NOT_FOUND', 404);
+    return {
+      name: row.name,
+      logoAssetId: row.logo_asset_id,
+      primary: row.primary_color,
+      accent: row.accent_color,
+      surface: row.surface_color,
+      font: row.brand_font,
+    };
+  };
 
   app.get('/api/v1/merchants/:m/menu', async (req) => {
     const actor = authenticated(req);
@@ -49,6 +85,7 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
       async (db) => {
         await merchantGrant(db, actor, m, ['owner']);
         return state(
+          await brandOf(db, m),
           (
             await db.query<MenuRow>(
               'SELECT ' + fields + ' FROM merchant_menus WHERE merchant_id=$1',
@@ -77,6 +114,21 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
       pools.pool,
       async (db) => {
         await merchantGrant(db, actor, m, ['owner'], undefined, true);
+        if (input.action !== 'unpublish') {
+          // Every photo must be one this shop uploaded.
+          const images = menuImageIds(input.menu);
+          if (images.length)
+            requireCondition(
+              (
+                await db.query<{ count: number }>(
+                  'SELECT count(*)::int AS count FROM assets WHERE merchant_id=$1 AND id = ANY($2::uuid[])',
+                  [m, images],
+                )
+              ).rows[0]!.count === images.length,
+              'VALIDATION_FAILED',
+              422,
+            );
+        }
         const result =
           input.action === 'unpublish'
             ? await db.query<MenuRow>(
@@ -99,7 +151,7 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
               );
         requireCondition(result.rows[0], 'REVISION_CONFLICT', 409);
         await audit(db, actor, 'merchant_menu.' + input.action, m, m);
-        return state(result.rows[0]);
+        return state(await brandOf(db, m), result.rows[0]);
       },
       actor,
     );
@@ -121,6 +173,27 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
     reply.header('Cache-Control', 'no-store');
     return published(code);
   });
+
+  app.get(
+    '/api/v1/public/menus/:code/images/:id',
+    { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { code, id } = imageParams.parse(req.params);
+      const asset = (
+        await pools.pool.query<{ storage_key: string; mime: string }>(
+          'SELECT storage_key, mime FROM published_menu_image($1, $2)',
+          [code, id],
+        )
+      ).rows[0];
+      requireCondition(asset, 'NOT_FOUND', 404);
+      // An asset never changes after upload, so phones may keep it; unpublishing stops new fetches.
+      return reply
+        .type(asset.mime)
+        .header('Cache-Control', 'public, max-age=86400')
+        .header('X-Content-Type-Options', 'nosniff')
+        .send(await files.get(asset.storage_key));
+    },
+  );
 
   app.get(
     '/api/v1/public/menus/:code/qr',

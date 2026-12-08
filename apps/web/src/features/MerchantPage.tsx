@@ -23,6 +23,10 @@ import {
   LogoStyleControl,
   LogoMarkControl,
 } from './BrandControls.js';
+import { BrandMenuSample, FontPicker, SuggestedColors } from './menu/BrandIdentity.js';
+import { imageProblemText, ImageProblem } from '../controls/image-prepare.js';
+import { paletteFromPixels } from './menu/menu-theme.js';
+import type { BrandFont } from '../../../../packages/contracts/src/branding.js';
 import {
   type LogoMarkPosition,
   suggestedStamps,
@@ -75,6 +79,7 @@ interface Merchant {
   logo_size: number;
   logo_mark_position: LogoMarkPosition;
   logo_mark_bleed: number;
+  brand_font: BrandFont;
   contact_email: string;
   contact_phone: string;
 }
@@ -151,6 +156,8 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     [tab, setTab] = useUrlTab('overview', ownerTabs),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
+    [suggested, setSuggested] = useState<[string, string, string] | null>(null),
+    [logoInput, setLogoInput] = useState(0),
     [busy, setBusy] = useState(false),
     [merchant, setMerchant] = useState<Merchant | null>(null),
     [brand, setBrand] = useState<Merchant | null>(null),
@@ -292,6 +299,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
           logoSize: brand.logo_size,
           logoMarkPosition: brand.logo_mark_position,
           logoMarkBleed: brand.logo_mark_bleed,
+          brandFont: brand.brand_font,
           contactEmail: brand.contact_email || undefined,
           contactPhone: brand.contact_phone,
         },
@@ -306,26 +314,28 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     }
   };
   const uploadLogo = async (file?: File) => {
-    if (!file) return;
-    if (file.size > 2_000_000) {
-      setError(ar ? 'الصورة لازم تكون أصغر من 2 ميجابايت.' : 'The image must be smaller than 2MB.');
-      return;
-    }
+    if (!file || !merchant) return;
+    // A new try starts clean: no old success message pretending this one worked.
+    setNotice('');
+    setError('');
+    setSuggested(null);
     setBusy(true);
     try {
-      if (!merchant) return;
       const r = await saveLogo<Merchant>(grant.merchant_id, file, merchant.revision);
       setMerchant(r.merchant);
       setBrand((b) =>
         b ? { ...b, logo_asset_id: r.asset.id, revision: r.merchant.revision } : r.merchant,
       );
+      setSuggested(paletteFromPixels(r.pixels));
       setNotice(
         ar
-          ? 'اللوجو اتحفظ وظهر على الكارت. احفظ باقي تعديلات التصميم لما تخلص.'
-          : 'Logo saved to your card. Save any other design changes when you are ready.',
+          ? 'اللوجو اتحفظ وظهر على الكارت والمنيو. احفظ باقي تعديلات الهوية لما تخلص.'
+          : 'Logo saved to your card and menu. Save any other identity changes when you are ready.',
       );
     } catch (e) {
-      setError(errorText(e, lang));
+      setError(e instanceof ImageProblem ? imageProblemText(e.reason, ar) : errorText(e, lang));
+      // Forget the rejected file's name, so it doesn't look like it was taken.
+      setLogoInput((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -803,8 +813,8 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
           <MerchantMenuEditor
             key={grant.merchant_id}
             merchantId={grant.merchant_id}
-            shopName={grant.name}
             lang={lang}
+            onOpenBrand={() => setTab('brand')}
           />
         )}
         {tab === 'materials' && <Materials grant={grant} lang={lang} />}
@@ -1027,8 +1037,14 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
               <label>
                 {ar ? 'اللوجو' : 'Logo'}
                 <FileUpload
+                  key={logoInput}
                   aria-label={ar ? 'لوجو المحل' : 'Business logo'}
-                  accept="image/png,image/jpeg,image/webp"
+                  accept="image/*,.svg"
+                  hint={
+                    ar
+                      ? 'أي صورة: PNG أو JPG أو SVG، وإحنا بنصغّرها'
+                      : 'Any picture: PNG, JPG or SVG; we resize it'
+                  }
                   onChange={(e) => void uploadLogo(e.target.files?.[0])}
                 />
               </label>
@@ -1090,6 +1106,32 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                     surface_color: surface_color!,
                   })
                 }
+              />
+              {suggested && (
+                <SuggestedColors
+                  colors={suggested}
+                  ar={ar}
+                  onDismiss={() => setSuggested(null)}
+                  onUse={([primary_color, accent_color, surface_color]) => {
+                    setBrand({ ...brand, primary_color, accent_color, surface_color });
+                    setSuggested(null);
+                  }}
+                />
+              )}
+              <FontPicker
+                ar={ar}
+                sample={brand.name}
+                value={brand.brand_font ?? 'cairo'}
+                onChange={(brand_font) => setBrand({ ...brand, brand_font })}
+              />
+              <BrandMenuSample
+                ar={ar}
+                name={brand.name}
+                logoUrl={preview?.logo_url}
+                primary={brand.primary_color}
+                accent={brand.accent_color}
+                surface={brand.surface_color}
+                font={brand.brand_font ?? 'cairo'}
               />
               {preview && (
                 <TemplatePicker

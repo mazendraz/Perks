@@ -7,16 +7,20 @@ import type { Config } from '../config.js';
 import { AppError } from '../errors.js';
 
 export const storageUuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const png = new RegExp('^' + storageUuid + '/' + storageUuid + '[.]png$');
+const image = new RegExp('^' + storageUuid + '/' + storageUuid + '[.](png|webp)$');
 const csv = new RegExp('^exports/' + storageUuid + '/' + storageUuid + '[.]csv$');
 const owner = new RegExp('^' + storageUuid + '$');
 const csvFile = new RegExp('^' + storageUuid + '[.]csv$');
 export function storageKey(key: string) {
   const normalized = key.toLowerCase();
-  if (!png.test(normalized) && !csv.test(normalized))
+  if (!image.test(normalized) && !csv.test(normalized))
     throw new AppError('INVALID_STORAGE_KEY', 422);
   return normalized;
 }
+/** What a key's extension says the file is: a key never holds another type. */
+export type StoredType = 'image/png' | 'image/webp' | 'text/csv';
+const typeOf = (key: string): StoredType =>
+  key.endsWith('.png') ? 'image/png' : key.endsWith('.webp') ? 'image/webp' : 'text/csv';
 export interface StoredFile {
   key: string;
   modifiedAt: number;
@@ -24,11 +28,7 @@ export interface StoredFile {
 }
 export interface FileStore {
   readonly namespace: string;
-  put(
-    key: string,
-    bytes: Uint8Array,
-    options: { contentType: 'image/png' | 'text/csv' },
-  ): Promise<void>;
+  put(key: string, bytes: Uint8Array, options: { contentType: StoredType }): Promise<void>;
   get(key: string): Promise<Buffer>;
   delete(key: string): Promise<void>;
   exists(key: string): Promise<boolean>;
@@ -67,10 +67,9 @@ export class LocalDiskStore implements FileStore {
     }
     return path;
   }
-  async put(key: string, bytes: Uint8Array, options: { contentType: 'image/png' | 'text/csv' }) {
+  async put(key: string, bytes: Uint8Array, options: { contentType: StoredType }) {
     key = storageKey(key);
-    if ((key.endsWith('.png') ? 'image/png' : 'text/csv') !== options.contentType)
-      throw new AppError('INVALID_STORAGE_KEY', 422);
+    if (typeOf(key) !== options.contentType) throw new AppError('INVALID_STORAGE_KEY', 422);
     const path = await this.path(key, true),
       temp = resolve(dirname(path), randomUUID() + '.tmp');
     try {

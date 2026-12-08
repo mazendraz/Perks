@@ -1,0 +1,97 @@
+[
+  {
+    "file": "cairo.woff2",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/Cairo%5Bslnt,wght%5D.ttf",
+    "sha256OfSource": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964",
+    "subset": "U+0020-007E,U+00A0-00FF,U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF and punctuation; fontTools pyftsubset --flavor=woff2 --layout-features=*"
+  },
+  {
+    "file": "tajawal-400.woff2",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/tajawal/Tajawal-Regular.ttf",
+    "sha256OfSource": "6882892da3e03527d5db2bbab3b48bde6ef2e878a43f522d1a4eebda90010a19",
+    "subset": "U+0020-007E,U+00A0-00FF,U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF and punctuation; fontTools pyftsubset --flavor=woff2 --layout-features=*"
+  },
+  {
+    "file": "tajawal-700.woff2",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/tajawal/Tajawal-Bold.ttf",
+    "sha256OfSource": "0342ab6b74b6bd1b4b5bf7beda45a9734a2b3147a31e8a3a45b6a3417a52d9d7",
+    "subset": "U+0020-007E,U+00A0-00FF,U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF and punctuation; fontTools pyftsubset --flavor=woff2 --layout-features=*"
+  },
+  {
+    "file": "baloo.woff2",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/baloobhaijaan2/BalooBhaijaan2%5Bwght%5D.ttf",
+    "sha256OfSource": "3e9f07fbc796c0ddcb3e6e0aa26f9c86741d9f5b7f5cb72f4ed3c06e55a19336",
+    "subset": "U+0020-007E,U+00A0-00FF,U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF and punctuation; fontTools pyftsubset --flavor=woff2 --layout-features=*"
+  },
+  {
+    "file": "almarai-400.woff2",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/almarai/Almarai-Regular.ttf",
+    "sha256OfSource": "5b5cad33c8e5922083728d271cdcda91f96ba291f1307eccc4f4ef732dc19622",
+    "subset": "U+0020-007E,U+00A0-00FF,U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF and punctuation; fontTools pyftsubset --flavor=woff2 --layout-features=*"
+  },
+  {
+    "file": "almarai-700.woff2",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/almarai/Almarai-Bold.ttf",
+    "sha256OfSource": "06401391b5b39fbcf2bc0c6a6e03faf992435e7b011183a1861737e913af8613",
+    "subset": "U+0020-007E,U+00A0-00FF,U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF and punctuation; fontTools pyftsubset --flavor=woff2 --layout-features=*"
+  },
+  {
+    "file": "amiri-400.woff2",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/Amiri-Regular.ttf",
+    "sha256OfSource": "ab391c4147d054c48976e98322ad0eefe1427aa0e0502a12a4c75d80a70cfcd7",
+    "subset": "U+0020-007E,U+00A0-00FF,U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF and punctuation; fontTools pyftsubset --flavor=woff2 --layout-features=*"
+  },
+  {
+    "file": "amiri-700.woff2",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/Amiri-Bold.ttf",
+    "sha256OfSource": "cfccb794268e7d573d857e6d6a67f89cf8a053e8ffd85dfa0c8ec1bb36fc4827",
+    "subset": "U+0020-007E,U+00A0-00FF,U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF and punctuation; fontTools pyftsubset --flavor=woff2 --layout-features=*"
+  },
+  {
+    "file": "elmessiri.woff2",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/elmessiri/ElMessiri%5Bwght%5D.ttf",
+    "sha256OfSource": "5d58d5259d2accccba39cffe12e1226e88b6afc5150e3605eb2a9c2fe06ccab0",
+    "subset": "U+0020-007E,U+00A0-00FF,U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF and punctuation; fontTools pyftsubset --flavor=woff2 --layout-features=*"
+  },
+  {
+    "file": "lalezar.woff2",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lalezar/Lalezar-Regular.ttf",
+    "sha256OfSource": "7b80807bc831f141de0f7dcf6816412bf0c548968d548c5156ca388733390ea9",
+    "subset": "U+0020-007E,U+00A0-00FF,U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF and punctuation; fontTools pyftsubset --flavor=woff2 --layout-features=*"
+  },
+  {
+    "file": "OFL-Cairo.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/OFL.txt",
+    "sha256": "a4554e1799d42e1405924b61eb0e0722ae1623b1f1f07f995348f96c496362a9"
+  },
+  {
+    "file": "OFL-Tajawal.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/tajawal/OFL.txt",
+    "sha256": "9b584984f9db0ee30347391a76eff9c0a6b03dc450c3c6afe3757a2cb3a4db87"
+  },
+  {
+    "file": "OFL-Baloo.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/baloobhaijaan2/OFL.txt",
+    "sha256": "ad09b05dc8bc678c9daf7c4c5f7ef1f55e5726127f4330b2e98e40b9dffcb860"
+  },
+  {
+    "file": "OFL-Almarai.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/almarai/OFL.txt",
+    "sha256": "142e053c374dd465a92bd7378116b517e344dbc662361308130fc2566db30c2a"
+  },
+  {
+    "file": "OFL-Amiri.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/OFL.txt",
+    "sha256": "72de68e5954f4fdd24702292ef5a32f003ca960ec9330dc86e5eefb5dffb9b22"
+  },
+  {
+    "file": "OFL-ElMessiri.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/elmessiri/OFL.txt",
+    "sha256": "b69113722df50071b68ea377ad261919f08fd0dd6672f68b8868445586a30770"
+  },
+  {
+    "file": "OFL-Lalezar.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lalezar/OFL.txt",
+    "sha256": "327bac41d89cf9f32e0efe353228018e1661cff458a5d4905714958514df7bd5"
+  }
+]

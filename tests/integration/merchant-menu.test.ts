@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import sharp from 'sharp';
 import { buildApp } from '../../apps/api/src/server.js';
 import { readConfig } from '../../apps/api/src/config.js';
 import { ids, seed } from '../../db/seed.js';
@@ -89,10 +90,20 @@ test('owner drafts, publishes, revises and unpublishes; customers only see the p
   assert.equal(fresh.statusCode, 200, fresh.body);
   assert.deepEqual(fresh.json(), {
     menu: null,
+    live: null,
     revision: 1,
     publicUrl: null,
     published: false,
     hasUnpublishedChanges: false,
+    // The menu follows the shop identity the loyalty card already uses.
+    brand: {
+      name: 'بن وحكاية',
+      logoAssetId: null,
+      primary: '#6F3F22',
+      accent: '#E2A85B',
+      surface: '#FBF5EE',
+      font: 'cairo',
+    },
   });
 
   const draft = await write('save', 1, owner);
@@ -116,6 +127,9 @@ test('owner drafts, publishes, revises and unpublishes; customers only see the p
   assert.equal(shown.statusCode, 200, shown.body);
   assert.equal(shown.headers['cache-control'], 'no-store');
   assert.equal(shown.json().merchant.name, 'بن وحكاية');
+  assert.equal(shown.json().merchant.id, ids.merchantA);
+  assert.equal(shown.json().merchant.primary, '#6F3F22');
+  assert.equal(shown.json().merchant.font, 'cairo');
   assert.equal(shown.json().menu.categories[0].items[0].price, 4950);
   assert.equal(shown.json().menu.categories[0].items[1].available, false);
   const qr = await app.inject({ url: publicPath + '/qr' });
@@ -219,4 +233,165 @@ test('rejects invalid menus and publishing an empty one', async () => {
   assert.equal((await write('save', current.revision, owner, withPrice(-1))).statusCode, 422);
   const noItems = { ...menu, categories: [{ ...menu.categories[0], items: [] }] };
   assert.equal((await write('publish', current.revision, owner, noItems)).statusCode, 422);
+});
+
+const picture = async (width: number, height: number, format: 'png' | 'jpeg' = 'png') => {
+  const image = sharp({
+    create: { width, height, channels: 3, background: { r: 111, g: 63, b: 34 } },
+  });
+  return (await (format === 'png' ? image.png() : image.jpeg()).toBuffer()).toString('base64');
+};
+const upload = (headers: Headers, body: Record<string, unknown>) =>
+  app.inject({
+    method: 'POST',
+    url: '/api/v1/merchants/' + ids.merchantA + '/assets',
+    headers,
+    payload: body,
+  });
+
+test('photos: stored as WebP, shown publicly only while the published menu uses them', async () => {
+  const uploaded = await upload(owner, {
+    base64: await picture(1600, 1200, 'jpeg'),
+    kind: 'photo',
+  });
+  assert.equal(uploaded.statusCode, 200, uploaded.body);
+  const photo = uploaded.json().asset.id as string;
+  assert.equal(uploaded.json().asset.mime, 'image/webp');
+  assert.equal(uploaded.json().asset.width, 1200, 'shrunk to 1200px on the long side');
+  // A photo can never become the logo.
+  assert.equal(
+    (await upload(owner, { base64: await picture(10, 10), kind: 'photo', publishLogo: true }))
+      .statusCode,
+    422,
+  );
+  const ownerCopy = await app.inject({
+    url: '/api/v1/merchants/' + ids.merchantA + '/assets/' + photo,
+    headers: owner,
+  });
+  assert.equal(ownerCopy.statusCode, 200);
+  assert.equal(ownerCopy.headers['content-type'], 'image/webp');
+
+  const current = (await app.inject({ url: path, headers: owner })).json();
+  const code = new URL(current.publicUrl).pathname.split('/').pop()!;
+  const image = '/api/v1/public/menus/' + code + '/images/' + photo;
+  const offer = {
+    id: randomUUID(),
+    image: photo,
+    title: { ar: 'عرض الصباح', en: '' },
+    subtitle: { ar: 'لاتيه وكرواسون', en: '' },
+    price: 7000,
+    startsOn: '2026-01-01',
+    endsOn: '2026-12-31',
+  };
+  const withPhoto = {
+    ...menu,
+    categories: [{ ...category, items: [{ ...first, image: photo, featured: true }, second] }],
+  };
+  const drafted = await write('save', current.revision, owner, withPhoto);
+  assert.equal(drafted.statusCode, 200, drafted.body);
+  assert.equal((await app.inject({ url: image })).statusCode, 404, 'a draft photo is private');
+
+  const live = await write('publish', drafted.json().revision, owner, {
+    ...withPhoto,
+    offers: [offer],
+  });
+  assert.equal(live.statusCode, 200, live.body);
+  assert.equal(live.json().live.offers[0].price, 7000);
+  const shown = await app.inject({ url: image });
+  assert.equal(shown.statusCode, 200);
+  assert.equal(shown.headers['content-type'], 'image/webp');
+  assert.equal(shown.headers['x-content-type-options'], 'nosniff');
+  // An uploaded asset that the menu does not show stays private, even with the right code.
+  const unused = (await upload(owner, { base64: await picture(50, 50), kind: 'photo' })).json()
+    .asset.id;
+  assert.equal(
+    (await app.inject({ url: '/api/v1/public/menus/' + code + '/images/' + unused })).statusCode,
+    404,
+  );
+
+  // Another shop's picture cannot be put in this menu.
+  const foreign = await app.inject({
+    method: 'POST',
+    url: '/api/v1/merchants/' + ids.merchantB + '/assets',
+    headers: other,
+    payload: { base64: await picture(40, 40), kind: 'photo' },
+  });
+  assert.equal(foreign.statusCode, 200, foreign.body);
+  const stolen = {
+    ...menu,
+    categories: [{ ...category, items: [{ ...first, image: foreign.json().asset.id }, second] }],
+  };
+  assert.equal((await write('save', live.json().revision, owner, stolen)).statusCode, 422);
+  // Offers that end before they start are refused.
+  assert.equal(
+    (
+      await write('save', live.json().revision, owner, {
+        ...withPhoto,
+        offers: [{ ...offer, startsOn: '2026-05-02', endsOn: '2026-05-01' }],
+      })
+    ).statusCode,
+    422,
+  );
+
+  const off = await write('unpublish', live.json().revision, owner);
+  assert.equal(off.statusCode, 200);
+  assert.equal((await app.inject({ url: image })).statusCode, 404, 'closed with the menu');
+  const back = await write('publish', off.json().revision, owner, withPhoto);
+  assert.equal(back.statusCode, 200, back.body);
+});
+
+test('shop identity: one font and logo for every menu; big logos are made small, not refused', async () => {
+  const merchant = (
+    await app.inject({ url: '/api/v1/merchants/' + ids.merchantA, headers: owner })
+  ).json().merchant;
+  const huge = await upload(
+    { ...owner, 'if-match': String(merchant.revision), 'idempotency-key': randomUUID() },
+    { base64: await picture(5000, 5000), publishLogo: true },
+  );
+  assert.equal(huge.statusCode, 200, huge.body);
+  assert.equal(huge.json().asset.width, 1024);
+  const patched = await app.inject({
+    method: 'PATCH',
+    url: '/api/v1/merchants/' + ids.merchantA + '/branding',
+    headers: { ...owner, 'if-match': String(huge.json().merchant.revision) },
+    payload: {
+      name: merchant.name,
+      primaryColor: '#123456',
+      accentColor: merchant.accent_color,
+      surfaceColor: merchant.surface_color,
+      template: merchant.template,
+      terms: merchant.terms,
+      brandFont: 'amiri',
+    },
+  });
+  assert.equal(patched.statusCode, 200, patched.body);
+  assert.equal(patched.json().merchant.brand_font, 'amiri');
+  const state = (await app.inject({ url: path, headers: owner })).json();
+  assert.equal(state.brand.font, 'amiri');
+  assert.equal(state.brand.primary, '#123456');
+  assert.equal(state.brand.logoAssetId, huge.json().asset.id);
+  const code = new URL(state.publicUrl).pathname.split('/').pop()!;
+  const shown = (await app.inject({ url: '/api/v1/public/menus/' + code })).json();
+  assert.equal(shown.merchant.font, 'amiri');
+  assert.equal(shown.merchant.logoAssetId, huge.json().asset.id);
+  const logo = await app.inject({
+    url: '/api/v1/public/merchants/' + ids.merchantA + '/logos/' + huge.json().asset.id,
+  });
+  assert.equal(logo.statusCode, 200);
+  // An unknown font is refused.
+  const bad = await app.inject({
+    method: 'PATCH',
+    url: '/api/v1/merchants/' + ids.merchantA + '/branding',
+    headers: { ...owner, 'if-match': String(patched.json().merchant.revision) },
+    payload: {
+      name: merchant.name,
+      primaryColor: '#123456',
+      accentColor: merchant.accent_color,
+      surfaceColor: merchant.surface_color,
+      template: merchant.template,
+      terms: merchant.terms,
+      brandFont: 'comic-sans',
+    },
+  });
+  assert.equal(bad.statusCode, 422);
 });

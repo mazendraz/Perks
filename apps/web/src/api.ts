@@ -1,3 +1,4 @@
+import { ImageProblem, imageProblemText } from './controls/image-prepare.js';
 import type { ApiFailure, Session } from '../../../packages/contracts/src/index.js';
 import { portalForPath, type Portal } from './portals.js';
 import { setNetworkUnavailable } from './network.js';
@@ -167,5 +168,7 @@ export function errorText(error: unknown, lang: 'ar' | 'en' = 'ar') {
   const audience = portalForPath(location.pathname) === 'customer' ? 'customer' : 'staff';
   if (error instanceof ApiError)
     return messageFor(error.code, lang, audience, error.details, error.requestId);
+  // A picture the browser couldn't prepare: say why, in the owner's words.
+  if (error instanceof ImageProblem) return imageProblemText(error.reason, lang === 'ar');
   return messageFor('REQUEST_FAILED', lang, audience);
 }

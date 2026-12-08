@@ -1,3 +1,4 @@
+import { prepareLogo } from '../controls/image-prepare.js';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { CardData, Language } from '../../../../packages/contracts/src/index.js';
 import { LoyaltyCard } from '../../../../packages/ui/src/LoyaltyCard.js';
@@ -509,17 +510,13 @@ function ShopSetup({
 
   async function uploadLogo(file: File) {
     if (logoBusy || busy) return;
-    if (file.size > 2_000_000) {
-      setError(new ApiError('ASSET_TOO_LARGE', 422));
-      return;
-    }
     setLogoBusy(true);
     setError(null);
     try {
-      const image = await readImage(file);
+      const { base64 } = await prepareLogo(file);
       const result = await api<{ draft: Draft }>(endpoint + '/' + draft.id + '/logo', {
         method: 'POST',
-        body: { image: image.split(',')[1], revision: draft.revision },
+        body: { image: base64, revision: draft.revision },
       });
       onChange(result.draft);
     } catch (failure) {
@@ -591,7 +588,8 @@ function ShopSetup({
         </label>
         <FileUpload
           id="onboarding-shop-logo"
-          accept="image/png,image/jpeg,image/webp"
+          accept="image/*,.svg"
+          hint={ar ? 'أي صورة: PNG أو JPG أو SVG' : 'Any picture: PNG, JPG or SVG'}
           disabled={logoBusy || busy}
           onChange={(event) => {
             const file = event.target.files?.[0];

@@ -206,12 +206,15 @@ export function MerchantCardDesigner({
             {ar ? 'لوجو المحل' : 'Business logo'}
             <FileUpload
               aria-label={ar ? 'لوجو المحل' : 'Business logo'}
-              accept="image/png,image/jpeg,image/webp"
+              accept="image/*,.svg"
+              hint={ar ? 'أي صورة: PNG أو JPG أو SVG' : 'Any picture: PNG, JPG or SVG'}
               disabled={busy}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
                 setBusy(true);
+                setNotice('');
+                setError('');
                 try {
                   const r = await saveLogo<Brand>(merchantId, file, brand.revision);
                   patch({ logo_asset_id: r.asset.id, revision: r.merchant.revision });

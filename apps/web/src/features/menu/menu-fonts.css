@@ -1,0 +1,200 @@
+/* Shop fonts for the digital menu (OFL, Google Fonts; subset to Arabic + Latin, see sources.json).
+   A face downloads only when a menu or the font picker uses it. */
+@font-face {
+  font-family: 'Menu Cairo';
+  src: url('/fonts/menu/cairo.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Tajawal';
+  src: url('/fonts/menu/tajawal-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Tajawal';
+  src: url('/fonts/menu/tajawal-700.woff2') format('woff2');
+  font-weight: 600 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Baloo';
+  src: url('/fonts/menu/baloo.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Almarai';
+  src: url('/fonts/menu/almarai-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Almarai';
+  src: url('/fonts/menu/almarai-700.woff2') format('woff2');
+  font-weight: 600 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Amiri';
+  src: url('/fonts/menu/amiri-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Amiri';
+  src: url('/fonts/menu/amiri-700.woff2') format('woff2');
+  font-weight: 600 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu El Messiri';
+  src: url('/fonts/menu/elmessiri.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Lalezar';
+  src: url('/fonts/menu/lalezar.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Plex';
+  src: url('/fonts/ibm-regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Plex';
+  src: url('/fonts/ibm-medium.ttf') format('truetype');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Plex';
+  src: url('/fonts/ibm-semibold.ttf') format('truetype');
+  font-weight: 600 800;
+  font-display: swap;
+}
+
+/* The font picker (shop identity and a menu's own theme): the shop name written in each font. */
+.font-picker {
+  margin: 0 0 0.8rem;
+  padding: 0;
+  border: 0;
+}
+.font-picker legend {
+  margin-block-end: 0.3rem;
+  font-weight: 600;
+}
+.font-picker-mood {
+  margin: 0.5rem 0 0.3rem;
+  color: #55586d;
+  font-size: 13px;
+}
+.font-picker-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.5rem;
+}
+.font-picker-option {
+  position: relative;
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border: 2px solid #e4e5ec;
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+}
+.font-picker-option:has(input:checked) {
+  border-color: #181b38;
+}
+.font-picker-option:has(input:focus-visible) {
+  outline: 3px solid #484e85;
+  outline-offset: 2px;
+}
+.font-picker-option input {
+  position: absolute;
+  opacity: 0;
+}
+.font-picker-sample {
+  overflow: hidden;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.font-picker-name {
+  color: #6b6e80;
+  font-size: 12px;
+}
+
+/* Shop identity extras in the dashboard. */
+.brand-suggestion {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 0.6rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #e4e5ec;
+  border-radius: 14px;
+  background: #fafafc;
+}
+.brand-suggestion p {
+  margin: 0;
+  font-weight: 600;
+}
+.brand-suggestion-swatches,
+.brand-suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.brand-swatch {
+  display: inline-flex;
+  align-items: flex-end;
+  width: 5.2rem;
+  height: 3rem;
+  padding: 0.2rem 0.35rem;
+  border: 1px solid #0002;
+  border-radius: 10px;
+}
+.brand-swatch bdi {
+  padding: 0 0.25rem;
+  border-radius: 4px;
+  background: #ffffffd9;
+  color: #181b38;
+  font-size: 11px;
+}
+.brand-menu-sample {
+  max-width: 360px;
+  margin: 0.4rem 0 1rem;
+}
+.brand-menu-sample > .menu-view {
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #e4e5ec;
+  border-radius: 18px;
+}
+.brand-menu-sample figcaption {
+  margin-block-start: 0.4rem;
+  font-size: 13px;
+}
+.brand-sample-title {
+  font: 700 19px/1.3 var(--m-font-heading);
+}
+.brand-sample-nav {
+  position: static;
+  margin: 0;
+}
+.brand-sample-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-block: 10px 14px;
+}

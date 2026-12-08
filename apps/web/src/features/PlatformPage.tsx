@@ -1,3 +1,4 @@
+import { prepareLogo } from '../controls/image-prepare.js';
 import { WhyDisabled } from '../controls/WhyDisabled.js';
 import { InstallAppButton } from './InstallCard.js';
 import { PhoneInput } from '../controls/PhoneInput.js';
@@ -387,14 +388,11 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
     setBusy(true);
     setError('');
     try {
-      if (file.size > 2_000_000) throw new ApiError('ASSET_TOO_LARGE', 422);
+      const { base64 } = await prepareLogo(file);
       const current = await save();
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let binary = '';
-      for (const b of bytes) binary += String.fromCharCode(b);
       const r = await api<{ asset: { id: string } }>(
         '/platform/provisioning-drafts/' + current.id + '/logo',
-        { method: 'POST', body: { base64: btoa(binary) } },
+        { method: 'POST', body: { base64 } },
       );
       patch({ logoAssetId: r.asset.id });
     } catch (e) {
@@ -695,15 +693,16 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
                   {ar ? 'لوجو المحل' : 'Business logo'}
                   <FileUpload
                     aria-label={ar ? 'لوجو المحل' : 'Business logo'}
-                    accept="image/png,image/jpeg,image/webp"
+                    accept="image/*,.svg"
+                    hint={ar ? 'أي صورة: PNG أو JPG أو SVG' : 'Any picture: PNG, JPG or SVG'}
                     disabled={busy}
                     onChange={(e) => void uploadLogo(e.target.files?.[0])}
                   />
                 </label>
                 <p className="muted">
                   {ar
-                    ? 'PNG أو JPG أو WebP، لحد 2 ميجا. هتشوفه على الكارت قبل التفعيل.'
-                    : 'PNG, JPG or WebP, up to 2 MB. Preview your logo before activation.'}
+                    ? 'أي صورة، حتى لو كبيرة أو SVG: بنصغّرها لوحدنا. هتشوفه على الكارت قبل التفعيل.'
+                    : 'Any picture, even large or SVG: we resize it. Preview your logo before activation.'}
                 </p>
                 {data.logoAssetId && (
                   <button

@@ -178,6 +178,7 @@ const auditEvents: Record<string, { ar: string; en: string }> = {
   'membership.enroll': { ar: 'عميل جديد سجّل', en: 'New customer joined' },
   'merchant.activate': { ar: 'تفعيل المحل', en: 'Activated the business' },
   'merchant.owner_preview': { ar: 'معاينة لوحة صاحب المحل', en: 'Previewed the owner dashboard' },
+  'merchant.services': { ar: 'تغيير خدمات المحل', en: 'Changed the shop’s services' },
   'merchant.status': { ar: 'تغيير حالة المحل', en: 'Changed business status' },
   'merchant.whatsapp.draft': {
     ar: 'تجهيز رسالة واتساب للمحل',

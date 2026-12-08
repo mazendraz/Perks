@@ -13,20 +13,21 @@ import {
 import { portalAssetUrl } from '../../portals.js';
 import { PhotoCropper } from './PhotoCropper.js';
 
-export const ownerImage = (merchantId: string, id: string) =>
-  portalAssetUrl('/api/v1/merchants/' + merchantId + '/assets/' + id);
+/** `base` is the shop (`/merchants/…`) or, in the new-shop wizard, its draft. */
+export const ownerImage = (base: string, id: string) =>
+  portalAssetUrl('/api/v1' + base + '/assets/' + id);
 
 /** The photo's product without its background, as a new image; null when none is clear. */
-export async function cutOut(merchantId: string, image: string) {
+export async function cutOut(base: string, image: string) {
   const result = await api<{ asset: { id: string } | null }>(
-    '/merchants/' + merchantId + '/assets/' + image + '/cutout',
+    base + '/assets/' + image + '/cutout',
     { method: 'POST', body: {}, timeoutMs: 60000 },
   );
   return result.asset?.id ?? null;
 }
 
-export async function uploadPhoto(merchantId: string, base64: string) {
-  const result = await api<{ asset: { id: string } }>('/merchants/' + merchantId + '/assets', {
+export async function uploadPhoto(base: string, base64: string) {
+  const result = await api<{ asset: { id: string } }>(base + '/assets', {
     method: 'POST',
     body: { base64, kind: 'photo' },
     timeoutMs: 45000,

@@ -9,7 +9,7 @@ async function ownerContext(db: DB, merchantId: string, staffId?: string) {
   const row = (
     await db.query(
       `SELECT s.id,s.user_id,u.email,s.name AS owner_name,s.merchant_id,s.role,s.max_qty,
-      m.name,m.slug,m.status,m.timezone,m.primary_color,
+      m.name,m.slug,m.status,m.timezone,m.primary_color,m.services,
       coalesce((SELECT jsonb_agg(jsonb_build_object('id',b.id,'name',b.name) ORDER BY b.name)
         FROM staff_branch_grants g JOIN branches b ON b.id=g.branch_id AND b.merchant_id=g.merchant_id
         WHERE g.staff_id=s.id AND b.status='active'),'[]') AS branches

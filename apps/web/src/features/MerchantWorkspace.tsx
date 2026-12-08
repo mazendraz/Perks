@@ -14,6 +14,8 @@ import { PlatformAccountForm, type AccountSeed } from './PlatformAccountForm.js'
 import { useEffect, useState } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import { api, errorText } from '../api.js';
+import { ShopServicesChoice } from './ShopServicesChoice.js';
+import type { ShopServices } from '../../../../packages/contracts/src/provisioning.js';
 import { Support } from './Support.js';
 import { EnrollmentCodes } from './EnrollmentCodes.js';
 import { PlanBilling } from './PlanBilling.js';
@@ -26,6 +28,7 @@ interface Workspace {
     name: string;
     slug: string;
     status: string;
+    services: ShopServices;
     plan: string;
     plan_name_ar?: string | null;
     plan_name_en?: string | null;
@@ -173,6 +176,28 @@ export function MerchantWorkspace({
       )}
       {data && tab === 'overview' && (
         <>
+          <section className="panel">
+            <ShopServicesChoice
+              lang={lang}
+              value={data.merchant.services}
+              disabled={busy}
+              onChange={(services) => {
+                setBusy(true);
+                void api('/platform/merchants/' + merchantId + '/services', {
+                  method: 'POST',
+                  body: { services },
+                })
+                  .then(load)
+                  .catch((e: unknown) => setError(errorText(e, lang)))
+                  .finally(() => setBusy(false));
+              }}
+            />
+            <p className="muted">
+              {ar
+                ? 'التغيير بيظهر على طول في لوحة المحل. مفيش بيانات بتتمسح. من غير المنيو، رابط المنيو بيتقفل للزباين.'
+                : 'The shop’s dashboard changes right away. Nothing is deleted. Without the menu, its link closes for customers.'}
+            </p>
+          </section>
           <div className="kpi-grid">
             {(
               [

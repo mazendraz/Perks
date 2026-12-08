@@ -152,8 +152,10 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [brandProgramId, setBrandProgramId] = useState(''),
     [previewThreshold, setPreviewThreshold] = useState<number | null>(null);
+  // A shop sees only what it has: the loyalty card, the digital menu, or both.
+  const menuOnly = grant.services === 'menu';
   const ar = lang === 'ar',
-    [tab, setTab] = useUrlTab('overview', ownerTabs),
+    [urlTab, setTab] = useUrlTab('overview', ownerTabs),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [suggested, setSuggested] = useState<[string, string, string] | null>(null),
@@ -221,6 +223,18 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     } | null>(null),
     [programBranches, setProgramBranches] = useState<string[]>([]),
     [planState, setPlanState] = useState<PlanState | null>(null);
+  const hidden = menuOnly
+    ? ['overview', 'customers', 'outreach', 'messages', 'materials', 'programs', 'operations']
+    : grant.services === 'loyalty'
+      ? ['menu']
+      : [];
+  const tab = !hidden.includes(urlTab)
+    ? urlTab
+    : menuOnly
+      ? grant.role === 'owner'
+        ? 'menu'
+        : 'branches'
+      : 'overview';
   const base = '/merchants/' + grant.merchant_id;
   const owner = grant.role === 'owner';
   const loadPlan = () => {
@@ -487,7 +501,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
         ]
       : []),
     ['operations', ar ? 'العمليات' : 'Transactions'],
-  ];
+  ].filter(([key]) => !hidden.includes(key!));
   const tabIcons: Record<string, string> = {
     overview: 'chart',
     customers: 'people',
@@ -513,7 +527,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     },
     {
       id: 'loyalty',
-      label: ar ? 'كارت الولاء' : 'Loyalty card',
+      label: menuOnly ? (ar ? 'الهوية' : 'Branding') : ar ? 'كارت الولاء' : 'Loyalty card',
       icon: 'cards',
       tabs: ['brand', 'programs', 'materials'],
     },
@@ -531,7 +545,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     },
     {
       id: 'activity',
-      label: ar ? 'المتابعة' : 'Activity',
+      label: menuOnly ? (ar ? 'الدعم' : 'Support') : ar ? 'المتابعة' : 'Activity',
       icon: 'clock',
       tabs: ['operations', 'support'],
     },
@@ -546,14 +560,16 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
           <span className="eyebrow">{ar ? 'لوحة المحل' : 'Business dashboard'}</span>
           <h1>{merchant?.name || grant.name}</h1>
         </div>
-        <a
-          className="secondary small"
-          href={'/join/' + grant.slug}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <ActionLabel icon="qr">{ar ? 'افتح التسجيل' : 'Open enrollment'}</ActionLabel>
-        </a>
+        {!menuOnly && (
+          <a
+            className="secondary small"
+            href={'/join/' + grant.slug}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <ActionLabel icon="qr">{ar ? 'افتح التسجيل' : 'Open enrollment'}</ActionLabel>
+          </a>
+        )}
       </div>
       {planState && (
         <PlanBanners
@@ -1022,7 +1038,15 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
           <div className="wizard-layout">
             <form className="panel" onSubmit={(e) => void saveBrand(e)}>
               <div className="brand-savebar">
-                <strong>{ar ? 'تصميم الكارت' : 'Card design'}</strong>
+                <strong>
+                  {menuOnly
+                    ? ar
+                      ? 'هوية المحل'
+                      : 'Shop identity'
+                    : ar
+                      ? 'تصميم الكارت'
+                      : 'Card design'}
+                </strong>
                 <button
                   className="primary small"
                   type="submit"
@@ -1067,23 +1091,27 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                   alt={ar ? 'لوجو النشاط' : 'Business logo'}
                 />
               )}
-              <LogoStyleControl
-                lang={lang}
-                logoUrl={preview?.logo_url}
-                businessName={brand.name}
-                surfaceColor={brand.surface_color}
-                value={brand.logo_style}
-                size={brand.logo_size}
-                onSizeChange={(logo_size) => setBrand({ ...brand, logo_size })}
-                onChange={(logo_style) => setBrand({ ...brand, logo_style })}
-              />
-              {brand.template === 'logomark' && (
-                <LogoMarkControl
-                  lang={lang}
-                  position={brand.logo_mark_position}
-                  bleed={brand.logo_mark_bleed}
-                  onChange={(v) => setBrand({ ...brand, ...v })}
-                />
+              {!menuOnly && (
+                <>
+                  <LogoStyleControl
+                    lang={lang}
+                    logoUrl={preview?.logo_url}
+                    businessName={brand.name}
+                    surfaceColor={brand.surface_color}
+                    value={brand.logo_style}
+                    size={brand.logo_size}
+                    onSizeChange={(logo_size) => setBrand({ ...brand, logo_size })}
+                    onChange={(logo_style) => setBrand({ ...brand, logo_style })}
+                  />
+                  {brand.template === 'logomark' && (
+                    <LogoMarkControl
+                      lang={lang}
+                      position={brand.logo_mark_position}
+                      bleed={brand.logo_mark_bleed}
+                      onChange={(v) => setBrand({ ...brand, ...v })}
+                    />
+                  )}
+                </>
               )}
               <div className="form-grid">
                 {(
@@ -1124,22 +1152,26 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                   }}
                 />
               )}
-              <FontPicker
-                ar={ar}
-                sample={brand.name}
-                value={brand.brand_font ?? 'cairo'}
-                onChange={(brand_font) => setBrand({ ...brand, brand_font })}
-              />
-              <BrandMenuSample
-                ar={ar}
-                name={brand.name}
-                logoUrl={preview?.logo_url}
-                primary={brand.primary_color}
-                accent={brand.accent_color}
-                surface={brand.surface_color}
-                font={brand.brand_font ?? 'cairo'}
-              />
-              {preview && (
+              {grant.services !== 'loyalty' && (
+                <>
+                  <FontPicker
+                    ar={ar}
+                    sample={brand.name}
+                    value={brand.brand_font ?? 'cairo'}
+                    onChange={(brand_font) => setBrand({ ...brand, brand_font })}
+                  />
+                  <BrandMenuSample
+                    ar={ar}
+                    name={brand.name}
+                    logoUrl={preview?.logo_url}
+                    primary={brand.primary_color}
+                    accent={brand.accent_color}
+                    surface={brand.surface_color}
+                    font={brand.brand_font ?? 'cairo'}
+                  />
+                </>
+              )}
+              {preview && !menuOnly && (
                 <TemplatePicker
                   lang={lang}
                   card={preview}
@@ -1178,7 +1210,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                   </Select>
                 </label>
               )}
-              {preview && (
+              {preview && !menuOnly && (
                 <StampControls
                   lang={lang}
                   card={preview}
@@ -1256,7 +1288,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                 <ActionLabel icon="check">{ar ? 'نشر الهوية' : 'Publish branding'}</ActionLabel>
               </button>
             </form>
-            <aside>{preview && <LoyaltyCard card={preview} lang={lang} />}</aside>
+            <aside>{preview && !menuOnly && <LoyaltyCard card={preview} lang={lang} />}</aside>
           </div>
         )}
         {tab === 'subscription' && (

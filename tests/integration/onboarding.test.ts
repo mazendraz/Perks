@@ -408,3 +408,167 @@ test('onboarding stages private sanitized logos and hashed credentials, activate
     404,
   );
 });
+
+async function newShop(services: 'both' | 'loyalty' | 'menu', extra: object = {}) {
+  const d = { ...data(), services, ...extra };
+  d.staff = [d.staff[0]!];
+  const draft = (
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/platform/provisioning-drafts',
+      headers: { ...pa, ...key() },
+      payload: { data: d },
+    })
+  ).json().draft;
+  const base = '/api/v1/platform/provisioning-drafts/' + draft.id;
+  const credentials = await app.inject({
+    method: 'POST',
+    url: base + '/credentials',
+    headers: pa,
+    payload: { revision: draft.revision, accounts: [{ email: d.staff[0]!.email, password }] },
+  });
+  assert.equal(credentials.statusCode, 200, credentials.body);
+  return {
+    base,
+    email: d.staff[0]!.email,
+    activate: async () => {
+      const result = await app.inject({
+        method: 'POST',
+        url: base + '/activate',
+        headers: { ...pa, ...key() },
+        payload: { draftRevision: draft.revision },
+      });
+      assert.equal(result.statusCode, 200, result.body);
+      return result.json();
+    },
+    saveMenu: (revision: number, menu: unknown, headers: Record<string, string> = pa) =>
+      app.inject({
+        method: 'PUT',
+        url: base + '/menu',
+        headers: { ...headers, 'if-match': String(revision) },
+        payload: { action: 'save', menu },
+      }),
+  };
+}
+const blank = { ar: '', en: '' };
+const styleOnly = {
+  title: { ar: 'كافيه', en: '' },
+  description: blank,
+  layout: 'picks',
+  hero: 'centered',
+  categories: [] as unknown[],
+};
+
+test('a new shop can get only a menu: no program, no enrollment codes, and its prepared menu goes live', async () => {
+  // The program fields of a menu-only draft are never asked for.
+  const shop = await newShop('menu', { program: { ...data().program, name: '', rewardTitle: '' } });
+  const photo = await app.inject({
+    method: 'POST',
+    url: shop.base + '/assets',
+    headers: pa,
+    payload: {
+      kind: 'photo',
+      base64: (
+        await sharp({ create: { width: 90, height: 90, channels: 3, background: '#a05020' } })
+          .jpeg()
+          .toBuffer()
+      ).toString('base64'),
+    },
+  });
+  assert.equal(photo.statusCode, 200, photo.body);
+  const image = photo.json().asset.id;
+  const menu = {
+    ...styleOnly,
+    categories: [
+      {
+        id: randomUUID(),
+        name: { ar: 'مشروبات', en: '' },
+        items: [
+          {
+            id: randomUUID(),
+            name: { ar: 'لاتيه', en: '' },
+            description: blank,
+            price: 4500,
+            available: true,
+            image,
+          },
+        ],
+      },
+    ],
+  };
+  const other = await adminLogin(app, db);
+  assert.equal((await shop.saveMenu(1, menu, other)).statusCode, 404, 'another admin’s draft');
+  const saved = await shop.saveMenu(1, menu);
+  assert.equal(saved.statusCode, 200, saved.body);
+  assert.equal(saved.json().loyalty, null);
+  assert.equal((await shop.saveMenu(1, menu)).statusCode, 409, 'stale revision');
+  const foreign = structuredClone(menu) as typeof menu;
+  (foreign.categories[0] as { items: { image: string }[] }).items[0]!.image = randomUUID();
+  assert.equal((await shop.saveMenu(2, foreign)).statusCode, 422);
+
+  const result = await shop.activate();
+  assert.equal(result.programId, null);
+  assert.deepEqual(result.placements, []);
+  const code = result.menuUrl.split('/').pop();
+  const shown = await app.inject({ url: '/api/v1/public/menus/' + code });
+  assert.equal(shown.statusCode, 200, shown.body);
+  assert.equal(shown.json().loyalty, null);
+  assert.equal(
+    (await app.inject({ url: '/api/v1/public/menus/' + code + '/images/' + image })).statusCode,
+    200,
+  );
+  const owner = await passwordLogin(shop.email);
+  const session = (await app.inject({ url: '/api/v1/session', headers: owner })).json();
+  assert.equal(session.grants[0].services, 'menu');
+  const path = '/api/v1/merchants/' + result.merchant.id + '/menu';
+  const state = (await app.inject({ url: path, headers: owner })).json();
+  assert.equal(state.published, true);
+
+  // Taking the menu away closes its link and the owner's editing, and deletes nothing.
+  const change = (services: string, headers = pa) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/platform/merchants/' + result.merchant.id + '/services',
+      headers,
+      payload: { services },
+    });
+  assert.equal((await change('both', owner)).statusCode, 403);
+  assert.equal((await change('loyalty')).statusCode, 200);
+  assert.equal((await app.inject({ url: '/api/v1/public/menus/' + code })).statusCode, 404);
+  const write = () =>
+    app.inject({
+      method: 'PUT',
+      url: path,
+      headers: { ...owner, 'if-match': String(state.revision) },
+      payload: { action: 'save', menu: state.menu },
+    });
+  assert.equal((await write()).statusCode, 403);
+  assert.equal((await change('both')).statusCode, 200);
+  assert.equal((await app.inject({ url: '/api/v1/public/menus/' + code })).statusCode, 200);
+  assert.equal((await write()).statusCode, 200);
+});
+
+test('choosing only the look leaves an unpublished menu for the owner; a card-only shop gets none', async () => {
+  const both = await newShop('both');
+  assert.equal((await both.saveMenu(1, styleOnly)).statusCode, 200);
+  const result = await both.activate();
+  assert.equal(result.menuUrl, null);
+  assert.ok(result.programId);
+  const state = (
+    await app.inject({
+      url: '/api/v1/merchants/' + result.merchant.id + '/menu',
+      headers: await passwordLogin(both.email),
+    })
+  ).json();
+  assert.equal(state.menu.layout, 'picks');
+  assert.equal(state.published, false);
+
+  const card = await newShop('loyalty');
+  assert.equal((await card.saveMenu(1, styleOnly)).statusCode, 200);
+  const only = await card.activate();
+  assert.equal(
+    (await db.query('SELECT 1 FROM merchant_menus WHERE merchant_id=$1', [only.merchant.id]))
+      .rowCount,
+    0,
+  );
+});

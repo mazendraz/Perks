@@ -1,6 +1,7 @@
 import { contactPhone } from '../../../../packages/contracts/src/account-management.js';
 import { assertCan } from '../entitlements.js';
 import { enrollmentPlacementLabel } from '../../../../packages/domain/src/placement-labels.js';
+import { activateDraftMenu } from './draft-menu.js';
 import { publishDraftLogo } from './onboarding.js';
 import { hashPassword } from '../passwords.js';
 import {
@@ -20,6 +21,8 @@ import { z } from 'zod';
 import {
   provisioningInput,
   planLimits,
+  shopServices,
+  withoutUnusedProgram,
   programInput,
   color,
 } from '../../../../packages/contracts/src/provisioning.js';
@@ -237,6 +240,7 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
         requireCondition(row, 'NOT_FOUND', 404);
         await db.query('DELETE FROM provisioning_credentials WHERE draft_id=$1', [id]);
         await db.query('DELETE FROM provisioning_logos WHERE draft_id=$1', [id]);
+        // Its menu and photos go with it.
         await db.query('DELETE FROM provisioning_drafts WHERE id=$1', [id]);
         return { deleted: true };
       },
@@ -268,7 +272,8 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
           'REVISION_CONFLICT',
           409,
         );
-        const d = provisioningInput.parse(draft.data),
+        const d = provisioningInput.parse(withoutUnusedProgram(draft.data)),
+          services = d.services ?? 'both',
           limits = planLimits[d.plan];
         // The new shop starts on the real plan from the catalog; the draft must fit it.
         const planRow = (
@@ -297,7 +302,7 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
           async (operationId) => {
             const m = (
               await db.query(
-                'INSERT INTO merchants(slug,name,timezone,primary_color,accent_color,surface_color,template,terms,contact_email,stamp_shape,stamp_icon,stamp_style,contact_phone,logo_style,logo_size) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *',
+                'INSERT INTO merchants(slug,name,timezone,primary_color,accent_color,surface_color,template,terms,contact_email,stamp_shape,stamp_icon,stamp_style,contact_phone,logo_style,logo_size,services) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *',
                 [
                   d.slug,
                   d.name,
@@ -314,6 +319,7 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
                   d.contactPhone,
                   d.logoStyle,
                   d.logoSize,
+                  services,
                 ],
               )
             ).rows[0];
@@ -361,37 +367,48 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
                   )
                 ).rows[0],
               );
-            const p = (
-              await db.query('INSERT INTO programs(merchant_id,name) VALUES($1,$2) RETURNING id', [
-                m.id,
-                d.program.name,
-              ])
-            ).rows[0];
-            const v = (
-              await db.query(
-                'INSERT INTO program_versions(merchant_id,program_id,version,threshold,max_per_tx,reward_title,reward_terms,validity_days,ends_at) VALUES($1,$2,1,$3,$4,$5,$6,$7,$8) RETURNING id',
-                [
-                  m.id,
-                  p.id,
-                  d.program.threshold,
-                  d.program.maxPerTx,
-                  d.program.rewardTitle,
-                  d.program.rewardTerms,
-                  d.program.validityDays,
-                  d.program.endsAt,
-                ],
-              )
-            ).rows[0];
-            for (const b of branches)
-              await db.query(
-                'INSERT INTO program_branches(merchant_id,program_version_id,branch_id) VALUES($1,$2,$3)',
-                [m.id, v.id, b.id],
-              );
-            await db.query('UPDATE programs SET current_version_id=$1 WHERE id=$2', [v.id, p.id]);
+            // A menu-only shop has no program to join, so no enrollment codes either.
+            let programId: string | null = null;
+            let versionId: string | null = null;
+            if (services !== 'menu') {
+              const p = (
+                await db.query(
+                  'INSERT INTO programs(merchant_id,name) VALUES($1,$2) RETURNING id',
+                  [m.id, d.program.name],
+                )
+              ).rows[0];
+              const v = (
+                await db.query(
+                  'INSERT INTO program_versions(merchant_id,program_id,version,threshold,max_per_tx,reward_title,reward_terms,validity_days,ends_at) VALUES($1,$2,1,$3,$4,$5,$6,$7,$8) RETURNING id',
+                  [
+                    m.id,
+                    p.id,
+                    d.program.threshold,
+                    d.program.maxPerTx,
+                    d.program.rewardTitle,
+                    d.program.rewardTerms,
+                    d.program.validityDays,
+                    d.program.endsAt,
+                  ],
+                )
+              ).rows[0];
+              for (const b of branches)
+                await db.query(
+                  'INSERT INTO program_branches(merchant_id,program_version_id,branch_id) VALUES($1,$2,$3)',
+                  [m.id, v.id, b.id],
+                );
+              await db.query('UPDATE programs SET current_version_id=$1 WHERE id=$2', [v.id, p.id]);
+              programId = p.id;
+              versionId = v.id;
+            }
             if (d.logoAssetId) {
               await publishDraftLogo(db, actor, id, m.id, d.logoAssetId, files);
               m.logo_asset_id = d.logoAssetId;
             }
+            const menuCode =
+              services === 'loyalty'
+                ? null
+                : await activateDraftMenu(db, actor, id, m.id, d.publishMenu !== false, files);
             const invites = [],
               accounts = [];
             for (const s of d.staff) {
@@ -415,7 +432,7 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
               } else invites.push(await invitation(db, actor, c, m.id, { ...s, branchIds }));
             }
             const placements = [];
-            for (const b of branches) {
+            for (const b of services === 'menu' ? [] : branches) {
               const p = (
                 await db.query(
                   "INSERT INTO placements(merchant_id,branch_id,label,kind,public_code,created_by) VALUES($1,$2,$3,'stand',$4,$5) RETURNING id,branch_id,label",
@@ -442,8 +459,9 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
                 activationId,
                 merchant: m,
                 branches,
-                programId: p.id,
-                versionId: v.id,
+                programId,
+                versionId,
+                menuUrl: menuCode && c.PUBLIC_APP_ORIGIN + '/menu/' + menuCode,
                 invitations: invites,
                 accounts,
                 placements,
@@ -462,7 +480,7 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
             for (const [step, status, resources] of [
               ['merchant', 'done', [m.id]],
               ['branches', 'done', branches.map((b) => b.id)],
-              ['program', 'done', [p.id]],
+              ['program', 'done', programId ? [programId] : []],
               ['invitations', invites.length ? 'pending' : 'done', invites.map((i) => i.id)],
               ['apple_wallet', 'blocked', []],
               ['google_wallet', 'blocked', []],
@@ -791,6 +809,30 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
         ).rows[0];
         requireCondition(row, 'NOT_FOUND', 404);
         await audit(db, actor, 'merchant.status', m, m, body);
+        return { merchant: row };
+      },
+      actor,
+    );
+  });
+  app.post('/api/v1/platform/merchants/:m/services', async (req) => {
+    const actor = authenticated(req);
+    platform(actor);
+    const { m } = uuidParams.parse(req.params),
+      body = z
+        .object({ services: z.enum(shopServices) })
+        .strict()
+        .parse(req.body);
+    return transaction(
+      pools.pool,
+      async (db) => {
+        const row = (
+          await db.query(
+            'UPDATE merchants SET services=$1,revision=revision+1 WHERE id=$2 RETURNING id,services,revision',
+            [body.services, m],
+          )
+        ).rows[0];
+        requireCondition(row, 'NOT_FOUND', 404);
+        await audit(db, actor, 'merchant.services', m, m, body);
         return { merchant: row };
       },
       actor,

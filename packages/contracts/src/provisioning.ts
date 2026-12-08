@@ -13,6 +13,9 @@ export const programInput = z
     endsAt: z.iso.datetime().nullable().default(null),
   })
   .strict();
+/** What a shop bought: the loyalty card, the digital menu, or both. */
+export const shopServices = ['both', 'loyalty', 'menu'] as const;
+export type ShopServices = (typeof shopServices)[number];
 export const provisioningInput = z
   .object({
     name: z.string().trim().min(2).max(120),
@@ -62,6 +65,9 @@ export const provisioningInput = z
       .min(1)
       .max(40),
     plan: z.enum(['starter', 'growth', 'pro']).default('growth'),
+    services: z.enum(shopServices).optional(),
+    /** A prepared menu with items goes live with the shop unless this is off. */
+    publishMenu: z.boolean().optional(),
   })
   .strict()
   .superRefine((v, ctx) => {
@@ -78,6 +84,22 @@ export const provisioningInput = z
     )
       ctx.addIssue({ code: 'custom', path: ['staff'], message: 'Invalid branch assignment.' });
   });
+/** A menu-only shop has no program, so whatever its draft holds there must not block it. */
+export const withoutUnusedProgram = <T extends { services?: unknown }>(data: T) =>
+  data.services === 'menu'
+    ? {
+        ...data,
+        program: {
+          name: 'Menu only',
+          threshold: 5,
+          maxPerTx: 1,
+          rewardTitle: 'None',
+          rewardTerms: 'None',
+          validityDays: 30,
+          endsAt: null,
+        },
+      }
+    : data;
 export type ProvisioningInput = z.infer<typeof provisioningInput>;
 export const planLimits = {
   starter: { branches: 1, staff: 3, programs: 1, customers: 500 },

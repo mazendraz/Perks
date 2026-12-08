@@ -772,7 +772,8 @@ function Workspace({
         >
           <ErrorBoundary resetKey={route}>{content}</ErrorBoundary>
         </Suspense>
-        {guidePortal && grant && (
+        {/* Every guide explains stamps and cards: nothing in them fits a menu-only shop. */}
+        {guidePortal && grant && grant.services !== 'menu' && (
           <StaffGuide
             key={session.user.id + ':' + guidePortal}
             portal={guidePortal}

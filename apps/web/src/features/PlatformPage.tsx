@@ -17,16 +17,21 @@ import {
   StampControls,
   LogoStyleControl,
 } from './BrandControls.js';
+import { MenuEditor } from './menu/MenuEditor.js';
+import { ShopServicesChoice } from './ShopServicesChoice.js';
 import { MerchantWorkspace } from './MerchantWorkspace.js';
 import { EnrollmentCodes } from './EnrollmentCodes.js';
 import { Icon } from '../../../../packages/ui/src/Icon.js';
 import { FieldErrors, fieldProps } from '../FieldErrors.js';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Language, CardData } from '../../../../packages/contracts/src/index.js';
 import {
   provisioningInput,
+  withoutUnusedProgram,
   type ProvisioningInput,
+  type ShopServices,
 } from '../../../../packages/contracts/src/provisioning.js';
+import type { MerchantMenuState } from '../../../../packages/contracts/src/merchant-menu.js';
 import { LoyaltyCard } from '../../../../packages/ui/src/LoyaltyCard.js';
 import { api, errorText, ApiError } from '../api.js';
 import { EmailTypoHint } from './EmailTypoHint.js';
@@ -37,6 +42,7 @@ type Merchant = {
   slug: string;
   category?: string | null;
   status: string;
+  services?: ShopServices;
   primary_color: string;
   branch_count: number;
   staff_count: number;
@@ -90,22 +96,30 @@ const initial = (): ProvisioningInput => ({
   branches: [{ name: '', address: '' }],
   staff: [{ email: '', role: 'owner', branchIndexes: [0], maxQty: 3, accessMode: 'password' }],
   plan: 'growth',
+  services: 'both',
 });
+/** The steps a shop needs: a menu alone has no program or enrollment QR, a card alone no menu. */
+const stepsFor = (services: ShopServices = 'both') =>
+  services === 'menu'
+    ? [0, 1, 3, 4, 6, 7]
+    : services === 'loyalty'
+      ? [0, 1, 2, 4, 5, 6, 7]
+      : [0, 1, 2, 3, 4, 5, 6, 7];
 /** Which wizard step shows the field at this validation path. */
 const stepForPath = (path: string) =>
   path.startsWith('program.')
     ? 2
     : /^(staff|branches)/.test(path)
-      ? 3
+      ? 4
       : /Color$|template|^stamp|^logo/.test(path)
         ? 1
         : path === 'plan'
-          ? 5
+          ? 6
           : 0;
 /** The same rules activation uses, checked in the browser so a step cannot be left with a
     problem that would only surface at the very end. */
 function stepProblems(data: ProvisioningInput, step?: number) {
-  const result = provisioningInput.safeParse(data);
+  const result = provisioningInput.safeParse(withoutUnusedProgram(data));
   if (result.success) return [];
   return result.error.issues
     .map((i) => ({ path: i.path.join('.'), code: i.code }))
@@ -141,7 +155,13 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
     [step, setStep] = useState(recovered?.step || 0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [success, setSuccess] = useState<{ name: string; slug: string; id: string } | null>(null);
+    [success, setSuccess] = useState<{
+      name: string;
+      slug: string;
+      id: string;
+      menuOnly: boolean;
+      menuUrl?: string | null;
+    } | null>(null);
   const [discard, setDiscard] = useState<Draft | null>(null);
   const [merchantQuery, setMerchantQuery] = useState('');
   const [merchantLimit, setMerchantLimit] = useState(20);
@@ -256,6 +276,7 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
         'النشاط والتواصل',
         'الهوية والكارت',
         'قواعد البرنامج',
+        'المنيو الرقمي',
         'الفروع والفريق',
         'QR والمحفظة',
         'الخطة',
@@ -265,11 +286,39 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
         'Business',
         'Brand and card',
         'Program rules',
+        'Digital menu',
         'Branches and team',
         'QR and Wallet',
         'Plan',
         'Review and activate',
       ];
+  const order = stepsFor(data.services);
+  const menuOnly = data.services === 'menu';
+  const stepName = (i: number) => (menuOnly && i === 1 ? (ar ? 'الهوية' : 'Branding') : steps[i]);
+  const beside = (by: 1 | -1) => order[order.indexOf(step) + by] ?? step;
+  // The menu step saves itself; leaving it first waits for photos and the last edit.
+  const finishMenu = useRef<(() => Promise<boolean>) | null>(null);
+  const leaveMenu = async (next: () => void | Promise<void>) => {
+    setBusy(true);
+    setError('');
+    try {
+      if ((await finishMenu.current?.()) !== false) await next();
+    } catch (e) {
+      showError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const [menuItems, setMenuItems] = useState<number>();
+  useEffect(() => {
+    if (!editing || step !== 7 || !draft?.id || data.services === 'loyalty') return;
+    setMenuItems(undefined);
+    void api<MerchantMenuState>('/platform/provisioning-drafts/' + draft.id + '/menu')
+      .then(({ menu }) =>
+        setMenuItems(menu?.categories.reduce((sum, entry) => sum + entry.items.length, 0) ?? 0),
+      )
+      .catch(() => {});
+  }, [editing, step, draft?.id]);
   const load = async () => {
     try {
       const [m, d] = await Promise.all([
@@ -404,7 +453,7 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     // Stop on the step that has the problem instead of finding it at activation.
-    const problems = stepProblems(data, step < 6 ? step : undefined);
+    const problems = stepProblems(data, step < 7 ? step : undefined);
     if (problems.length) {
       blockOn(problems);
       return;
@@ -412,10 +461,10 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
     setError('');
     setBusy(true);
     try {
-      if (step < 6) {
+      if (step < 7) {
         const current = await save();
-        if (step === 3) await saveCredentials(current);
-        setStep(step + 1);
+        if (step === 4) await saveCredentials(current);
+        setStep(beside(1));
       } else {
         const d = activation || (await save());
         setActivation({ id: d.id, revision: d.revision });
@@ -430,7 +479,7 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
             activation: { id: d.id, revision: d.revision },
           }),
         );
-        const result = await api<{ merchant: Merchant }>(
+        const result = await api<{ merchant: Merchant; menuUrl?: string | null }>(
           '/platform/provisioning-drafts/' + d.id + '/activate',
           {
             method: 'POST',
@@ -443,6 +492,8 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
           name: result.merchant.name,
           slug: result.merchant.slug,
           id: result.merchant.id,
+          menuOnly,
+          menuUrl: result.menuUrl,
         });
         setEditing(false);
         await load();
@@ -459,7 +510,7 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
         e instanceof ApiError &&
         ['STAFF_PASSWORD_REQUIRED', 'ACCOUNT_EXISTS_USE_INVITATION'].includes(e.code)
       )
-        setStep(3);
+        setStep(4);
       if (e instanceof ApiError && e.code === 'SLUG_TAKEN') setStep(0);
       showError(e);
     } finally {
@@ -567,7 +618,7 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
         <div className="page-heading">
           <div>
             <span className="eyebrow">{ar ? 'تاجر جديد' : 'New merchant'}</span>
-            <h1>{steps[step]}</h1>
+            <h1>{stepName(step)}</h1>
           </div>
           <button
             className="text-button"
@@ -591,10 +642,17 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
                 setEditing(false);
                 return;
               }
+              if (step === 3) {
+                void leaveMenu(async () => {
+                  setEditing(false);
+                  await load();
+                });
+                return;
+              }
               setBusy(true);
               void save()
                 .then(async (current) => {
-                  if (step === 3) await saveCredentials(current);
+                  if (step === 4) await saveCredentials(current);
                   setEditing(false);
                   return load();
                 })
@@ -608,571 +666,692 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
           </button>
         </div>
         <div className="wizard-steps" aria-label={ar ? 'خطوات التجهيز' : 'Provisioning steps'}>
-          {steps.map((s, i) => (
+          {order.map((i, at) => (
             <span
-              key={s}
+              key={i}
               aria-current={i === step ? 'step' : undefined}
               className={i === step ? 'current' : i < step ? 'done' : ''}
             >
-              {i + 1}. {s}
+              {at + 1}. {stepName(i)}
             </span>
           ))}
         </div>
-        <div className="wizard-layout">
-          <form className="panel" onSubmit={(e) => void submit(e)}>
-            <FieldErrors
-              error={validation}
+        {step === 3 && draft && (
+          <>
+            <p className="notice">
+              {ar
+                ? 'اختار الشكل بس وكمّل، وصاحب المحل يحط أصنافه من حسابه. أو ضيف الأصناف من هنا.'
+                : 'Just choose the look and continue; the owner adds the items from their account. Or add them here.'}
+            </p>
+            {error && (
+              <div className="notice error" role="alert">
+                {error}
+              </div>
+            )}
+            <MenuEditor
+              key={draft.id}
               lang={lang}
-              onNavigate={(path) => setStep(stepForPath(path))}
+              onOpenBrand={() => void leaveMenu(() => setStep(1))}
+              draft={{
+                id: draft.id,
+                finish: finishMenu,
+                footer: (
+                  <>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => void leaveMenu(() => setStep(beside(-1)))}
+                    >
+                      {ar ? 'رجوع' : 'Back'}
+                    </button>
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={busy}
+                      aria-busy={busy}
+                      onClick={() => void leaveMenu(() => setStep(beside(1)))}
+                    >
+                      {busy ? (ar ? 'بنحفظ…' : 'Saving…') : ar ? 'احفظ وكمّل' : 'Save and continue'}
+                    </button>
+                  </>
+                ),
+              }}
             />
-            {step === 0 && (
-              <>
-                <label>
-                  {ar ? 'اسم النشاط' : 'Business name'}
-                  <input
-                    required
-                    {...fieldProps(validation, 'name')}
-                    value={data.name}
-                    onChange={(e) => patch({ name: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {ar ? 'اسم رابط التسجيل' : 'Enrollment slug'}
-                  <input
-                    required
-                    dir="ltr"
-                    pattern={'[a-z0-9][a-z0-9\\-]{1,62}'}
-                    placeholder="your-business"
-                    {...fieldProps(validation, 'slug')}
-                    value={data.slug}
-                    onChange={(e) => patch({ slug: e.target.value.toLowerCase() })}
-                  />
-                </label>
-                <label>
-                  {ar ? 'بريد التواصل' : 'Contact email'}
-                  <input
-                    required
-                    type="email"
-                    dir="ltr"
-                    {...fieldProps(validation, 'contactEmail')}
-                    value={data.contactEmail}
-                    onChange={(e) => patch({ contactEmail: e.target.value })}
-                  />
-                  <EmailTypoHint
-                    email={data.contactEmail}
+          </>
+        )}
+        {(step !== 3 || !draft) && (
+          <div className={menuOnly ? 'wizard-layout single' : 'wizard-layout'}>
+            <form className="panel" onSubmit={(e) => void submit(e)}>
+              <FieldErrors
+                error={validation}
+                lang={lang}
+                onNavigate={(path) => setStep(stepForPath(path))}
+              />
+              {step === 0 && (
+                <>
+                  <ShopServicesChoice
                     lang={lang}
-                    onUse={(contactEmail) => patch({ contactEmail })}
+                    value={data.services ?? 'both'}
+                    onChange={(services) => patch({ services })}
                   />
-                </label>
-                <label>
-                  {ar ? 'واتساب صاحب المحل (اختياري)' : 'Owner WhatsApp number (optional)'}
-                  <PhoneInput
-                    lang={lang}
-                    aria-label={
-                      ar ? 'واتساب صاحب المحل (اختياري)' : 'Owner WhatsApp number (optional)'
-                    }
-                    {...fieldProps(validation, 'contactPhone')}
-                    value={data.contactPhone || ''}
-                    onChange={(e) => patch({ contactPhone: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {ar ? 'شروط التسجيل' : 'Enrollment terms'}
-                  <textarea
-                    required
-                    {...fieldProps(validation, 'terms')}
-                    value={data.terms}
-                    onChange={(e) => patch({ terms: e.target.value })}
-                  />
-                </label>
-              </>
-            )}
-            {step === 1 && (
-              <>
-                <label>
-                  {ar ? 'لوجو المحل' : 'Business logo'}
-                  <FileUpload
-                    aria-label={ar ? 'لوجو المحل' : 'Business logo'}
-                    accept="image/*,.svg"
-                    hint={ar ? 'أي صورة: PNG أو JPG أو SVG' : 'Any picture: PNG, JPG or SVG'}
-                    disabled={busy}
-                    onChange={(e) => void uploadLogo(e.target.files?.[0])}
-                  />
-                </label>
-                <p className="muted">
-                  {ar
-                    ? 'أي صورة، حتى لو كبيرة أو SVG: بنصغّرها لوحدنا. هتشوفه على الكارت قبل التفعيل.'
-                    : 'Any picture, even large or SVG: we resize it. Preview your logo before activation.'}
-                </p>
-                {data.logoAssetId && (
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => patch({ logoAssetId: null })}
-                  >
-                    {ar ? 'إزالة اللوجو' : 'Remove logo'}
-                  </button>
-                )}
-                <LogoStyleControl
-                  lang={lang}
-                  logoUrl={preview.logo_url}
-                  businessName={preview.merchant_name}
-                  surfaceColor={data.surfaceColor}
-                  value={data.logoStyle}
-                  size={data.logoSize}
-                  onSizeChange={(logoSize) => patch({ logoSize })}
-                  onChange={(logoStyle) => patch({ logoStyle })}
-                />
-                <div className="form-grid">
-                  {(
-                    [
-                      ['primaryColor', ar ? 'اللون الأساسي' : 'Primary color'],
-                      ['accentColor', ar ? 'اللون الثانوي' : 'Accent color'],
-                      ['surfaceColor', ar ? 'الخلفية' : 'Surface'],
-                    ] as const
-                  ).map(([k, label]) => (
-                    <ColorField
-                      key={k}
-                      label={label}
-                      name={k}
-                      value={data[k]}
-                      onChange={(v) => patch({ [k]: v })}
-                    />
-                  ))}
-                </div>
-                <PalettePaste
-                  lang={lang}
-                  onApply={([primaryColor, accentColor, surfaceColor]) =>
-                    patch({ primaryColor, accentColor, surfaceColor })
-                  }
-                />
-                <TemplatePicker
-                  lang={lang}
-                  card={preview}
-                  onChange={(template) => patch({ template, ...suggestedStamps(template) })}
-                />
-                <StampControls
-                  lang={lang}
-                  card={preview}
-                  onChange={patch}
-                  onCountChange={(threshold) => patch({ program: { ...data.program, threshold } })}
-                />
-              </>
-            )}
-            {step === 2 && (
-              <>
-                <label>
-                  {ar ? 'اسم البرنامج' : 'Program name'}
-                  <input
-                    required
-                    {...fieldProps(validation, 'program.name')}
-                    value={data.program.name}
-                    onChange={(e) => patch({ program: { ...data.program, name: e.target.value } })}
-                  />
-                </label>
-                <div className="form-grid">
                   <label>
-                    {ar ? 'الأختام المطلوبة' : 'Stamps for reward'}
+                    {ar ? 'اسم النشاط' : 'Business name'}
                     <input
-                      type="number"
-                      min={2}
-                      max={50}
                       required
-                      {...fieldProps(validation, 'program.threshold')}
-                      value={data.program.threshold}
-                      onChange={(e) =>
-                        patch({ program: { ...data.program, threshold: Number(e.target.value) } })
-                      }
+                      {...fieldProps(validation, 'name')}
+                      value={data.name}
+                      onChange={(e) => patch({ name: e.target.value })}
                     />
                   </label>
                   <label>
-                    {ar ? 'أقصى كمية في العملية' : 'Max per transaction'}
+                    {menuOnly
+                      ? ar
+                        ? 'اسم المحل في الروابط (إنجليزي)'
+                        : 'Shop name in links'
+                      : ar
+                        ? 'اسم رابط التسجيل'
+                        : 'Enrollment slug'}
                     <input
-                      type="number"
-                      min={1}
-                      max={100}
                       required
-                      {...fieldProps(validation, 'program.maxPerTx')}
-                      value={data.program.maxPerTx}
-                      onChange={(e) =>
-                        patch({ program: { ...data.program, maxPerTx: Number(e.target.value) } })
-                      }
+                      dir="ltr"
+                      pattern={'[a-z0-9][a-z0-9\\-]{1,62}'}
+                      placeholder="your-business"
+                      {...fieldProps(validation, 'slug')}
+                      value={data.slug}
+                      onChange={(e) => patch({ slug: e.target.value.toLowerCase() })}
                     />
                   </label>
-                </div>
-                <label>
-                  {ar ? 'وصف المكافأة' : 'Reward title'}
-                  <input
-                    required
-                    {...fieldProps(validation, 'program.rewardTitle')}
-                    value={data.program.rewardTitle}
-                    onChange={(e) =>
-                      patch({ program: { ...data.program, rewardTitle: e.target.value } })
-                    }
-                  />
-                </label>
-                <label>
-                  {ar ? 'شروط المكافأة' : 'Reward terms'}
-                  <textarea
-                    required
-                    {...fieldProps(validation, 'program.rewardTerms')}
-                    value={data.program.rewardTerms}
-                    onChange={(e) =>
-                      patch({ program: { ...data.program, rewardTerms: e.target.value } })
-                    }
-                  />
-                </label>
-                <label>
-                  {ar ? 'صلاحية المكافأة بالأيام' : 'Reward validity in days'}
-                  <input
-                    type="number"
-                    min={1}
-                    max={365}
-                    {...fieldProps(validation, 'program.validityDays')}
-                    value={data.program.validityDays}
-                    onChange={(e) =>
-                      patch({ program: { ...data.program, validityDays: Number(e.target.value) } })
-                    }
-                  />
-                </label>
-              </>
-            )}
-            {step === 3 && (
-              <>
-                <h2>{ar ? 'الفروع' : 'Branches'}</h2>
-                {data.branches.map((b, i) => (
-                  <div className="subpanel" key={i}>
+                  <label>
+                    {ar ? 'بريد التواصل' : 'Contact email'}
+                    <input
+                      required
+                      type="email"
+                      dir="ltr"
+                      {...fieldProps(validation, 'contactEmail')}
+                      value={data.contactEmail}
+                      onChange={(e) => patch({ contactEmail: e.target.value })}
+                    />
+                    <EmailTypoHint
+                      email={data.contactEmail}
+                      lang={lang}
+                      onUse={(contactEmail) => patch({ contactEmail })}
+                    />
+                  </label>
+                  <label>
+                    {ar ? 'واتساب صاحب المحل (اختياري)' : 'Owner WhatsApp number (optional)'}
+                    <PhoneInput
+                      lang={lang}
+                      aria-label={
+                        ar ? 'واتساب صاحب المحل (اختياري)' : 'Owner WhatsApp number (optional)'
+                      }
+                      {...fieldProps(validation, 'contactPhone')}
+                      value={data.contactPhone || ''}
+                      onChange={(e) => patch({ contactPhone: e.target.value })}
+                    />
+                  </label>
+                  {!menuOnly && (
                     <label>
-                      {ar ? 'اسم الفرع' : 'Branch name'}
-                      <input
+                      {ar ? 'شروط التسجيل' : 'Enrollment terms'}
+                      <textarea
                         required
-                        {...fieldProps(validation, 'branches.' + i + '.name')}
-                        value={b.name}
+                        {...fieldProps(validation, 'terms')}
+                        value={data.terms}
+                        onChange={(e) => patch({ terms: e.target.value })}
+                      />
+                    </label>
+                  )}
+                </>
+              )}
+              {step === 1 && (
+                <>
+                  <label>
+                    {ar ? 'لوجو المحل' : 'Business logo'}
+                    <FileUpload
+                      aria-label={ar ? 'لوجو المحل' : 'Business logo'}
+                      accept="image/*,.svg"
+                      hint={ar ? 'أي صورة: PNG أو JPG أو SVG' : 'Any picture: PNG, JPG or SVG'}
+                      disabled={busy}
+                      onChange={(e) => void uploadLogo(e.target.files?.[0])}
+                    />
+                  </label>
+                  <p className="muted">
+                    {ar
+                      ? 'أي صورة، حتى لو كبيرة أو SVG: بنصغّرها لوحدنا. هتشوفه قبل التفعيل.'
+                      : 'Any picture, even large or SVG: we resize it. Preview your logo before activation.'}
+                  </p>
+                  {data.logoAssetId && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => patch({ logoAssetId: null })}
+                    >
+                      {ar ? 'إزالة اللوجو' : 'Remove logo'}
+                    </button>
+                  )}
+                  {menuOnly ? (
+                    preview.logo_url && (
+                      <img
+                        src={preview.logo_url}
+                        alt={ar ? 'لوجو المحل' : 'Business logo'}
+                        width={120}
+                        height={80}
+                        style={{ objectFit: 'contain' }}
+                      />
+                    )
+                  ) : (
+                    <LogoStyleControl
+                      lang={lang}
+                      logoUrl={preview.logo_url}
+                      businessName={preview.merchant_name}
+                      surfaceColor={data.surfaceColor}
+                      value={data.logoStyle}
+                      size={data.logoSize}
+                      onSizeChange={(logoSize) => patch({ logoSize })}
+                      onChange={(logoStyle) => patch({ logoStyle })}
+                    />
+                  )}
+                  <div className="form-grid">
+                    {(
+                      [
+                        ['primaryColor', ar ? 'اللون الأساسي' : 'Primary color'],
+                        ['accentColor', ar ? 'اللون الثانوي' : 'Accent color'],
+                        ['surfaceColor', ar ? 'الخلفية' : 'Surface'],
+                      ] as const
+                    ).map(([k, label]) => (
+                      <ColorField
+                        key={k}
+                        label={label}
+                        name={k}
+                        value={data[k]}
+                        onChange={(v) => patch({ [k]: v })}
+                      />
+                    ))}
+                  </div>
+                  <PalettePaste
+                    lang={lang}
+                    onApply={([primaryColor, accentColor, surfaceColor]) =>
+                      patch({ primaryColor, accentColor, surfaceColor })
+                    }
+                  />
+                  {!menuOnly && (
+                    <>
+                      <TemplatePicker
+                        lang={lang}
+                        card={preview}
+                        onChange={(template) => patch({ template, ...suggestedStamps(template) })}
+                      />
+                      <StampControls
+                        lang={lang}
+                        card={preview}
+                        onChange={patch}
+                        onCountChange={(threshold) =>
+                          patch({ program: { ...data.program, threshold } })
+                        }
+                      />
+                    </>
+                  )}
+                </>
+              )}
+              {step === 2 && (
+                <>
+                  <label>
+                    {ar ? 'اسم البرنامج' : 'Program name'}
+                    <input
+                      required
+                      {...fieldProps(validation, 'program.name')}
+                      value={data.program.name}
+                      onChange={(e) =>
+                        patch({ program: { ...data.program, name: e.target.value } })
+                      }
+                    />
+                  </label>
+                  <div className="form-grid">
+                    <label>
+                      {ar ? 'الأختام المطلوبة' : 'Stamps for reward'}
+                      <input
+                        type="number"
+                        min={2}
+                        max={50}
+                        required
+                        {...fieldProps(validation, 'program.threshold')}
+                        value={data.program.threshold}
                         onChange={(e) =>
-                          patch({
-                            branches: data.branches.map((x, j) =>
-                              j === i ? { ...x, name: e.target.value } : x,
-                            ),
-                          })
+                          patch({ program: { ...data.program, threshold: Number(e.target.value) } })
                         }
                       />
                     </label>
                     <label>
-                      {ar ? 'العنوان' : 'Address'}
+                      {ar ? 'أقصى كمية في العملية' : 'Max per transaction'}
                       <input
-                        {...fieldProps(validation, 'branches.' + i + '.address')}
-                        value={b.address}
+                        type="number"
+                        min={1}
+                        max={100}
+                        required
+                        {...fieldProps(validation, 'program.maxPerTx')}
+                        value={data.program.maxPerTx}
                         onChange={(e) =>
-                          patch({
-                            branches: data.branches.map((x, j) =>
-                              j === i ? { ...x, address: e.target.value } : x,
-                            ),
-                          })
+                          patch({ program: { ...data.program, maxPerTx: Number(e.target.value) } })
                         }
                       />
                     </label>
                   </div>
-                ))}
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={data.branches.length >= 10}
-                  onClick={() => patch({ branches: [...data.branches, { name: '', address: '' }] })}
-                >
-                  {ar ? 'إضافة فرع' : 'Add branch'}
-                </button>
-                <WhyDisabled>
-                  {data.branches.length >= 10 &&
-                    (ar ? 'أقصى 10 فروع في الإعداد ده.' : 'Up to 10 branches in this setup.')}
-                </WhyDisabled>
-                <h2>{ar ? 'المالك والفريق' : 'Owner and staff'}</h2>
-                {data.staff.map((s, i) => (
-                  <div className="subpanel" key={i}>
-                    <label>
-                      {ar ? 'البريد' : 'Email'}
-                      <input
-                        required
-                        type="email"
-                        dir="ltr"
-                        {...fieldProps(validation, 'staff.' + i + '.email')}
-                        value={s.email}
-                        onChange={(e) =>
-                          patch({
-                            staff: data.staff.map((x, j) =>
-                              i === j ? { ...x, email: e.target.value.toLowerCase() } : x,
-                            ),
-                          })
-                        }
-                      />
-                      <EmailTypoHint
-                        email={s.email}
-                        lang={lang}
-                        onUse={(email) =>
-                          patch({
-                            staff: data.staff.map((x, k) => (i === k ? { ...x, email } : x)),
-                          })
-                        }
-                      />
-                    </label>
-                    <label className="checkbox-label">
-                      <input
-                        type="checkbox"
-                        checked={s.accessMode === 'invitation'}
-                        onChange={(e) =>
-                          patch({
-                            staff: data.staff.map((x, j) =>
-                              j === i
-                                ? { ...x, accessMode: e.target.checked ? 'invitation' : 'password' }
-                                : x,
-                            ),
-                          })
-                        }
-                      />
-                      {ar
-                        ? 'حساب موجود بالفعل؟ ابعت دعوة بدل إنشاء حساب'
-                        : 'Existing account? Send an invitation instead'}
-                    </label>
-                    {s.accessMode !== 'invitation' && (
-                      <PasswordField
-                        label={ar ? 'باسورد الحساب' : 'Account password'}
-                        lang={lang}
-                        autoComplete="new-password"
-                        minLength={10}
-                        required={!savedEmails.includes(s.email.toLowerCase())}
-                        value={passwords[i] || ''}
-                        placeholder={
-                          savedEmails.includes(s.email.toLowerCase())
-                            ? ar
-                              ? 'محفوظ — اكتب لتغييره قبل التفعيل'
-                              : 'Saved — enter to replace before activation'
-                            : ''
-                        }
-                        onChange={(e) => setPasswords((p) => ({ ...p, [i]: e.target.value }))}
-                        hint={
-                          <small className="muted">
-                            {ar
-                              ? '10 حروف أو أكتر. الحساب يقدر يدخل فور التفعيل.'
-                              : 'At least 10 characters. The account can sign in immediately after activation.'}
-                          </small>
-                        }
-                      />
-                    )}
-                    <div className="form-grid">
+                  <label>
+                    {ar ? 'وصف المكافأة' : 'Reward title'}
+                    <input
+                      required
+                      {...fieldProps(validation, 'program.rewardTitle')}
+                      value={data.program.rewardTitle}
+                      onChange={(e) =>
+                        patch({ program: { ...data.program, rewardTitle: e.target.value } })
+                      }
+                    />
+                  </label>
+                  <label>
+                    {ar ? 'شروط المكافأة' : 'Reward terms'}
+                    <textarea
+                      required
+                      {...fieldProps(validation, 'program.rewardTerms')}
+                      value={data.program.rewardTerms}
+                      onChange={(e) =>
+                        patch({ program: { ...data.program, rewardTerms: e.target.value } })
+                      }
+                    />
+                  </label>
+                  <label>
+                    {ar ? 'صلاحية المكافأة بالأيام' : 'Reward validity in days'}
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      {...fieldProps(validation, 'program.validityDays')}
+                      value={data.program.validityDays}
+                      onChange={(e) =>
+                        patch({
+                          program: { ...data.program, validityDays: Number(e.target.value) },
+                        })
+                      }
+                    />
+                  </label>
+                </>
+              )}
+              {step === 4 && (
+                <>
+                  <h2>{ar ? 'الفروع' : 'Branches'}</h2>
+                  {data.branches.map((b, i) => (
+                    <div className="subpanel" key={i}>
                       <label>
-                        {ar ? 'الدور' : 'Role'}
-                        <Select
-                          {...fieldProps(validation, 'staff.' + i + '.role')}
-                          value={s.role}
+                        {ar ? 'اسم الفرع' : 'Branch name'}
+                        <input
+                          required
+                          {...fieldProps(validation, 'branches.' + i + '.name')}
+                          value={b.name}
                           onChange={(e) =>
                             patch({
-                              staff: data.staff.map((x, j) =>
-                                i === j ? { ...x, role: e.target.value as typeof s.role } : x,
+                              branches: data.branches.map((x, j) =>
+                                j === i ? { ...x, name: e.target.value } : x,
                               ),
                             })
                           }
-                        >
-                          <option value="owner">{ar ? 'مالك' : 'Owner'}</option>
-                          <option value="manager">{ar ? 'مدير' : 'Manager'}</option>
-                          <option value="cashier">{ar ? 'كاشير' : 'Cashier'}</option>
-                        </Select>
+                        />
                       </label>
                       <label>
-                        {ar ? 'حد الأختام' : 'Stamp limit'}
+                        {ar ? 'العنوان' : 'Address'}
                         <input
-                          type="number"
-                          min={1}
-                          max={100}
-                          {...fieldProps(validation, 'staff.' + i + '.maxQty')}
-                          value={s.maxQty}
+                          {...fieldProps(validation, 'branches.' + i + '.address')}
+                          value={b.address}
                           onChange={(e) =>
                             patch({
-                              staff: data.staff.map((x, j) =>
-                                i === j ? { ...x, maxQty: Number(e.target.value) } : x,
+                              branches: data.branches.map((x, j) =>
+                                j === i ? { ...x, address: e.target.value } : x,
                               ),
                             })
                           }
                         />
                       </label>
                     </div>
-                    <fieldset>
-                      <legend>{ar ? 'الفروع المسموحة' : 'Allowed branches'}</legend>
-                      {data.branches.map((b, j) => (
-                        <label className="checkbox-label" key={j}>
-                          <input
-                            type="checkbox"
-                            checked={s.branchIndexes.includes(j)}
-                            onChange={() =>
+                  ))}
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={data.branches.length >= 10}
+                    onClick={() =>
+                      patch({ branches: [...data.branches, { name: '', address: '' }] })
+                    }
+                  >
+                    {ar ? 'إضافة فرع' : 'Add branch'}
+                  </button>
+                  <WhyDisabled>
+                    {data.branches.length >= 10 &&
+                      (ar ? 'أقصى 10 فروع في الإعداد ده.' : 'Up to 10 branches in this setup.')}
+                  </WhyDisabled>
+                  <h2>{ar ? 'المالك والفريق' : 'Owner and staff'}</h2>
+                  {data.staff.map((s, i) => (
+                    <div className="subpanel" key={i}>
+                      <label>
+                        {ar ? 'البريد' : 'Email'}
+                        <input
+                          required
+                          type="email"
+                          dir="ltr"
+                          {...fieldProps(validation, 'staff.' + i + '.email')}
+                          value={s.email}
+                          onChange={(e) =>
+                            patch({
+                              staff: data.staff.map((x, j) =>
+                                i === j ? { ...x, email: e.target.value.toLowerCase() } : x,
+                              ),
+                            })
+                          }
+                        />
+                        <EmailTypoHint
+                          email={s.email}
+                          lang={lang}
+                          onUse={(email) =>
+                            patch({
+                              staff: data.staff.map((x, k) => (i === k ? { ...x, email } : x)),
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="checkbox-label">
+                        <input
+                          type="checkbox"
+                          checked={s.accessMode === 'invitation'}
+                          onChange={(e) =>
+                            patch({
+                              staff: data.staff.map((x, j) =>
+                                j === i
+                                  ? {
+                                      ...x,
+                                      accessMode: e.target.checked ? 'invitation' : 'password',
+                                    }
+                                  : x,
+                              ),
+                            })
+                          }
+                        />
+                        {ar
+                          ? 'حساب موجود بالفعل؟ ابعت دعوة بدل إنشاء حساب'
+                          : 'Existing account? Send an invitation instead'}
+                      </label>
+                      {s.accessMode !== 'invitation' && (
+                        <PasswordField
+                          label={ar ? 'باسورد الحساب' : 'Account password'}
+                          lang={lang}
+                          autoComplete="new-password"
+                          minLength={10}
+                          required={!savedEmails.includes(s.email.toLowerCase())}
+                          value={passwords[i] || ''}
+                          placeholder={
+                            savedEmails.includes(s.email.toLowerCase())
+                              ? ar
+                                ? 'محفوظ — اكتب لتغييره قبل التفعيل'
+                                : 'Saved — enter to replace before activation'
+                              : ''
+                          }
+                          onChange={(e) => setPasswords((p) => ({ ...p, [i]: e.target.value }))}
+                          hint={
+                            <small className="muted">
+                              {ar
+                                ? '10 حروف أو أكتر. الحساب يقدر يدخل فور التفعيل.'
+                                : 'At least 10 characters. The account can sign in immediately after activation.'}
+                            </small>
+                          }
+                        />
+                      )}
+                      <div className="form-grid">
+                        <label>
+                          {ar ? 'الدور' : 'Role'}
+                          <Select
+                            {...fieldProps(validation, 'staff.' + i + '.role')}
+                            value={s.role}
+                            onChange={(e) =>
                               patch({
-                                staff: data.staff.map((x, k) =>
-                                  k === i
-                                    ? {
-                                        ...x,
-                                        branchIndexes: x.branchIndexes.includes(j)
-                                          ? x.branchIndexes.filter((n) => n !== j)
-                                          : [...x.branchIndexes, j],
-                                      }
-                                    : x,
+                                staff: data.staff.map((x, j) =>
+                                  i === j ? { ...x, role: e.target.value as typeof s.role } : x,
+                                ),
+                              })
+                            }
+                          >
+                            <option value="owner">{ar ? 'مالك' : 'Owner'}</option>
+                            <option value="manager">{ar ? 'مدير' : 'Manager'}</option>
+                            <option value="cashier">{ar ? 'كاشير' : 'Cashier'}</option>
+                          </Select>
+                        </label>
+                        <label>
+                          {ar ? 'حد الأختام' : 'Stamp limit'}
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            {...fieldProps(validation, 'staff.' + i + '.maxQty')}
+                            value={s.maxQty}
+                            onChange={(e) =>
+                              patch({
+                                staff: data.staff.map((x, j) =>
+                                  i === j ? { ...x, maxQty: Number(e.target.value) } : x,
                                 ),
                               })
                             }
                           />
-                          {b.name || (ar ? 'فرع' + (j + 1) : 'Branch ' + (j + 1))}
                         </label>
-                      ))}
-                    </fieldset>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() =>
-                    patch({
-                      staff: [
-                        ...data.staff,
-                        {
-                          email: '',
-                          role: 'cashier',
-                          branchIndexes: [0],
-                          maxQty: 3,
-                          accessMode: 'password',
-                        },
-                      ],
-                    })
-                  }
-                >
-                  {ar ? 'إضافة موظف' : 'Add staff member'}
-                </button>
-              </>
-            )}
-            {step === 4 && (
-              <>
-                {draft && (
-                  <figure className="qr-preview">
-                    <img
-                      width="200"
-                      height="200"
-                      src={portalAssetUrl(
-                        '/api/v1/platform/provisioning-drafts/' + draft.id + '/qr',
-                      )}
-                      alt={ar ? 'معاينة QR التسجيل' : 'Enrollment QR preview'}
-                    />
-                    <figcaption>
-                      {ar
-                        ? 'معاينة — الرابط يشتغل بعد التفعيل. كل فرع هيتولد له QR خاص.'
-                        : 'Preview — active after activation. Each branch gets its own QR.'}
-                    </figcaption>
-                  </figure>
-                )}
-                <h2>{ar ? 'رابط تسجيل واحد بهوية النشاط' : 'One branded enrollment link'}</h2>
-                <bdi className="url-box">
-                  {location.origin}/join/{data.slug || 'your-business'}
-                </bdi>
-                <p>
-                  {ar
-                    ? 'QR الفرع وNFC بيفتحوا التسجيل. مفيش أختام بتتضاف تلقائيًا.'
-                    : 'Branch QR and NFC open enrollment. They never award stamps automatically.'}
-                </p>
-                <div className="notice">
-                  {ar
-                    ? 'Apple Wallet وGoogle Wallet غير مفعّلين. كارت الويب مستقل وجاهز بعد التفعيل.'
-                    : 'Apple Wallet and Google Wallet are not configured. The web card works independently.'}
-                </div>
-              </>
-            )}
-            {step === 5 && (
-              <>
-                <label>
-                  {ar ? 'الخطة' : 'Plan'}
-                  <Select
-                    {...fieldProps(validation, 'plan')}
-                    value={data.plan}
-                    onChange={(e) => patch({ plan: e.target.value as ProvisioningInput['plan'] })}
+                      </div>
+                      <fieldset>
+                        <legend>{ar ? 'الفروع المسموحة' : 'Allowed branches'}</legend>
+                        {data.branches.map((b, j) => (
+                          <label className="checkbox-label" key={j}>
+                            <input
+                              type="checkbox"
+                              checked={s.branchIndexes.includes(j)}
+                              onChange={() =>
+                                patch({
+                                  staff: data.staff.map((x, k) =>
+                                    k === i
+                                      ? {
+                                          ...x,
+                                          branchIndexes: x.branchIndexes.includes(j)
+                                            ? x.branchIndexes.filter((n) => n !== j)
+                                            : [...x.branchIndexes, j],
+                                        }
+                                      : x,
+                                  ),
+                                })
+                              }
+                            />
+                            {b.name || (ar ? 'فرع' + (j + 1) : 'Branch ' + (j + 1))}
+                          </label>
+                        ))}
+                      </fieldset>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() =>
+                      patch({
+                        staff: [
+                          ...data.staff,
+                          {
+                            email: '',
+                            role: 'cashier',
+                            branchIndexes: [0],
+                            maxQty: 3,
+                            accessMode: 'password',
+                          },
+                        ],
+                      })
+                    }
                   >
-                    <option value="starter">
-                      {ar ? 'بداية · فرع واحد / 3 موظفين' : 'Starter · 1 branch / 3 staff'}
-                    </option>
-                    <option value="growth">
-                      {ar ? 'نمو · 3 فروع / 10 موظفين' : 'Growth · 3 branches / 10 staff'}
-                    </option>
-                    <option value="pro">
-                      {ar ? 'احترافية · 10 فروع / 40 موظف' : 'Pro · 10 branches / 40 staff'}
-                    </option>
-                  </Select>
-                </label>
-                <p className="muted">
-                  {ar
-                    ? 'الخطة بتحدد حدود الاستخدام. التحصيل الآلي غير مفعّل؛ شروط الاشتراك باتفاق منفصل مع النشاط.'
-                    : 'The plan sets usage limits. Automatic charging is not enabled; subscription terms are agreed separately.'}
-                </p>
-              </>
-            )}
-            {step === 6 && (
-              <>
-                <h2>{data.name}</h2>
-                <dl className="review-list">
-                  <dt>{ar ? 'الرابط' : 'Slug'}</dt>
-                  <dd>
-                    <bdi>{data.slug}</bdi>
-                  </dd>
-                  <dt>{ar ? 'البرنامج' : 'Program'}</dt>
-                  <dd>
-                    {data.program.name} ·{data.program.threshold}→{data.program.rewardTitle}
-                  </dd>
-                  <dt>{ar ? 'الفروع' : 'Branches'}</dt>
-                  <dd>{data.branches.map((b) => b.name).join('، ')}</dd>
-                  <dt>{ar ? 'الفريق' : 'Team'}</dt>
-                  <dd>{data.staff.length}</dd>
-                  <dt>{ar ? 'الخطة' : 'Plan'}</dt>
-                  <dd>{subscriptionPlanLabel(data.plan, lang)}</dd>
-                </dl>
-                <p className="muted">
-                  {ar
-                    ? 'راجع صلاحيات الفروع وشروط المكافأة. تكرار التفعيل بيرجع نفس النشاط والدعوات.'
-                    : 'Review branch permissions and reward terms. Retrying activation returns the same merchant and invitations.'}
-                </p>
-              </>
-            )}
-            {error && (
-              <div className="notice error" role="alert">
-                {error}
-              </div>
-            )}
-            <div className="form-actions">
-              {step > 0 && (
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy || !!activation}
-                  aria-busy={busy}
-                  onClick={() => setStep(step - 1)}
-                >
-                  {ar ? 'رجوع' : 'Back'}
-                </button>
+                    {ar ? 'إضافة موظف' : 'Add staff member'}
+                  </button>
+                </>
               )}
-              <button className="primary" disabled={busy} aria-busy={busy}>
-                {busy
-                  ? ar
-                    ? 'بنحفظ…'
-                    : 'Saving…'
-                  : activation
+              {step === 5 && (
+                <>
+                  {draft && (
+                    <figure className="qr-preview">
+                      <img
+                        width="200"
+                        height="200"
+                        src={portalAssetUrl(
+                          '/api/v1/platform/provisioning-drafts/' + draft.id + '/qr',
+                        )}
+                        alt={ar ? 'معاينة QR التسجيل' : 'Enrollment QR preview'}
+                      />
+                      <figcaption>
+                        {ar
+                          ? 'معاينة — الرابط يشتغل بعد التفعيل. كل فرع هيتولد له QR خاص.'
+                          : 'Preview — active after activation. Each branch gets its own QR.'}
+                      </figcaption>
+                    </figure>
+                  )}
+                  <h2>{ar ? 'رابط تسجيل واحد بهوية النشاط' : 'One branded enrollment link'}</h2>
+                  <bdi className="url-box">
+                    {location.origin}/join/{data.slug || 'your-business'}
+                  </bdi>
+                  <p>
+                    {ar
+                      ? 'QR الفرع وNFC بيفتحوا التسجيل. مفيش أختام بتتضاف تلقائيًا.'
+                      : 'Branch QR and NFC open enrollment. They never award stamps automatically.'}
+                  </p>
+                  <div className="notice">
+                    {ar
+                      ? 'Apple Wallet وGoogle Wallet غير مفعّلين. كارت الويب مستقل وجاهز بعد التفعيل.'
+                      : 'Apple Wallet and Google Wallet are not configured. The web card works independently.'}
+                  </div>
+                </>
+              )}
+              {step === 6 && (
+                <>
+                  <label>
+                    {ar ? 'الخطة' : 'Plan'}
+                    <Select
+                      {...fieldProps(validation, 'plan')}
+                      value={data.plan}
+                      onChange={(e) => patch({ plan: e.target.value as ProvisioningInput['plan'] })}
+                    >
+                      <option value="starter">
+                        {ar ? 'بداية · فرع واحد / 3 موظفين' : 'Starter · 1 branch / 3 staff'}
+                      </option>
+                      <option value="growth">
+                        {ar ? 'نمو · 3 فروع / 10 موظفين' : 'Growth · 3 branches / 10 staff'}
+                      </option>
+                      <option value="pro">
+                        {ar ? 'احترافية · 10 فروع / 40 موظف' : 'Pro · 10 branches / 40 staff'}
+                      </option>
+                    </Select>
+                  </label>
+                  <p className="muted">
+                    {ar
+                      ? 'الخطة بتحدد حدود الاستخدام. التحصيل الآلي غير مفعّل؛ شروط الاشتراك باتفاق منفصل مع النشاط.'
+                      : 'The plan sets usage limits. Automatic charging is not enabled; subscription terms are agreed separately.'}
+                  </p>
+                </>
+              )}
+              {step === 7 && (
+                <>
+                  <h2>{data.name}</h2>
+                  <dl className="review-list">
+                    <dt>{ar ? 'الرابط' : 'Slug'}</dt>
+                    <dd>
+                      <bdi>{data.slug}</bdi>
+                    </dd>
+                    {!menuOnly && (
+                      <>
+                        <dt>{ar ? 'البرنامج' : 'Program'}</dt>
+                        <dd>
+                          {data.program.name} ·{data.program.threshold}→{data.program.rewardTitle}
+                        </dd>
+                      </>
+                    )}
+                    {data.services !== 'loyalty' && (
+                      <>
+                        <dt>{ar ? 'المنيو' : 'Menu'}</dt>
+                        <dd>
+                          {menuItems === undefined
+                            ? '…'
+                            : menuItems
+                              ? ar
+                                ? `${menuItems} صنف`
+                                : `${menuItems} item${menuItems === 1 ? '' : 's'}`
+                              : ar
+                                ? 'صاحب المحل هيحط أصنافه'
+                                : 'The owner will add the items'}
+                        </dd>
+                      </>
+                    )}
+                    <dt>{ar ? 'الفروع' : 'Branches'}</dt>
+                    <dd>{data.branches.map((b) => b.name).join('، ')}</dd>
+                    <dt>{ar ? 'الفريق' : 'Team'}</dt>
+                    <dd>{data.staff.length}</dd>
+                    <dt>{ar ? 'الخطة' : 'Plan'}</dt>
+                    <dd>{subscriptionPlanLabel(data.plan, lang)}</dd>
+                  </dl>
+                  {data.services !== 'loyalty' && !!menuItems && (
+                    <label className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        disabled={!!activation}
+                        checked={data.publishMenu !== false}
+                        onChange={(e) => patch({ publishMenu: e.target.checked })}
+                      />
+                      {ar
+                        ? 'انشر المنيو للزباين أول ما المحل يتفعّل'
+                        : 'Publish the menu as soon as the shop is active'}
+                    </label>
+                  )}
+                  <p className="muted">
+                    {ar
+                      ? 'راجع صلاحيات الفروع وشروط المكافأة. تكرار التفعيل بيرجع نفس النشاط والدعوات.'
+                      : 'Review branch permissions and reward terms. Retrying activation returns the same merchant and invitations.'}
+                  </p>
+                </>
+              )}
+              {error && (
+                <div className="notice error" role="alert">
+                  {error}
+                </div>
+              )}
+              <div className="form-actions">
+                {step > 0 && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy || !!activation}
+                    aria-busy={busy}
+                    onClick={() => setStep(beside(-1))}
+                  >
+                    {ar ? 'رجوع' : 'Back'}
+                  </button>
+                )}
+                <button className="primary" disabled={busy} aria-busy={busy}>
+                  {busy
                     ? ar
-                      ? 'تحقق من نفس التفعيل'
-                      : 'Check activation'
-                    : step === 6
+                      ? 'بنحفظ…'
+                      : 'Saving…'
+                    : activation
                       ? ar
-                        ? 'تفعيل النشاط'
-                        : 'Activate merchant'
-                      : ar
-                        ? 'احفظ وكمّل'
-                        : 'Save and continue'}
-              </button>
-            </div>
-          </form>
-          <aside>
-            <span className="eyebrow">{ar ? 'معاينة الكارت' : 'Card preview'}</span>
-            <LoyaltyCard card={preview} lang={lang} />
-          </aside>
-        </div>
+                        ? 'تحقق من نفس التفعيل'
+                        : 'Check activation'
+                      : step === 7
+                        ? ar
+                          ? 'تفعيل النشاط'
+                          : 'Activate merchant'
+                        : ar
+                          ? 'احفظ وكمّل'
+                          : 'Save and continue'}
+                </button>
+              </div>
+            </form>
+            {!menuOnly && (
+              <aside>
+                <span className="eyebrow">{ar ? 'معاينة الكارت' : 'Card preview'}</span>
+                <LoyaltyCard card={preview} lang={lang} />
+              </aside>
+            )}
+          </div>
+        )}
       </>
     );
   const merchantQ = merchantQuery.trim().toLowerCase();
@@ -1213,10 +1392,25 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
           <button className="primary small" onClick={() => setPreviewBusiness(success.id)}>
             {ar ? 'معاينة المحل' : 'Preview business'}
           </button>
-          <a href={'/join/' + success.slug}>{ar ? 'افتح التسجيل' : 'Open enrollment'}</a>
+          {!success.menuOnly && (
+            <a href={'/join/' + success.slug}>{ar ? 'افتح التسجيل' : 'Open enrollment'}</a>
+          )}
+          {success.menuUrl && (
+            <a href={success.menuUrl} target="_blank" rel="noreferrer">
+              {ar ? 'افتح المنيو' : 'Open menu'}
+            </a>
+          )}
+          {success.menuUrl && (
+            <a
+              href={'/api/v1/public/menus/' + success.menuUrl.split('/').pop() + '/qr'}
+              download="perks-menu-qr.png"
+            >
+              {ar ? 'نزّل QR المنيو' : 'Download menu QR'}
+            </a>
+          )}
         </div>
       )}
-      {success && <EnrollmentCodes merchantId={success.id} lang={lang} />}
+      {success && !success.menuOnly && <EnrollmentCodes merchantId={success.id} lang={lang} />}
       <div className="kpi-grid platform-metrics">
         <div className="kpi">
           <small>{ar ? 'التجار' : 'Merchants'}</small>
@@ -1529,7 +1723,9 @@ function NeedsAttention({
   open: (id: string) => void;
 }) {
   const ar = lang === 'ar';
-  const quiet = merchants.filter((m) => m.status === 'active' && !m.visits_7d);
+  const quiet = merchants.filter(
+    (m) => m.status === 'active' && m.services !== 'menu' && !m.visits_7d,
+  );
   if (!quiet.length) return null;
   return (
     <section className="panel needs-attention">

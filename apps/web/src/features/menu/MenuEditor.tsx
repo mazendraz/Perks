@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
 import type {
   MenuItem,
@@ -8,6 +8,7 @@ import type {
   MerchantMenuState,
 } from '../../../../../packages/contracts/src/merchant-menu.js';
 import { api, ApiError, errorText } from '../../api.js';
+import { portalAssetUrl } from '../../portals.js';
 import { ColorField } from '../BrandControls.js';
 import {
   countChanges,
@@ -34,6 +35,7 @@ import {
   uploadPhoto,
   type PickedPhoto,
 } from './PhotoPick.js';
+import { sampleImages, withSampleItems } from './menu-sample.js';
 import './menu-editor.css';
 
 type Copy = MerchantMenu['title'];
@@ -99,12 +101,23 @@ function writeBackup(key: string, backup: Backup | undefined) {
   }
 }
 
+/** The editor inside the new-shop wizard: the shop doesn't exist yet, so there is nothing to publish. */
+export type DraftMenu = {
+  id: string;
+  /** The wizard's own buttons, in place of Publish. */
+  footer: ReactNode;
+  /** Set by the editor: saves everything, photos included. False when something needs the admin. */
+  finish: { current: (() => Promise<boolean>) | null };
+};
+
 export function MenuEditor({
-  merchantId,
+  merchantId = '',
+  draft,
   lang,
   onOpenBrand,
 }: {
-  merchantId: string;
+  merchantId?: string;
+  draft?: DraftMenu;
   lang: Language;
   /** Opens the shop identity (logo, colors, font) in the dashboard. */
   onOpenBrand?: () => void;
@@ -112,7 +125,8 @@ export function MenuEditor({
   const ar = lang === 'ar';
   const other: Language = ar ? 'en' : 'ar';
   const readOnly = ownerPreviewPath.test(location.pathname);
-  const backupKey = 'perks.menu-draft.' + merchantId;
+  const base = draft ? '/platform/provisioning-drafts/' + draft.id : '/merchants/' + merchantId;
+  const backupKey = 'perks.menu-draft.' + (draft?.id ?? merchantId);
   // Edits older than the saved menu wait here for the owner's choice while new edits keep saving.
   const olderKey = backupKey + '.older';
   const root = useRef<HTMLElement>(null);
@@ -120,7 +134,7 @@ export function MenuEditor({
   const [menu, setMenu] = useState(() => newMenu());
   const [prices, setPrices] = useState<Prices>({});
   const [state, setState] = useState<MerchantMenuState>();
-  const [tab, setTab] = useState<Tab>('items');
+  const [tab, setTab] = useState<Tab>(draft ? 'look' : 'items');
   const [preview, setPreview] = useState<Language>(lang);
   useEffect(() => setPreview(lang), [lang]);
   const [status, setStatus] = useState('');
@@ -147,8 +161,8 @@ export function MenuEditor({
   const [reordering, setReordering] = useState<string>();
   const dragging = useRef<{ kind: 'item' | 'category'; id: string } | null>(null);
   const [dropTarget, setDropTarget] = useState<string>();
-  const path = '/merchants/' + merchantId + '/menu';
-  const imageUrl = (id: string) => ownerImage(merchantId, id);
+  const path = base + '/menu';
+  const imageUrl = (id: string) => sampleImages[id] ?? ownerImage(base, id);
 
   useEffect(() => {
     let active = true;
@@ -241,8 +255,51 @@ export function MenuEditor({
     );
   }
 
-  async function saveDraft() {
-    if (!state) return;
+  // What the last render held, for work that outlives it (finishing the wizard step).
+  const now = useRef({ menu, prices, saved, problems, uploads, state });
+  now.current = { menu, prices, saved, problems, uploads, state };
+  const saving = useRef<Promise<boolean>>(undefined);
+  const photoWork = useRef(new Set<Promise<void>>());
+  const track = (work: Promise<void>) => {
+    photoWork.current.add(work);
+    void work.finally(() => photoWork.current.delete(work));
+  };
+  const rendered = () => new Promise((done) => setTimeout(done, 60));
+  const warnedPhoto = useRef(false);
+  if (draft)
+    draft.finish.current = async () => {
+      // Not loaded: nothing was changed here, so nothing can be lost.
+      if (!now.current.state) return true;
+      while (photoWork.current.size) {
+        await Promise.allSettled([...photoWork.current]);
+        await rendered();
+      }
+      if (
+        !warnedPhoto.current &&
+        Object.values(now.current.uploads).some((upload) => upload.status === 'failed')
+      ) {
+        warnedPhoto.current = true;
+        setProblem(
+          ar
+            ? 'فيه صورة ماترفعتش. جرّبها تاني، أو كمّل من غيرها.'
+            : 'A photo didn’t upload. Try it again, or continue without it.',
+        );
+        return false;
+      }
+      await saving.current;
+      await rendered();
+      if (now.current.problems.length) {
+        setShowErrors(true);
+        reveal(now.current.problems[0]!.field);
+        return false;
+      }
+      return sameMenu(now.current.menu, now.current.saved) || saveDraft();
+    };
+
+  const saveDraft = () => (saving.current = sendDraft());
+  async function sendDraft() {
+    const { state, menu, prices } = now.current;
+    if (!state) return false;
     const sent = { menu, prices };
     setAutosave('saving');
     setSaveError('');
@@ -258,11 +315,13 @@ export function MenuEditor({
       setAutosave('saved');
       setFailedEdit(undefined);
       setRestored(false);
+      return true;
     } catch (error) {
       setAutosave('failed');
       setFailedEdit(sent);
       if (error instanceof ApiError && error.code === 'REVISION_CONFLICT') conflictFound();
       else setSaveError(errorText(error, lang));
+      return false;
     }
   }
 
@@ -323,7 +382,7 @@ export function MenuEditor({
   async function removeBackground(itemId: string, image: string) {
     setCutouts((all) => ({ ...all, [image]: { state: 'busy' } }));
     try {
-      const id = await cutOut(merchantId, image);
+      const id = await cutOut(base, image);
       const off = declined.current.has(image);
       setCutouts((all) => ({
         ...all,
@@ -344,7 +403,7 @@ export function MenuEditor({
     else declined.current.add(image);
     const known = cutouts[image];
     if (known?.id) setCutouts({ ...cutouts, [image]: { ...known, off: !on } });
-    else if (on) void removeBackground(itemId, image);
+    else if (on) track(removeBackground(itemId, image));
   };
 
   // ---- Photos: uploaded in the background, each with its own retry ----
@@ -352,7 +411,7 @@ export function MenuEditor({
   async function runUpload(id: string, base64: string) {
     setUploads((all) => ({ ...all, [id]: { ...all[id]!, status: 'uploading', error: '' } }));
     try {
-      const asset = await uploadPhoto(merchantId, base64);
+      const asset = await uploadPhoto(base, base64);
       setUploads((all) => ({ ...all, [id]: { ...all[id]!, status: 'done', assetId: asset } }));
       onUploaded.current.get(id)?.(asset);
     } catch (error) {
@@ -370,7 +429,7 @@ export function MenuEditor({
             setMenu((current) =>
               withItem(current, id, (item) => ({ ...item, image: asset, cutout: null })),
             );
-            void removeBackground(id, asset);
+            track(removeBackground(id, asset));
           }
         : (asset) =>
             setMenu((current) => ({
@@ -382,11 +441,11 @@ export function MenuEditor({
             })),
     );
     setUploads((all) => ({ ...all, [id]: { ...photo, kind, status: 'uploading' } }));
-    void runUpload(id, photo.base64);
+    track(runUpload(id, photo.base64));
   }
   const retryUpload = (id: string) => {
     const upload = uploads[id];
-    if (upload) void runUpload(id, upload.base64);
+    if (upload) track(runUpload(id, upload.base64));
   };
 
   if (!state)
@@ -414,7 +473,11 @@ export function MenuEditor({
 
   const brand = state.brand;
   const look = menuLook(menu, brand);
-  const logoUrl = brand.logoAssetId ? imageUrl(brand.logoAssetId) : null;
+  const logoUrl = !brand.logoAssetId
+    ? null
+    : draft
+      ? portalAssetUrl('/api/v1' + base + '/logo/' + brand.logoAssetId)
+      : imageUrl(brand.logoAssetId);
   const offers = menu.offers ?? [];
   const pendingOffers = Object.entries(uploads).filter(
     ([, upload]) => upload.kind === 'offer' && upload.status !== 'done',
@@ -688,7 +751,7 @@ export function MenuEditor({
     ['items', ar ? 'الأصناف' : 'Items'],
     ['offers', ar ? 'العروض' : 'Offers'],
     ['look', ar ? 'الشكل' : 'Look'],
-    ['share', ar ? 'المشاركة' : 'Share'],
+    ...(draft ? [] : [['share', ar ? 'المشاركة' : 'Share'] as [Tab, string]]),
   ];
 
   const nameInput = (
@@ -1288,12 +1351,14 @@ export function MenuEditor({
             className="secondary small"
             disabled={cutting}
             onClick={() =>
-              void (async () => {
-                for (const item of framedItems) {
-                  declined.current.delete(item.image!);
-                  await removeBackground(item.id, item.image!);
-                }
-              })()
+              track(
+                (async () => {
+                  for (const item of framedItems) {
+                    declined.current.delete(item.image!);
+                    await removeBackground(item.id, item.image!);
+                  }
+                })(),
+              )
             }
           >
             {cutting
@@ -1473,7 +1538,7 @@ export function MenuEditor({
 
   const view = (
     <MenuView
-      menu={menu}
+      menu={hasItems ? menu : withSampleItems(menu)}
       lang={preview}
       brand={brand}
       imageUrl={imageUrl}
@@ -1498,15 +1563,17 @@ export function MenuEditor({
         <div>
           <h2 id="me-title">{ar ? 'المنيو الرقمي' : 'Digital menu'}</h2>
           <div className="me-state" aria-live="polite" data-testid="menu-state">
-            <span className={'badge ' + (state.published ? 'me-badge-live' : 'me-badge-off')}>
-              {state.published
-                ? ar
-                  ? 'منشورة للزباين'
-                  : 'Live'
-                : ar
-                  ? 'مش منشورة'
-                  : 'Not published'}
-            </span>
+            {!draft && (
+              <span className={'badge ' + (state.published ? 'me-badge-live' : 'me-badge-off')}>
+                {state.published
+                  ? ar
+                    ? 'منشورة للزباين'
+                    : 'Live'
+                  : ar
+                    ? 'مش منشورة'
+                    : 'Not published'}
+              </span>
+            )}
             {saveLine}
           </div>
         </div>
@@ -1648,7 +1715,15 @@ export function MenuEditor({
           className="me-preview"
           aria-label={ar ? 'معاينة زي ما الزبون هيشوفها' : 'Preview as customers see it'}
         >
-          <p className="me-preview-label">{ar ? 'زي ما الزبون هيشوفها' : 'As customers see it'}</p>
+          <p className="me-preview-label">
+            {hasItems
+              ? ar
+                ? 'زي ما الزبون هيشوفها'
+                : 'As customers see it'
+              : ar
+                ? 'أصناف للتجربة بس، مش هتتنشر'
+                : 'Sample items, never published'}
+          </p>
           <div className="me-phone">{view}</div>
         </aside>
       </div>
@@ -1675,26 +1750,30 @@ export function MenuEditor({
             <span className="me-bar-state">
               {uploading ? (ar ? 'الصور بتترفع…' : 'Photos uploading…') : saveLine}
             </span>
-            <button
-              type="button"
-              className="primary me-publish"
-              disabled={
-                busy ||
-                uploading ||
-                !hasItems ||
-                (state.published && !state.hasUnpublishedChanges && !dirty)
-              }
-              onClick={() => void act('publish')}
-            >
-              {state.published
-                ? ar
-                  ? 'انشر التعديلات'
-                  : 'Publish changes'
-                : ar
-                  ? 'انشر المنيو'
-                  : 'Publish menu'}
-              {state.published && changes > 0 && <span className="me-changes">{changes}</span>}
-            </button>
+            {draft ? (
+              draft.footer
+            ) : (
+              <button
+                type="button"
+                className="primary me-publish"
+                disabled={
+                  busy ||
+                  uploading ||
+                  !hasItems ||
+                  (state.published && !state.hasUnpublishedChanges && !dirty)
+                }
+                onClick={() => void act('publish')}
+              >
+                {state.published
+                  ? ar
+                    ? 'انشر التعديلات'
+                    : 'Publish changes'
+                  : ar
+                    ? 'انشر المنيو'
+                    : 'Publish menu'}
+                {state.published && changes > 0 && <span className="me-changes">{changes}</span>}
+              </button>
+            )}
           </div>
         </div>
       )}

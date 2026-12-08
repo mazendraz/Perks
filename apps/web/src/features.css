@@ -24,6 +24,39 @@
   gap: 26px;
   align-items: start;
 }
+.wizard-layout.single {
+  grid-template-columns: minmax(0, 760px);
+}
+.shop-services {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.shop-services legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+.shop-services label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 1px solid #d8d9e5;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.shop-services label:has(:checked) {
+  border-color: #20254e;
+  box-shadow: inset 0 0 0 1px #20254e;
+}
+.shop-services input {
+  flex: none;
+}
 .wizard-layout aside {
   position: sticky;
   top: calc(var(--app-header-h, 0px) + 24px);

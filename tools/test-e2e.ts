@@ -247,7 +247,7 @@ try {
   const next = async () => {
     await ap.getByRole('button', { name: 'Save and continue', exact: true }).click();
     await ap.waitForTimeout(150);
-    console.log('Wizard:', await ap.locator('h1').innerText());
+    console.log('Wizard:', await ap.locator('h1').first().innerText());
   };
   // One command is interrupted before commit, then its successful response is
   // dropped. Reloads must reuse the frozen create body and key in both cases.
@@ -428,6 +428,9 @@ try {
   await ap.getByLabel('Program name', { exact: true }).fill('Coffee visits');
   await ap.getByLabel('Reward title', { exact: true }).fill('One coffee');
   await next();
+  // The digital menu is optional: continuing leaves it for the owner.
+  await ap.locator('.me-style').first().waitFor();
+  await next();
   await ap.getByLabel('Branch name', { exact: true }).fill('Main branch');
   await ap.getByRole('button', { name: 'Add branch', exact: true }).click();
   await ap.getByLabel('Branch name', { exact: true }).nth(1).fill('Second branch');
@@ -473,7 +476,7 @@ try {
     1,
   );
   ok(
-    'Seven-step UI activation recovers a lost committed response across reload without duplicating the merchant or invitations',
+    'Full UI activation recovers a lost committed response across reload without duplicating the merchant or invitations',
   );
   const businessRow = ap.locator('tr').filter({ hasText: 'Browser Cafe ' + stamp });
   const statusSwitch = businessRow.getByRole('switch');

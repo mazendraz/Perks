@@ -128,6 +128,12 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
       pools.pool,
       async (db) => {
         await merchantGrant(db, actor, m, ['owner'], undefined, true);
+        requireCondition(
+          (await db.query("SELECT 1 FROM merchants WHERE id=$1 AND services<>'loyalty'", [m]))
+            .rowCount,
+          'FORBIDDEN',
+          403,
+        );
         if (input.action !== 'unpublish') {
           // Every photo must be one this shop uploaded.
           const images = menuImageIds(input.menu);

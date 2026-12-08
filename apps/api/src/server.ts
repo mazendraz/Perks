@@ -29,6 +29,7 @@ import { readConfig, trustedProxies, type Config } from './config.js';
 import { createPools } from './db.js';
 import { authModule } from './auth.js';
 import { AppError } from './errors.js';
+import { draftMenuModule } from './modules/draft-menu.js';
 import { onboardingModule } from './modules/onboarding.js';
 import { merchantOnboardingModule } from './modules/merchant-onboarding.js';
 import { provisioningModule } from './modules/provisioning.js';
@@ -184,6 +185,7 @@ export async function buildApp(
   outreachModule(app, pools);
   customerRemindersModule(app, pools, c);
   onboardingModule(app, pools, c);
+  draftMenuModule(app, pools, c);
   merchantOnboardingModule(app, pools, c);
   enrollmentModule(app, pools, c);
   loyaltyModule(app, pools);

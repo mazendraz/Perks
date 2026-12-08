@@ -22,6 +22,7 @@ export interface Grant {
   timezone: string;
   primary_color: string;
   logo_asset_id?: string | null;
+  services?: 'both' | 'loyalty' | 'menu';
   branches: Branch[];
 }
 export interface Session {

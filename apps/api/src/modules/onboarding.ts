@@ -12,7 +12,7 @@ import { hashPassword } from '../passwords.js';
 import { tokenHash } from '../crypto.js';
 import type { Config } from '../config.js';
 
-async function editable(db: DB, actor: Actor, id: string, revision?: number) {
+export async function editable(db: DB, actor: Actor, id: string, revision?: number) {
   const draft = (
     await db.query(
       "SELECT * FROM provisioning_drafts WHERE id=$1 AND created_by=$2 AND status='draft' FOR UPDATE",

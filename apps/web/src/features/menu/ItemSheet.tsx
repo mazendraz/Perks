@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
-import type {
-  MenuItem,
-  MerchantMenu,
+import {
+  menuTags,
+  type MenuItem,
+  type MerchantMenu,
 } from '../../../../../packages/contracts/src/merchant-menu.js';
 import {
   menuText,
@@ -11,7 +12,10 @@ import {
   priceProblem,
   type MenuField,
 } from '../merchant-menu-format.js';
-import { PhotoPick, type PickedPhoto } from './PhotoPick.js';
+import { Icon } from '../../../../../packages/ui/src/Icon.js';
+import { tagNames } from './CustomerList.js';
+import { OptionRows } from './OptionRows.js';
+import { PhotoPick, type PendingPhoto, type PickedPhoto } from './PhotoPick.js';
 
 export type SheetState =
   { mode: 'edit'; itemId: string } | { mode: 'new'; categoryId: string; itemId: string };
@@ -23,6 +27,9 @@ export type Upload = {
   error?: string;
 };
 
+/** What became of removing a photo's background: the new image, or why there is none. */
+export type Cutout = { state: 'busy' | 'none' | 'failed' | 'done'; id?: string; off?: boolean };
+
 const blank = () => ({ ar: '', en: '' });
 
 export function ItemSheet({
@@ -32,6 +39,8 @@ export function ItemSheet({
   prices,
   upload,
   imageUrl,
+  cutouts,
+  setCutout,
   errorFor,
   close,
   changeItem,
@@ -49,6 +58,9 @@ export function ItemSheet({
   prices: Record<string, string>;
   upload?: Upload;
   imageUrl: (id: string) => string;
+  cutouts: Record<string, Cutout>;
+  /** Turns the background off or back on for a photo. */
+  setCutout: (itemId: string, image: string, on: boolean) => void;
   errorFor: (field: MenuField, itemId?: string) => string | undefined;
   close: () => void;
   changeItem: (item: MenuItem) => void;
@@ -80,6 +92,8 @@ export function ItemSheet({
   const [categoryId, setCategoryId] = useState(
     sheet.mode === 'new' ? sheet.categoryId : (found?.category.id ?? ''),
   );
+  const pending: PendingPhoto = useRef(null);
+  const [framing, setFraming] = useState(false);
   const [tried, setTried] = useState(false);
   const item = isNew ? draft : found?.item;
   const [showDescription, setShowDescription] = useState(
@@ -113,22 +127,55 @@ export function ItemSheet({
   const priceError = isNew
     ? (tried || draftPrice.trim()) && priceProblem(draftPrice, lang)
     : errorFor(`item-${item.id}-price`, item.id);
-  const photo = item.image ? imageUrl(item.image) : upload?.preview;
+  // A new item isn't in the menu yet, so its photo lives in the upload.
+  const image = item.image ?? (isNew ? upload?.assetId : undefined) ?? null;
+  const cutout = image ? cutouts[image] : undefined;
+  const cutoutId = item.cutout ?? (isNew && !cutout?.off ? cutout?.id : undefined);
+  const photo = cutoutId ? imageUrl(cutoutId) : image ? imageUrl(image) : upload?.preview;
+  const usePhoto = (picked: PickedPhoto) => {
+    if (isNew) setDraft({ ...draft, image: null, cutout: null });
+    else if (item.image) changeItem({ ...item, image: null, cutout: null });
+    startUpload(item.id, picked);
+  };
+  /** "Done" keeps a photo that is still being framed, like every other edit here. */
+  const keepPending = () => {
+    const picked = pending.current?.();
+    if (picked) usePhoto(picked);
+  };
+  const finish = () => {
+    if (!isNew) keepPending();
+    close();
+  };
 
   const add = (more: boolean) => {
-    const cents = parsePrice(draftPrice);
-    if (!menuText(draft.name, lang) || cents === undefined) {
+    const cents = draft.sizes?.length ? draft.price : parsePrice(draftPrice);
+    const unnamed = [...(draft.sizes ?? []), ...(draft.extras ?? [])].some(
+      (option) => !menuText(option.name, lang),
+    );
+    if (!menuText(draft.name, lang) || cents === undefined || unnamed) {
       setTried(true);
       dialog.current
         ?.querySelector<HTMLInputElement>(
-          !menuText(draft.name, lang) ? '[data-sheet-name]' : '[data-sheet-price]',
+          !menuText(draft.name, lang)
+            ? '[data-sheet-name]'
+            : cents === undefined
+              ? '[data-sheet-price]'
+              : '[data-option-name]:placeholder-shown',
         )
         ?.focus();
       return;
     }
+    const framed = !!pending.current;
+    keepPending();
     addItem(
       categoryId,
-      { ...draft, price: cents, image: upload?.assetId ?? draft.image ?? null },
+      {
+        ...draft,
+        price: cents,
+        // A photo framed just now is still uploading; it joins the item when it arrives.
+        image: framed ? null : image,
+        cutout: framed ? null : (cutoutId ?? null),
+      },
       more,
     );
   };
@@ -141,7 +188,7 @@ export function ItemSheet({
       onClose={close}
       onCancel={(event) => {
         event.preventDefault();
-        close();
+        finish();
       }}
     >
       <form
@@ -150,7 +197,7 @@ export function ItemSheet({
         onSubmit={(event) => {
           event.preventDefault();
           if (isNew) add(false);
-          else close();
+          else finish();
         }}
       >
         <header className="me-sheet-head">
@@ -161,19 +208,53 @@ export function ItemSheet({
             type="button"
             className="me-icon-button"
             aria-label={ar ? 'اقفل' : 'Close'}
-            onClick={close}
+            onClick={finish}
           >
             ×
           </button>
         </header>
 
         <div className="me-sheet-photo">
-          {photo ? (
-            <img src={photo} alt="" />
-          ) : (
-            <span className="me-sheet-photo-empty" aria-hidden="true">
-              📷
-            </span>
+          {!framing &&
+            (photo ? (
+              <img src={photo} alt="" className={cutoutId ? 'cutout' : undefined} />
+            ) : (
+              <span className="me-sheet-photo-empty" aria-hidden="true">
+                <Icon name="camera" size={34} />
+              </span>
+            ))}
+          {image && !framing && (
+            <div className="me-cutout">
+              <label className="me-switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={!!cutoutId || (cutout?.state === 'busy' && !cutout.off)}
+                  disabled={cutout?.state === 'busy' || cutout?.state === 'none'}
+                  onChange={(event) => {
+                    if (!event.target.checked) update({ ...item, cutout: null });
+                    else if (cutout?.id) update({ ...item, cutout: cutout.id });
+                    setCutout(item.id, image, event.target.checked);
+                  }}
+                />
+                <span>{ar ? 'من غير خلفية' : 'No background'}</span>
+              </label>
+              {cutout && cutout.state !== 'done' && !cutoutId && (
+                <small role="status">
+                  {cutout.state === 'busy'
+                    ? ar
+                      ? 'بنشيل الخلفية…'
+                      : 'Removing the background…'
+                    : cutout.state === 'none'
+                      ? ar
+                        ? 'المنتج مش واضح لوحده، فالصورة هتبان كاملة. صوّره على خلفية سادة.'
+                        : 'No clear product here, so the whole photo shows. Try a plain background.'
+                      : ar
+                        ? 'الخلفية ماتشالتش. جرّب تاني.'
+                        : 'The background wasn’t removed. Try again.'}
+                </small>
+              )}
+            </div>
           )}
           {upload?.status === 'uploading' && (
             <span className="me-upload-state" role="status">
@@ -201,17 +282,15 @@ export function ItemSheet({
                     ? 'صوّر أو اختار صورة'
                     : 'Take or choose a photo'
               }
-              onPicked={(picked) => {
-                if (isNew) setDraft({ ...draft, image: null });
-                else if (item.image) changeItem({ ...item, image: null });
-                startUpload(item.id, picked);
-              }}
+              pending={pending}
+              onFraming={setFraming}
+              onPicked={usePhoto}
             />
             {item.image && (
               <button
                 type="button"
                 className="text-button"
-                onClick={() => update({ ...item, image: null })}
+                onClick={() => update({ ...item, image: null, cutout: null })}
               >
                 {ar ? 'شيل الصورة' : 'Remove photo'}
               </button>
@@ -245,7 +324,8 @@ export function ItemSheet({
               dir="ltr"
               autoComplete="off"
               placeholder={ar ? 'مثلاً 45' : 'e.g. 45'}
-              value={priceText}
+              value={item.sizes?.length ? priceInput(item.price) : priceText}
+              disabled={!!item.sizes?.length}
               aria-invalid={priceError ? true : undefined}
               onChange={(event) =>
                 isNew ? setDraftPrice(event.target.value) : typePrice(item, event.target.value)
@@ -257,7 +337,10 @@ export function ItemSheet({
                 } else tidyPrice(item);
               }}
             />
-            {priceError && <small className="me-error">{priceError}</small>}
+            {item.sizes?.length ? (
+              <small>{ar ? 'أقل سعر في الأحجام' : 'The lowest size price'}</small>
+            ) : null}
+            {!item.sizes?.length && priceError && <small className="me-error">{priceError}</small>}
           </label>
           <label className="me-field">
             <span>{ar ? 'القسم' : 'Category'}</span>
@@ -294,8 +377,43 @@ export function ItemSheet({
               checked={!!item.featured}
               onChange={(event) => update({ ...item, featured: event.target.checked })}
             />
-            <span>{ar ? 'صنف مميز (صورة كبيرة)' : 'Featured (large photo)'}</span>
+            <span>{ar ? 'على غلاف House Picks' : 'On the House Picks cover'}</span>
           </label>
+        </div>
+
+        <OptionRows
+          item={
+            isNew && !draft.sizes?.length ? { ...draft, price: parsePrice(draftPrice) ?? 0 } : item
+          }
+          lang={lang}
+          both={showOther}
+          update={update}
+        />
+        {!isNew && errorFor(`item-${item.id}-options`) && (
+          <small className="me-error">{errorFor(`item-${item.id}-options`)}</small>
+        )}
+        <div className="me-tags" role="group" aria-label={ar ? 'علامات الصنف' : 'Item marks'}>
+          {menuTags.map((tag) => {
+            const on = !!item.tags?.includes(tag);
+            return (
+              <button
+                key={tag}
+                type="button"
+                className="me-chip"
+                aria-pressed={on}
+                onClick={() =>
+                  update({
+                    ...item,
+                    tags: menuTags.filter((entry) =>
+                      entry === tag ? !on : item.tags?.includes(entry),
+                    ),
+                  })
+                }
+              >
+                {tagNames[tag][lang]}
+              </button>
+            );
+          })}
         </div>
 
         {showDescription ? (

@@ -93,5 +93,41 @@
     "file": "OFL-Lalezar.txt",
     "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lalezar/OFL.txt",
     "sha256": "327bac41d89cf9f32e0efe353228018e1661cff458a5d4905714958514df7bd5"
+  },
+  {
+    "file": "newsreader-500.woff2",
+    "source": "npm:@fontsource/newsreader@5.3.1/files/newsreader-latin-500-normal.woff2",
+    "sha256OfSource": "5613e2fc8377392c02e8ac9d55014689fb5320a5f2a7be55e8088a314728ac2c",
+    "subset": "as published by Fontsource"
+  },
+  {
+    "file": "newsreader-600.woff2",
+    "source": "npm:@fontsource/newsreader@5.3.1/files/newsreader-latin-600-normal.woff2",
+    "sha256OfSource": "05c91a26d19a61eafe7ce8e0b77eff3fd279ce994dc89f432f4cd06784935e84",
+    "subset": "as published by Fontsource"
+  },
+  {
+    "file": "newsreader-500-italic.woff2",
+    "source": "npm:@fontsource/newsreader@5.3.1/files/newsreader-latin-500-italic.woff2",
+    "sha256OfSource": "3d184d574e56fcb42f4c1920d4130db872ec0af6de9a0ad0f9e850444be44b7d",
+    "subset": "as published by Fontsource"
+  },
+  {
+    "file": "figtree-500.woff2",
+    "source": "npm:@fontsource/figtree@5.3.1/files/figtree-latin-500-normal.woff2",
+    "sha256OfSource": "953a6a4294b1205a1b4d4b9e5529478e8c9e1c5a67a9aa24a551414cd85b6f51",
+    "subset": "as published by Fontsource"
+  },
+  {
+    "file": "figtree-700.woff2",
+    "source": "npm:@fontsource/figtree@5.3.1/files/figtree-latin-700-normal.woff2",
+    "sha256OfSource": "7ec4f08d09f91d349917dd6592f6aaae66d8fe1bbd58fa24707961e79236616e",
+    "subset": "as published by Fontsource"
+  },
+  {
+    "file": "aref-ruqaa-700.woff2",
+    "source": "npm:@fontsource/aref-ruqaa@5.3.1/files/aref-ruqaa-arabic-700-normal.woff2",
+    "sha256OfSource": "a2d18c431048642fd695211a9466364a3d7287942d701b4f21bce8969ed491ac",
+    "subset": "as published by Fontsource"
   }
 ]

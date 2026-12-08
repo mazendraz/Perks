@@ -336,6 +336,7 @@
 }
 .me-switch {
   display: inline-flex;
+  flex-direction: row;
   align-items: center;
   gap: 0.45rem;
   margin: 0;
@@ -601,6 +602,11 @@
   border-radius: 16px;
   object-fit: cover;
 }
+.me-sheet-photo > img.cutout {
+  padding: 14px;
+  background: #f1f1f4;
+  object-fit: contain;
+}
 .me-sheet-photo-empty {
   display: grid;
   place-items: center;
@@ -771,48 +777,86 @@
   opacity: 0;
 }
 /* Tiny drawings of each template, so the choice is seen, not read. */
-.me-mini {
-  display: grid;
-  gap: 4px;
-  width: 64px;
-  height: 80px;
-  padding: 6px;
+.me-sketch {
+  display: block;
+  width: 100%;
+  max-width: 90px;
+  height: auto;
   border-radius: 8px;
-  background: #f1f1f4;
+  box-shadow: 0 0 0 1px #d8d9e5;
 }
-.me-mini i {
-  border-radius: 3px;
-  background: #c9cbd6;
+.me-choices.me-styles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 150px));
 }
-.me-mini-list i {
-  background: linear-gradient(90deg, #9aa0c6 0 30%, transparent 30% 38%, #c9cbd6 38%);
+.me-choices > .me-style {
+  width: auto;
+  min-width: 0;
+  justify-items: center;
+  align-content: start;
+  text-align: center;
 }
-.me-mini-grid {
-  grid-template-columns: 1fr 1fr;
+.me-style small {
+  color: #55586d;
+  font-size: 13px;
 }
-.me-mini-grid i {
-  background: #9aa0c6;
+.me-cut-all,
+.me-cutout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  margin-block: 0 0.4rem;
 }
-.me-mini-editorial {
-  grid-template-rows: 2fr 1fr 1fr;
+.me-cut-all p {
+  flex: 1 1 260px;
+  margin: 0;
 }
-.me-mini-editorial i:first-child {
-  background: #9aa0c6;
+.me-cutout small {
+  flex: 1 1 180px;
 }
-.me-mini-editorial i:nth-child(4) {
+.me-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 0.6rem;
+}
+.me-tags .me-chip {
+  min-height: 40px;
+  padding-inline: 14px;
+}
+.me-tags .me-chip[aria-pressed='true'] {
+  background: #181b38;
+  color: #fff;
+}
+.me-option-groups {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-block: 0.6rem;
+}
+.me-options {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.me-options:empty {
   display: none;
 }
-.me-mini-hero-compact {
-  grid-template-rows: 18px 1fr;
+.me-options li {
+  display: flex;
+  gap: 8px;
 }
-.me-mini-hero-compact i:first-child {
-  background: linear-gradient(90deg, #fff 0 14px, #484e85 14px);
+.me-options input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
 }
-.me-mini-hero-centered {
-  grid-template-rows: 38px 1fr;
-}
-.me-mini-hero-centered i:first-child {
-  background: radial-gradient(circle at 50% 45%, #fff 0 9px, #484e85 10px);
+.me-options .me-option-price {
+  flex: 0 0 84px;
 }
 .me-identity {
   padding: 0.8rem;
@@ -986,11 +1030,13 @@
   box-shadow: 0 2px 10px #0003;
   font-size: 24px;
 }
-.me-preview-dialog .mv-head {
-  padding-inline-start: 56px;
+/* The menu fills its own top corners, so closing the preview sits above its list bar. */
+.me-preview-dialog > .me-preview-close {
+  inset-block: auto calc(84px + env(safe-area-inset-bottom, 0px));
 }
-.me-preview-dialog .hero-centered .mv-head {
-  padding-inline-start: 16px;
+/* The help button rests above the bar: it never covers Publish. */
+html:has(.me-bar) .guide-fab {
+  inset-block-end: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 @media (max-width: 1099px) {
   .me-see {
@@ -1035,4 +1081,7 @@
     flex: 1;
     justify-content: center;
   }
+}
+.me-thumb img.cutout {
+  object-fit: contain;
 }

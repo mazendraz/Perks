@@ -112,6 +112,11 @@ export async function buildApp(
     if (
       (req.url.startsWith('/api/') &&
         req.routeOptions.url !== '/api/v1/public/merchants/:m/logos/:id' &&
+        // Menu photos set their own day-long policy; a missing one must not be remembered.
+        !(
+          req.routeOptions.url === '/api/v1/public/menus/:code/images/:id' &&
+          reply.statusCode === 200
+        ) &&
         !req.url.startsWith('/api/v1/public/wallet/google/strips/') &&
         !req.url.startsWith('/api/v1/public/wallet/google/logos/')) ||
       req.url.startsWith('/health/')

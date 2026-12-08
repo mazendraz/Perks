@@ -33,8 +33,8 @@ test('prices show Western digits in both languages, with piasters only when pres
   assert.match(formatPrice(4950, 'ar'), /49\.50/);
   assert.match(formatPrice(4950, 'ar'), /ج\.م/);
   assert.doesNotMatch(formatPrice(4950, 'ar'), /[٠-٩]/);
-  assert.match(formatPrice(4950, 'en'), /EGP\s?49\.50/);
-  assert.match(formatPrice(4000, 'en'), /EGP\s?40$/);
+  assert.match(formatPrice(4950, 'en'), /^49\.50 EGP$/);
+  assert.match(formatPrice(4000, 'en'), /^40 EGP$/);
 });
 
 test('content written in one language shows in both', () => {

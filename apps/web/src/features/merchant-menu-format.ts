@@ -1,5 +1,9 @@
 import type { Language } from '../../../../packages/contracts/src/index.js';
-import type { MerchantMenu } from '../../../../packages/contracts/src/merchant-menu.js';
+import type {
+  MenuItem,
+  MenuOffer,
+  MerchantMenu,
+} from '../../../../packages/contracts/src/merchant-menu.js';
 import { intlLocale } from '../locale.js';
 
 /** The text in the wanted language, or the other language when only one was written. */
@@ -38,15 +42,14 @@ export function priceProblem(value: string, lang: Language): string | undefined 
   return ar ? 'اكتب السعر بالأرقام بس، زي 45 أو 49.50.' : 'Use numbers only, like 45 or 49.50.';
 }
 
-/** 4950 -> "49.50 ج.م." / "EGP 49.50"; whole pounds have no decimals. Western digits, as in the app. */
+/** 4950 -> "49.50 ج.م" / "49.50 EGP"; whole pounds have no decimals. Western digits, as in the app. */
 export function formatPrice(cents: number, lang: Language) {
   const digits = cents % 100 ? 2 : 0;
-  return new Intl.NumberFormat(intlLocale(lang), {
-    style: 'currency',
-    currency: 'EGP',
+  const amount = new Intl.NumberFormat(intlLocale(lang), {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(cents / 100);
+  return amount + (lang === 'ar' ? ' ج.م' : ' EGP');
 }
 
 /** Folds the spellings people mix up when typing Arabic, so "اسبريسو" finds "إسبريسو" and "زبده" finds "زبدة". */
@@ -69,7 +72,9 @@ export type MenuField =
   | `category-${string}-name`
   | `item-${string}-name`
   | `item-${string}-price`
-  | `offer-${string}-price`;
+  | `offer-${string}-price`
+  | `offer-${string}-dates`
+  | `item-${string}-options`;
 export type MenuProblem = { field: MenuField; message: string; summary: string };
 
 /**
@@ -114,13 +119,27 @@ export function menuProblems(
           summary: ar ? `${label} من غير اسم.` : `${label} has no name.`,
         });
       const typed = prices[item.id];
-      const problem = typed === undefined ? undefined : priceProblem(typed, lang);
+      // With sizes, the sizes carry the prices.
+      const problem =
+        typed === undefined || item.sizes?.length ? undefined : priceProblem(typed, lang);
       if (problem)
         problems.push({
           field: `item-${item.id}-price`,
           message: problem,
           summary: `${label}: ${problem}`,
         });
+      if (
+        [...(item.sizes ?? []), ...(item.extras ?? [])].some(
+          (option) => !menuText(option.name, lang),
+        )
+      ) {
+        const message = ar ? 'فيه حجم أو إضافة من غير اسم.' : 'A size or extra has no name.';
+        problems.push({
+          field: `item-${item.id}-options`,
+          message,
+          summary: `${label}: ${message}`,
+        });
+      }
     });
   });
   (menu.offers ?? []).forEach((offer, index) => {
@@ -133,23 +152,49 @@ export function menuProblems(
         message: problem,
         summary: (ar ? `العرض رقم ${index + 1}: ` : `Offer ${index + 1}: `) + problem,
       });
+    if (offer.startsOn && offer.endsOn && offer.startsOn > offer.endsOn) {
+      const message = ar
+        ? 'تاريخ النهاية قبل البداية. غيّر واحد منهم.'
+        : 'The end date is before the start. Change one of them.';
+      problems.push({
+        field: `offer-${offer.id}-dates`,
+        message,
+        summary: (ar ? `العرض رقم ${index + 1}: ` : `Offer ${index + 1}: `) + message,
+      });
+    }
   });
   return problems;
 }
 
-/** The same menu once the server trims it, so a trailing space mid-typing doesn't count as a change. */
-export function sameMenu(a: MerchantMenu | null | undefined, b: MerchantMenu | null | undefined) {
-  const tidy = (menu: MerchantMenu | null | undefined) =>
-    JSON.stringify(menu ?? null, (_key, value: unknown) =>
-      typeof value === 'string' ? value.trim() : value,
+/**
+ * One text for equal content. The database returns a menu with its keys in another order, the
+ * server trims text, and an optional setting may be missing, null or empty: none is an edit.
+ */
+function tidy(value: unknown): string {
+  if (typeof value === 'string') return JSON.stringify(value.trim());
+  if (Array.isArray(value)) return '[' + value.map(tidy).join() + ']';
+  if (value && typeof value === 'object')
+    return (
+      '{' +
+      Object.entries(value)
+        .filter(
+          ([key, entry]) =>
+            entry != null &&
+            !(Array.isArray(entry) && !entry.length) &&
+            !(key === 'featured' && entry === false) &&
+            !(key === 'autoplay' && entry === true) &&
+            !(key === 'lettering' && entry === 'style'),
+        )
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([key, entry]) => JSON.stringify(key) + ':' + tidy(entry))
+        .join() +
+      '}'
     );
-  return tidy(a) === tidy(b);
+  return JSON.stringify(value ?? null);
 }
-
-const tidy = (value: unknown) =>
-  JSON.stringify(value ?? null, (_key, entry: unknown) =>
-    typeof entry === 'string' ? entry.trim() : entry,
-  );
+/** The same menu for the owner, whoever wrote it down. */
+export const sameMenu = (a: MerchantMenu | null | undefined, b: MerchantMenu | null | undefined) =>
+  tidy(a) === tidy(b);
 
 /**
  * How many edits customers don't see yet: each item, category or offer added, removed or
@@ -196,8 +241,8 @@ export function countChanges(draft: MerchantMenu, live: MerchantMenu | null) {
     if (kept.some((item, index) => item.id !== order[index]!.id)) changes++;
   }
   diff(draft.offers ?? [], live.offers ?? [], (a, b) => tidy(a) === tidy(b));
-  for (const key of ['title', 'description', 'layout', 'hero', 'theme'] as const)
-    if (tidy(draft[key]) !== tidy(live[key])) changes++;
+  for (const key of ['title', 'description', 'layout', 'hero', 'theme', 'lettering'] as const)
+    if (tidy({ [key]: draft[key] }) !== tidy({ [key]: live[key] })) changes++;
   if ((draft.autoplay ?? true) !== (live.autoplay ?? true)) changes++;
   return changes;
 }
@@ -214,4 +259,56 @@ export function activeOffers(menu: MerchantMenu, today = localDay()) {
     (offer) =>
       (!offer.startsOn || offer.startsOn <= today) && (!offer.endsOn || today <= offer.endsOn),
   );
+}
+
+/** Whether customers see this offer today, will later, or no longer do. */
+export const offerState = (offer: MenuOffer, today = localDay()) =>
+  offer.endsOn && offer.endsOn < today
+    ? 'ended'
+    : offer.startsOn && offer.startsOn > today
+      ? 'later'
+      : 'live';
+
+/** An item the customer put in "My list": a chosen size, extras, and how many. */
+export type ListLine = { item: string; size: number; extras: number[]; count: number };
+export function linePrice(item: MenuItem, line: Pick<ListLine, 'size' | 'extras'>) {
+  return (
+    (item.sizes?.[line.size]?.price ?? item.price) +
+    line.extras.reduce((total, index) => total + (item.extras?.[index]?.price ?? 0), 0)
+  );
+}
+/** The same choice twice is one line with a higher count. */
+export function addLine(list: ListLine[], line: ListLine): ListLine[] {
+  const same = list.findIndex(
+    (entry) =>
+      entry.item === line.item &&
+      entry.size === line.size &&
+      entry.extras.join() === line.extras.join(),
+  );
+  return same < 0
+    ? [...list, line]
+    : list.map((entry, index) =>
+        index === same ? { ...entry, count: Math.min(99, entry.count + line.count) } : entry,
+      );
+}
+
+/** "ختم واحد", "ختمين", "3 أختام", "11 ختم" / "1 stamp", "3 stamps". */
+export function stampsText(count: number, lang: Language) {
+  if (lang === 'en') return count + (count === 1 ? ' stamp' : ' stamps');
+  if (count === 1) return 'ختم واحد';
+  if (count === 2) return 'ختمين';
+  return count + (count <= 10 ? ' أختام' : ' ختم');
+}
+
+/** A shop name in at most two lines of similar length, so it can be set large like lettering. */
+export function nameLines(name: string): string[] {
+  const words = name.trim().split(/\s+/);
+  if (words.length < 2) return words;
+  let best: string[] = [];
+  for (let at = 1; at < words.length; at++) {
+    const lines = [words.slice(0, at).join(' '), words.slice(at).join(' ')];
+    const longest = (value: string[]) => Math.max(...value.map((line) => line.length));
+    if (!best.length || longest(lines) < longest(best)) best = lines;
+  }
+  return best;
 }

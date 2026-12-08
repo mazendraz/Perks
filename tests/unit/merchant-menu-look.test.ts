@@ -11,11 +11,16 @@ import {
 } from '../../apps/web/src/features/menu/menu-theme.js';
 import {
   activeOffers,
+  addLine,
   countChanges,
+  linePrice,
   localDay,
   menuProblems,
+  nameLines,
+  sameMenu,
+  stampsText,
 } from '../../apps/web/src/features/merchant-menu-format.js';
-import { merchantMenuSchema } from '../../packages/contracts/src/merchant-menu.js';
+import { menuItemSchema, merchantMenuSchema } from '../../packages/contracts/src/merchant-menu.js';
 
 const blank = { ar: '', en: '' };
 const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -72,12 +77,76 @@ test('text on shop colors stays readable, whatever the colors', () => {
     font: 'amiri',
   }) as Record<string, string>;
   assert.equal(style['--m-on-primary'], '#181b38', 'light cover gets dark text');
-  assert.ok(contrast(style['--m-accent-ink']!, style['--m-card']!) >= 3);
+  assert.ok(contrast(style['--m-accent-ink']!, style['--m-card']!) >= 4.5);
   assert.ok(contrast(style['--m-muted']!, style['--m-card']!) >= 4.5);
   assert.match(style['--m-font-heading']!, /Menu Amiri/);
   const lalezar = menuThemeStyle({ ...brand, font: 'lalezar' }) as Record<string, string>;
   assert.match(lalezar['--m-font-heading']!, /Lalezar/);
   assert.match(lalezar['--m-font-body']!, /Menu Cairo/, 'Lalezar is for headings only');
+});
+
+test('every style stays readable in any shop color', () => {
+  for (const primary of ['#ffffff', '#ffe600', '#ff2d55', '#808080', '#00c2a8', '#000000'])
+    for (const surface of ['#ffffff', '#fbf5ee', '#15161f', '#ffd1dc', primary]) {
+      const style = menuThemeStyle({
+        primary,
+        accent: '#ffb300',
+        surface,
+        font: 'cairo',
+      }) as Record<string, string>;
+      const reads = (text: string, on: string, ratio = 4.5) =>
+        assert.ok(
+          contrast(style[text]!, style[on]!) >= ratio,
+          [primary, surface, text, style[text], on, style[on]].join(' '),
+        );
+      reads('--m-on-band', '--m-band');
+      reads('--m-on-paper', '--m-paper');
+      reads('--m-price-ink', '--m-card');
+      reads('--m-text', '--m-card');
+      reads('--m-accent-ink', '--m-card');
+      assert.ok(contrast('#ffffff', style['--m-cover']!) >= 7);
+      assert.ok(contrast(style['--m-band']!, surface) >= 1.5, 'the band never melts into the page');
+    }
+});
+
+test('a menu the database hands back is not an edit', () => {
+  const draft = merchantMenuSchema.parse({ ...base(), offers: [], autoplay: true, theme: null });
+  const turned = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(turned)
+      : value && typeof value === 'object'
+        ? Object.fromEntries(
+            Object.entries(value)
+              .reverse()
+              .map(([key, entry]) => [key, turned(entry)]),
+          )
+        : value;
+  const live = turned(merchantMenuSchema.parse(base())) as typeof draft;
+  assert.notEqual(JSON.stringify(live), JSON.stringify(draft));
+  assert.ok(sameMenu(draft, live));
+  assert.equal(countChanges(draft, live), 0);
+  assert.equal(sameMenu({ ...draft, lettering: 'shop' }, live), false);
+  assert.equal(countChanges({ ...draft, lettering: 'shop' }, live), 1);
+});
+
+test('my list: sizes set the price, extras add to it, the same choice counts up', () => {
+  const item = menuItemSchema.parse({
+    ...base().categories[0]!.items[0]!,
+    sizes: [
+      { name: { ar: 'وسط', en: '' }, price: 4500 },
+      { name: { ar: 'كبير', en: '' }, price: 6000 },
+    ],
+    extras: [{ name: { ar: 'شوت زيادة', en: '' }, price: 1500 }],
+  });
+  assert.equal(linePrice(item, { size: 1, extras: [0] }), 7500);
+  const line = { item: item.id, size: 1, extras: [0], count: 1 };
+  assert.deepEqual(addLine(addLine([], line), line), [{ ...line, count: 2 }]);
+  assert.equal(addLine([line], { ...line, extras: [] }).length, 2);
+  assert.deepEqual(nameLines('1980 Coffee'), ['1980', 'Coffee']);
+  assert.deepEqual(nameLines('كافيه'), ['كافيه']);
+  assert.equal(stampsText(2, 'ar'), 'ختمين');
+  assert.equal(stampsText(3, 'ar'), '3 أختام');
+  assert.equal(stampsText(11, 'ar'), '11 ختم');
 });
 
 test('a menu follows the shop identity unless it has its own colors', () => {
@@ -169,6 +238,9 @@ test('offers show only between their dates, and a bad offer price blocks saving'
   );
   assert.match(localDay(new Date(2026, 0, 5)), /^2026-01-05$/);
   assert.deepEqual(menuProblems(menu, { [id(20)]: '' }, 'en'), [], 'no price is fine');
+  const backwards = structuredClone(menu);
+  Object.assign(backwards.offers![0]!, { startsOn: '2026-12-09', endsOn: '2026-12-01' });
+  assert.equal(menuProblems(backwards, {}, 'ar')[0]!.field, `offer-${id(20)}-dates`);
   assert.equal(menuProblems(menu, { [id(20)]: 'abc' }, 'en')[0]!.field, `offer-${id(20)}-price`);
   assert.equal(
     merchantMenuSchema.safeParse({

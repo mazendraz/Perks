@@ -494,7 +494,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     outreach: 'message',
     messages: 'message',
     materials: 'qr',
-    menu: 'cards',
+    menu: 'receipt',
     programs: 'gift',
     branches: 'branch',
     team: 'people',
@@ -518,10 +518,16 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
       tabs: ['brand', 'programs', 'materials'],
     },
     {
+      id: 'menu',
+      label: ar ? 'المنيو الرقمي' : 'Digital menu',
+      icon: 'receipt',
+      tabs: ['menu'],
+    },
+    {
       id: 'business',
       label: ar ? 'إدارة المحل' : 'Business',
       icon: 'shop',
-      tabs: ['menu', 'branches', 'team', 'subscription'],
+      tabs: ['branches', 'team', 'subscription'],
     },
     {
       id: 'activity',
@@ -559,7 +565,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
         />
       )}
       <nav
-        className="owner-sections"
+        className={'owner-sections' + (sections.length === 6 ? ' six' : '')}
         data-guide="owner-sections"
         aria-label={ar ? 'أقسام المحل' : 'Business sections'}
       >

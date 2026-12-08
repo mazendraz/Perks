@@ -48,11 +48,15 @@ const menu = {
   ],
 };
 type Headers = Record<string, string>;
+// The shop's running program, without its stamp rules.
+const loyalty = { slug: 'bunn', reward: 'أي مشروب ساخن مجانًا' };
 let owner: Headers, other: Headers, cashier: Headers, admin: Headers;
 
 before(async () => {
   await db.connect();
   await seed(db);
+  // Earlier test files in a full run leave a logo behind.
+  await db.query('UPDATE merchants SET logo_asset_id=NULL WHERE id=$1', [ids.merchantA]);
   await app.ready();
   owner = await login(app, 'owner@bunn.test');
   other = await login(app, 'owner@lamsa.test');
@@ -104,6 +108,7 @@ test('owner drafts, publishes, revises and unpublishes; customers only see the p
       surface: '#FBF5EE',
       font: 'cairo',
     },
+    loyalty,
   });
 
   const draft = await write('save', 1, owner);
@@ -338,6 +343,66 @@ test('photos: stored as WebP, shown publicly only while the published menu uses 
   assert.equal((await app.inject({ url: image })).statusCode, 404, 'closed with the menu');
   const back = await write('publish', off.json().revision, owner, withPhoto);
   assert.equal(back.statusCode, 200, back.body);
+});
+
+test('a product photo loses its background; a photo without a product is left as it is', async () => {
+  const cut = (id: string, headers: Headers) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/merchants/' + ids.merchantA + '/assets/' + id + '/cutout',
+      headers,
+      payload: {},
+    });
+  const cup = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#e9e4da"/><path d="M190 180h220l-30 270H220z" fill="#5a2d14"/><ellipse cx="300" cy="180" rx="110" ry="26" fill="#c98a4b"/></svg>',
+  );
+  const uploaded = await upload(owner, {
+    base64: (await sharp(cup).jpeg().toBuffer()).toString('base64'),
+    kind: 'photo',
+  });
+  const photo = uploaded.json().asset.id;
+  assert.equal((await cut(photo, other)).statusCode, 404, 'only the shop itself');
+  assert.equal((await cut(randomUUID(), owner)).statusCode, 404);
+  const done = await cut(photo, owner);
+  assert.equal(done.statusCode, 200, done.body);
+  const { asset } = done.json();
+  assert.ok(asset.width < 320 && asset.height > asset.width, JSON.stringify(asset));
+  const plain = await upload(owner, { base64: await picture(400, 400), kind: 'photo' });
+  assert.equal((await cut(plain.json().asset.id, owner)).json().asset, null);
+
+  const state = (await app.inject({ url: path, headers: owner })).json();
+  const live = await write('publish', state.revision, owner, {
+    ...menu,
+    layout: 'photo',
+    categories: [
+      {
+        ...category,
+        items: [
+          {
+            ...first,
+            image: photo,
+            cutout: asset.id,
+            tags: ['best'],
+            sizes: [
+              { name: { ar: 'وسط', en: '' }, price: 4950 },
+              { name: { ar: 'كبير', en: '' }, price: 6000 },
+            ],
+          },
+          second,
+        ],
+      },
+    ],
+  });
+  assert.equal(live.statusCode, 200, live.body);
+  const code = new URL(live.json().publicUrl).pathname.split('/').pop()!;
+  const image = '/api/v1/public/menus/' + code + '/images/' + asset.id;
+  const shown = await app.inject({ url: image + '?size=small' });
+  assert.equal(shown.statusCode, 200);
+  assert.equal(shown.headers['cache-control'], 'public, max-age=86400', 'phones keep menu photos');
+  assert.equal((await sharp(shown.rawPayload).metadata()).hasAlpha, true);
+  assert.equal((await app.inject({ url: image + '?size=huge' })).statusCode, 422);
+  const gone = await app.inject({ url: image.replace(asset.id, randomUUID()) });
+  assert.equal(gone.headers['cache-control'], 'no-store');
 });
 
 test('shop identity: one font and logo for every menu; big logos are made small, not refused', async () => {

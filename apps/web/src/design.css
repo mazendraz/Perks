@@ -4221,6 +4221,16 @@ input[type='number']::-webkit-outer-spin-button {
     grid-column: span 3;
   }
 }
+/* Six sections (owners, with the digital menu): two even rows of three on phones. */
+@media (max-width: 640px) {
+  .owner-sections.six {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .owner-sections.six button:nth-child(n) {
+    grid-column: auto;
+    min-height: 56px;
+  }
+}
 .loyalty-card.has-logo .brand-mark {
   width: var(--logo-size, 43px);
   height: var(--logo-size, 43px);

@@ -524,6 +524,10 @@ const messages: Record<string, Line> = {
     'The notification did not reach this device. Try turning notifications on again.',
   ],
   LOGO_NOT_FOUND: ['اللوجو مش موجود. ارفعه تاني.', 'The logo is missing. Upload it again.'],
+  CUTOUT_UNAVAILABLE: [
+    'الخلفية ماتشالتش دلوقتي. جرّب تاني بعد شوية.',
+    'The background couldn’t be removed right now. Try again shortly.',
+  ],
   ASSET_TOO_LARGE: [
     'الصورة أكبر من 2 ميجا. صغّرها وارفعها تاني.',
     'The image is over 2 MB. Make it smaller and upload again.',

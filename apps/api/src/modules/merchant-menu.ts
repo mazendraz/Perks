@@ -1,18 +1,22 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import QRCode from 'qrcode';
+import sharp from 'sharp';
 import { z } from 'zod';
 import {
   menuImageIds,
   merchantMenuSchema,
   type MenuBrand,
+  type MenuLoyalty,
   type MerchantMenu,
   type MerchantMenuState,
   type PublicMerchantMenu,
 } from '../../../../packages/contracts/src/merchant-menu.js';
 import { authenticated } from '../auth.js';
 import type { Config } from '../config.js';
+import { tokenHash } from '../crypto.js';
 import { audit, transaction, type Pools } from '../db.js';
+import { cutOutProduct } from '../storage/cutout.js';
 import { createFileStore } from '../storage/file-store.js';
 import { requireCondition } from '../errors.js';
 import { expectedRevision } from '../operations.js';
@@ -21,6 +25,9 @@ import { merchantGrant } from '../policy.js';
 const merchantParams = z.object({ m: z.uuid() });
 const publicParams = z.object({ code: z.string().regex(/^[a-f0-9]{32}$/) });
 const imageParams = publicParams.extend({ id: z.uuid() });
+const photoParams = merchantParams.extend({ id: z.uuid() });
+// A list card needs a third of the stored width; asking for "small" saves the customer's data.
+const imageQuery = z.object({ size: z.literal('small').optional() });
 const changes = z.discriminatedUnion('action', [
   z.object({ action: z.literal('save'), menu: merchantMenuSchema }).strict(),
   z.object({ action: z.literal('publish'), menu: merchantMenuSchema }).strict(),
@@ -40,7 +47,11 @@ type Db = { query: Pools['pool']['query'] };
 
 export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: Config) {
   const files = createFileStore(config);
-  const state = (brand: MenuBrand, row?: MenuRow): MerchantMenuState => ({
+  const small = new Map<string, Buffer>();
+  const state = (
+    { loyalty, ...brand }: MenuBrand & { loyalty: MenuLoyalty | null },
+    row?: MenuRow,
+  ): MerchantMenuState => ({
     menu: row?.draft ?? null,
     live: row?.published ?? null,
     revision: row?.revision ?? 1,
@@ -48,11 +59,12 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
     published: row?.is_published ?? false,
     hasUnpublishedChanges: row?.has_unpublished_changes ?? false,
     brand,
+    loyalty,
   });
   const fields =
     'draft, published, revision, public_code, published IS NOT NULL AS is_published, published IS NOT NULL AND draft IS DISTINCT FROM published AS has_unpublished_changes';
   // The shop identity (logo, colors, font) every menu follows unless it has its own theme.
-  const brandOf = async (db: Db, m: string): Promise<MenuBrand> => {
+  const brandOf = async (db: Db, m: string) => {
     const row = (
       await db.query<{
         name: string;
@@ -61,8 +73,9 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
         accent_color: string;
         surface_color: string;
         brand_font: MenuBrand['font'];
+        loyalty: MenuLoyalty | null;
       }>(
-        'SELECT name, logo_asset_id, primary_color, accent_color, surface_color, brand_font FROM merchants WHERE id=$1',
+        'SELECT name, logo_asset_id, primary_color, accent_color, surface_color, brand_font, menu_loyalty(id) AS loyalty FROM merchants WHERE id=$1',
         [m],
       )
     ).rows[0];
@@ -74,6 +87,7 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
       accent: row.accent_color,
       surface: row.surface_color,
       font: row.brand_font,
+      loyalty: row.loyalty,
     };
   };
 
@@ -157,6 +171,61 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
     );
   });
 
+  // The product without its background, as a new image. `asset` is null when the photo has no
+  // clear product; the menu then keeps the photo as it is.
+  app.post(
+    '/api/v1/merchants/:m/assets/:id/cutout',
+    { config: { rateLimit: { max: 40, timeWindow: '1 minute' } } },
+    async (req) => {
+      const actor = authenticated(req);
+      const { m, id } = photoParams.parse(req.params);
+      const photo = await transaction(
+        pools.pool,
+        async (db) => {
+          await merchantGrant(db, actor, m, ['owner']);
+          return (
+            await db.query<{ storage_key: string }>(
+              'SELECT storage_key FROM assets WHERE merchant_id=$1 AND id=$2',
+              [m, id],
+            )
+          ).rows[0];
+        },
+        actor,
+      );
+      requireCondition(photo, 'NOT_FOUND', 404);
+      const product = await cutOutProduct(await files.get(photo.storage_key));
+      if (!product) return { asset: null };
+      return transaction(
+        pools.pool,
+        async (db) => {
+          await merchantGrant(db, actor, m, ['owner']);
+          const cutout = randomUUID();
+          const key = m + '/' + cutout + '.webp';
+          await files.put(key, product.bytes, { contentType: 'image/webp' });
+          const asset = (
+            await db.query<{ id: string }>(
+              'INSERT INTO assets(id,merchant_id,storage_key,mime,bytes,width,height,sha256,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,mime,width,height',
+              [
+                cutout,
+                m,
+                key,
+                'image/webp',
+                product.bytes.length,
+                product.width,
+                product.height,
+                tokenHash(product.bytes.toString('base64')),
+                actor.id,
+              ],
+            )
+          ).rows[0];
+          await audit(db, actor, 'asset.upload', m, cutout);
+          return { asset };
+        },
+        actor,
+      );
+    },
+  );
+
   async function published(code: string) {
     const row = (
       await pools.pool.query<{ value: PublicMerchantMenu | null }>(
@@ -179,6 +248,7 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
     { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const { code, id } = imageParams.parse(req.params);
+      const { size } = imageQuery.parse(req.query);
       const asset = (
         await pools.pool.query<{ storage_key: string; mime: string }>(
           'SELECT storage_key, mime FROM published_menu_image($1, $2)',
@@ -186,12 +256,25 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
         )
       ).rows[0];
       requireCondition(asset, 'NOT_FOUND', 404);
+      let image = size && small.get(id);
+      if (!image) {
+        image = await files.get(asset.storage_key);
+        if (size) {
+          image = await sharp(image)
+            .resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true })
+            .webp({ quality: 78 })
+            .toBuffer();
+          // About 10 MB at most; the oldest goes first.
+          if (small.size >= 400) small.delete(small.keys().next().value!);
+          small.set(id, image);
+        }
+      }
       // An asset never changes after upload, so phones may keep it; unpublishing stops new fetches.
       return reply
-        .type(asset.mime)
+        .type(size ? 'image/webp' : asset.mime)
         .header('Cache-Control', 'public, max-age=86400')
         .header('X-Content-Type-Options', 'nosniff')
-        .send(await files.get(asset.storage_key));
+        .send(image);
     },
   );
 

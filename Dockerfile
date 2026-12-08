@@ -12,7 +12,8 @@ COPY . .
 RUN npm run build
 
 FROM build AS production-dependencies
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force \
+  && find node_modules/onnxruntime-web/dist -type f ! -name 'ort.node.min.*js' ! -name 'ort-wasm-simd-threaded.wasm' ! -name 'ort-wasm-simd-threaded.mjs' -delete
 
 FROM node:24-alpine AS runtime
 ENV NODE_ENV=production
@@ -21,6 +22,7 @@ COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/db/migrations ./db/migrations
+COPY --from=build /app/apps/api/models ./apps/api/models
 RUN mkdir -p /var/lib/nuqta/files && chown node:node /var/lib/nuqta/files
 USER node
 EXPOSE 4100

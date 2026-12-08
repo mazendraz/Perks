@@ -198,3 +198,42 @@
   gap: 12px;
   padding-block: 10px 14px;
 }
+
+/* The lettering of the three menu styles. Arabic comes from Baloo, Amiri and Aref Ruqaa. */
+@font-face {
+  font-family: 'Menu Figtree';
+  src: url('/fonts/menu/figtree-500.woff2') format('woff2');
+  font-weight: 400 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Figtree';
+  src: url('/fonts/menu/figtree-700.woff2') format('woff2');
+  font-weight: 600 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Newsreader';
+  src: url('/fonts/menu/newsreader-500.woff2') format('woff2');
+  font-weight: 400 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Newsreader';
+  src: url('/fonts/menu/newsreader-600.woff2') format('woff2');
+  font-weight: 600 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Newsreader';
+  src: url('/fonts/menu/newsreader-500-italic.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Menu Aref Ruqaa';
+  src: url('/fonts/menu/aref-ruqaa-700.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+}

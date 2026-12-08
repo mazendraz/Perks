@@ -3,6 +3,7 @@ import type { Language } from '../../../../../packages/contracts/src/index.js';
 import type {
   MenuItem,
   MenuOffer,
+  MenuBrand,
   MerchantMenu,
   MerchantMenuState,
 } from '../../../../../packages/contracts/src/merchant-menu.js';
@@ -15,15 +16,18 @@ import {
   menuText,
   parsePrice,
   priceInput,
+  offerState,
   sameMenu,
   type MenuField,
 } from '../merchant-menu-format.js';
 import { FontPicker } from './FontPicker.js';
-import { ItemSheet, type SheetState, type Upload } from './ItemSheet.js';
-import { menuLook } from './menu-theme.js';
+import { ItemSheet, type Cutout, type SheetState, type Upload } from './ItemSheet.js';
+import { menuLook, menuStyle, menuThemeStyle } from './menu-theme.js';
 import { MenuView } from './MenuView.js';
+import { StyleSketch } from './menu-art.js';
 import {
   autoCrop,
+  cutOut,
   ownerImage,
   PhotoPick,
   problemText,
@@ -46,10 +50,11 @@ type Removed =
 type Autosave = 'idle' | 'saving' | 'saved' | 'failed';
 
 const blank = (): Copy => ({ ar: '', en: '' });
-const newMenu = (): MerchantMenu => ({
-  title: blank(),
+/** A new menu carries the shop's name; the owner can change it. */
+const newMenu = (brand?: MenuBrand): MerchantMenu => ({
+  title: { ar: (brand?.name ?? '').slice(0, 100), en: '' },
   description: blank(),
-  layout: 'list',
+  layout: 'photo',
   hero: 'centered',
   categories: [],
 });
@@ -108,13 +113,16 @@ export function MenuEditor({
   const other: Language = ar ? 'en' : 'ar';
   const readOnly = ownerPreviewPath.test(location.pathname);
   const backupKey = 'perks.menu-draft.' + merchantId;
+  // Edits older than the saved menu wait here for the owner's choice while new edits keep saving.
+  const olderKey = backupKey + '.older';
   const root = useRef<HTMLElement>(null);
   const previewDialog = useRef<HTMLDialogElement>(null);
-  const [menu, setMenu] = useState(newMenu);
+  const [menu, setMenu] = useState(() => newMenu());
   const [prices, setPrices] = useState<Prices>({});
   const [state, setState] = useState<MerchantMenuState>();
   const [tab, setTab] = useState<Tab>('items');
   const [preview, setPreview] = useState<Language>(lang);
+  useEffect(() => setPreview(lang), [lang]);
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
   const [conflict, setConflict] = useState(false);
@@ -147,7 +155,7 @@ export function MenuEditor({
     void api<MerchantMenuState>(path, { timeoutMs: 12000 })
       .then((result) => {
         if (!active) return;
-        const saved = result.menu ?? newMenu();
+        const saved = result.menu ?? newMenu(result.brand);
         const backup = readOnly ? undefined : readBackup(backupKey);
         setState(result);
         setShowErrors(false);
@@ -159,8 +167,12 @@ export function MenuEditor({
         } else {
           setMenu(saved);
           setPrices({});
-          if (backup && !sameMenu(backup.menu, saved)) setOlderBackup(backup);
+          if (backup && !sameMenu(backup.menu, saved)) writeBackup(olderKey, backup);
+          if (backup) writeBackup(backupKey, undefined);
         }
+        const older = readOnly ? undefined : readBackup(olderKey);
+        if (older && !sameMenu(older.menu, saved)) setOlderBackup(older);
+        else if (older) writeBackup(olderKey, undefined);
       })
       .catch((error: unknown) => {
         if (active) setProblem(errorText(error, lang));
@@ -170,7 +182,7 @@ export function MenuEditor({
     };
   }, [path, attempt]);
 
-  const saved = state?.menu ?? newMenu();
+  const saved = state?.menu ?? newMenu(state?.brand);
   const problems = menuProblems(menu, prices, lang);
   const errorFor = (field: MenuField, itemId?: string) => {
     const found = problems.find((entry) => entry.field === field);
@@ -193,14 +205,14 @@ export function MenuEditor({
 
   // Keep a copy on this device on every change, and drop it once the server has everything.
   useEffect(() => {
-    if (!state || readOnly || olderBackup) return;
+    if (!state || readOnly) return;
     writeBackup(backupKey, dirty ? { revision: state.revision, menu, prices } : undefined);
-  }, [state, menu, prices, dirty, readOnly, olderBackup]);
+  }, [state, menu, prices, dirty, readOnly]);
 
   // Save the draft by itself a moment after the owner stops typing.
   const failedThisEdit = failedEdit?.menu === menu && failedEdit.prices === prices;
   useEffect(() => {
-    if (!state || readOnly || !dirty || blocked || busy || conflict || olderBackup) return;
+    if (!state || readOnly || !dirty || blocked || busy || conflict) return;
     if (autosave === 'saving' || failedThisEdit) return;
     const timer = setTimeout(() => void saveDraft(), 1200);
     return () => clearTimeout(timer);
@@ -260,7 +272,7 @@ export function MenuEditor({
     else if (field.startsWith('offer-')) setTab('offers');
     else {
       setTab('items');
-      const match = /^item-(.+)-name$/.exec(field);
+      const match = /^item-(.+)-(?:name|options)$/.exec(field);
       if (match) setSheet({ mode: 'edit', itemId: match[1]! });
     }
     setFocusField(field);
@@ -305,6 +317,36 @@ export function MenuEditor({
     }
   }
 
+  // ---- Products without their background: made once per photo, switched on and off freely ----
+  const [cutouts, setCutouts] = useState<Record<string, Cutout>>({});
+  const declined = useRef(new Set<string>());
+  async function removeBackground(itemId: string, image: string) {
+    setCutouts((all) => ({ ...all, [image]: { state: 'busy' } }));
+    try {
+      const id = await cutOut(merchantId, image);
+      const off = declined.current.has(image);
+      setCutouts((all) => ({
+        ...all,
+        [image]: id ? { state: 'done', id, off } : { state: 'none' },
+      }));
+      if (id && !off)
+        setMenu((current) =>
+          withItem(current, itemId, (item) =>
+            item.image === image ? { ...item, cutout: id } : item,
+          ),
+        );
+    } catch {
+      setCutouts((all) => ({ ...all, [image]: { state: 'failed' } }));
+    }
+  }
+  const setCutout = (itemId: string, image: string, on: boolean) => {
+    if (on) declined.current.delete(image);
+    else declined.current.add(image);
+    const known = cutouts[image];
+    if (known?.id) setCutouts({ ...cutouts, [image]: { ...known, off: !on } });
+    else if (on) void removeBackground(itemId, image);
+  };
+
   // ---- Photos: uploaded in the background, each with its own retry ----
   const onUploaded = useRef(new Map<string, (asset: string) => void>());
   async function runUpload(id: string, base64: string) {
@@ -324,8 +366,12 @@ export function MenuEditor({
     onUploaded.current.set(
       id,
       kind === 'item'
-        ? (asset) =>
-            setMenu((current) => withItem(current, id, (item) => ({ ...item, image: asset })))
+        ? (asset) => {
+            setMenu((current) =>
+              withItem(current, id, (item) => ({ ...item, image: asset, cutout: null })),
+            );
+            void removeBackground(id, asset);
+          }
         : (asset) =>
             setMenu((current) => ({
               ...current,
@@ -375,6 +421,10 @@ export function MenuEditor({
   );
   const itemCount = menu.categories.reduce((total, entry) => total + entry.items.length, 0);
   const hasItems = itemCount > 0;
+  const framedItems = menu.categories
+    .flatMap((category) => category.items)
+    .filter((item) => item.image && !item.cutout && cutouts[item.image]?.state !== 'none');
+  const cutting = Object.values(cutouts).some((entry) => entry.state === 'busy');
   const changes = countChanges(menu, state.live);
   const qrPath = state.publicUrl
     ? '/api/v1/public/menus/' + state.publicUrl.split('/').pop() + '/qr'
@@ -761,7 +811,8 @@ export function MenuEditor({
               {category.items.map((item, itemIndex) => {
                 const name = menuText(item.name, lang);
                 const upload = uploads[item.id];
-                const thumb = item.image ? imageUrl(item.image) : upload?.preview;
+                const picture = item.cutout ?? item.image;
+                const thumb = picture ? imageUrl(picture) : upload?.preview;
                 const priceError = errorFor(`item-${item.id}-price`, item.id);
                 const nameMissing = !name;
                 return (
@@ -784,7 +835,7 @@ export function MenuEditor({
                       onClick={() => setSheet({ mode: 'edit', itemId: item.id })}
                     >
                       {thumb ? (
-                        <img src={thumb} alt="" />
+                        <img src={thumb} alt="" className={item.cutout ? 'cutout' : undefined} />
                       ) : (
                         <span aria-hidden="true">{Array.from(name)[0] ?? '+'}</span>
                       )}
@@ -824,6 +875,14 @@ export function MenuEditor({
                         dir="ltr"
                         autoComplete="off"
                         data-field={`item-${item.id}-price`}
+                        disabled={!!item.sizes?.length}
+                        title={
+                          item.sizes?.length
+                            ? ar
+                              ? 'الأسعار في أحجام الصنف'
+                              : 'Prices are in the item’s sizes'
+                            : undefined
+                        }
                         placeholder={ar ? 'السعر' : 'Price'}
                         value={prices[item.id] ?? priceInput(item.price)}
                         aria-invalid={priceError ? true : undefined}
@@ -941,6 +1000,8 @@ export function MenuEditor({
 
   const updateOffer = (offer: MenuOffer) =>
     setMenu({ ...menu, offers: offers.map((entry) => (entry.id === offer.id ? offer : entry)) });
+  const datesProblem = (offer: MenuOffer) =>
+    problems.find((entry) => entry.field === `offer-${offer.id}-dates`)?.message;
   const offersPanel = (
     <div className="me-offers">
       <p className="muted">
@@ -952,6 +1013,17 @@ export function MenuEditor({
         <article key={offer.id} className="me-offer">
           <img src={imageUrl(offer.image)} alt="" />
           <div className="me-offer-fields">
+            {offerState(offer) !== 'live' && (
+              <span className="badge me-badge-off">
+                {offerState(offer) === 'ended'
+                  ? ar
+                    ? 'خلص، ومش ظاهر للزباين'
+                    : 'Ended, hidden from customers'
+                  : ar
+                    ? 'لسه مابدأش'
+                    : 'Not started yet'}
+              </span>
+            )}
             <label className="me-field">
               <span>{ar ? 'العنوان' : 'Title'}</span>
               <input
@@ -975,6 +1047,41 @@ export function MenuEditor({
                 }
               />
             </label>
+            {otherNames[offer.id] || offer.title[other] || offer.subtitle[other] ? (
+              (['title', 'subtitle'] as const).map((key) => (
+                <label key={key} className="me-field">
+                  <span>
+                    {key === 'title'
+                      ? ar
+                        ? 'العنوان بالإنجليزي'
+                        : 'Title in Arabic'
+                      : ar
+                        ? 'السطر الصغير بالإنجليزي'
+                        : 'Short line in Arabic'}
+                  </span>
+                  <input
+                    lang={other}
+                    dir={other === 'ar' ? 'rtl' : 'ltr'}
+                    maxLength={key === 'title' ? 80 : 140}
+                    value={offer[key][other]}
+                    onChange={(event) =>
+                      updateOffer({
+                        ...offer,
+                        [key]: { ...offer[key], [other]: event.target.value },
+                      })
+                    }
+                  />
+                </label>
+              ))
+            ) : (
+              <button
+                type="button"
+                className="text-button me-more"
+                onClick={() => setOtherNames({ ...otherNames, [offer.id]: true })}
+              >
+                {ar ? '+ العرض بالإنجليزي' : '+ This offer in Arabic'}
+              </button>
+            )}
             <div className="me-field-row">
               <label className="me-field">
                 <span>{ar ? 'السعر (اختياري)' : 'Price (optional)'}</span>
@@ -1014,12 +1121,15 @@ export function MenuEditor({
                 <span>{ar ? 'ينتهي' : 'Ends'}</span>
                 <input
                   type="date"
+                  data-field={`offer-${offer.id}-dates`}
+                  aria-invalid={datesProblem(offer) ? true : undefined}
                   value={offer.endsOn ?? ''}
                   min={offer.startsOn ?? undefined}
                   onChange={(event) =>
                     updateOffer({ ...offer, endsOn: event.target.value || null })
                   }
                 />
+                {datesProblem(offer) && <small className="me-error">{datesProblem(offer)}</small>}
               </label>
             </div>
             <div className="me-offer-actions">
@@ -1123,55 +1233,79 @@ export function MenuEditor({
           }
         />
       </label>
-      <fieldset className="me-choices">
+      <fieldset className="me-choices me-styles" style={menuThemeStyle(look)}>
         <legend>{ar ? 'القالب' : 'Template'}</legend>
         {(
           [
-            ['list', ar ? 'قايمة بصورة صغيرة' : 'List with small photos'],
-            ['grid', ar ? 'كروت، صورتين في الصف' : 'Cards, two per row'],
-            ['editorial', ar ? 'صور كبيرة للمميز' : 'Large photos for featured'],
+            ['photo', 'Photo Menu', ar ? 'صور المنتجات واقفة لوحدها' : 'Products standing out'],
+            ['price', 'Price List', ar ? 'أسعار بس، زي منيو مطبوع' : 'Prices only, like print'],
+            ['picks', 'House Picks', ar ? 'صنف أو عرض كبير على الغلاف' : 'One item on the cover'],
           ] as const
-        ).map(([value, label]) => (
-          <label key={value} className="me-choice">
+        ).map(([value, label, hint]) => (
+          <label key={value} className="me-choice me-style">
             <input
               type="radio"
               name="menu-layout"
-              checked={menu.layout === value}
+              checked={menuStyle(menu.layout) === value}
               onChange={() => setMenu({ ...menu, layout: value })}
             />
-            <span className={'me-mini me-mini-' + value} aria-hidden="true">
-              <i />
-              <i />
-              <i />
-              <i />
-            </span>
-            <span>{label}</span>
+            <StyleSketch style={value} />
+            <strong>
+              <bdi>{label}</bdi>
+            </strong>
+            <small>{hint}</small>
           </label>
         ))}
       </fieldset>
-      <fieldset className="me-choices">
-        <legend>{ar ? 'شكل الغلاف' : 'Header'}</legend>
+      <fieldset className="me-choices me-lettering">
+        <legend>{ar ? 'الخط' : 'Lettering'}</legend>
         {(
           [
-            ['compact', ar ? 'اللوجو جنب الاسم' : 'Logo beside the name'],
-            ['centered', ar ? 'اللوجو كبير في النص' : 'Large logo, centred'],
+            ['style', ar ? 'خط القالب' : 'The template’s own'],
+            ['shop', ar ? 'خط المحل' : 'The shop font'],
           ] as const
         ).map(([value, label]) => (
           <label key={value} className="me-choice">
             <input
               type="radio"
-              name="menu-hero"
-              checked={menu.hero === value}
-              onChange={() => setMenu({ ...menu, hero: value })}
+              name="menu-lettering"
+              checked={(menu.lettering ?? 'style') === value}
+              onChange={() => setMenu({ ...menu, lettering: value })}
             />
-            <span className={'me-mini me-mini-hero-' + value} aria-hidden="true">
-              <i />
-              <i />
-            </span>
             <span>{label}</span>
           </label>
         ))}
       </fieldset>
+      {(framedItems.length > 0 || cutting) && (
+        <div className="me-cut-all">
+          <p>
+            {ar
+              ? `${framedItems.length} من الصور لسه بخلفيتها. شيل الخلفية والمنتج يبان واقف لوحده.`
+              : `${framedItems.length} of your photos still have a background. Remove it and the product stands on its own.`}
+          </p>
+          <button
+            type="button"
+            className="secondary small"
+            disabled={cutting}
+            onClick={() =>
+              void (async () => {
+                for (const item of framedItems) {
+                  declined.current.delete(item.image!);
+                  await removeBackground(item.id, item.image!);
+                }
+              })()
+            }
+          >
+            {cutting
+              ? ar
+                ? 'بنشيل الخلفيات…'
+                : 'Removing backgrounds…'
+              : ar
+                ? 'شيل الخلفية من الكل'
+                : 'Remove all backgrounds'}
+          </button>
+        </div>
+      )}
       <section className="me-identity">
         <h3>{ar ? 'هوية المحل' : 'Shop identity'}</h3>
         <div className="me-identity-row">
@@ -1244,7 +1378,10 @@ export function MenuEditor({
               name="menu-font"
               sample={brand.name}
               value={theme.font}
-              onChange={(font) => setMenu({ ...menu, theme: { ...theme, font } })}
+              onChange={(font) =>
+                // Choosing a font means seeing it, not the style's own lettering.
+                setMenu({ ...menu, lettering: 'shop', theme: { ...theme, font } })
+              }
             />
             <button
               type="button"
@@ -1341,13 +1478,15 @@ export function MenuEditor({
       brand={brand}
       imageUrl={imageUrl}
       logoUrl={logoUrl}
+      loyalty={state.loyalty}
       actions={
         <button
           type="button"
           lang={preview === 'ar' ? 'en' : 'ar'}
+          aria-label={preview === 'ar' ? 'English' : 'العربية'}
           onClick={() => setPreview(preview === 'ar' ? 'en' : 'ar')}
         >
-          {preview === 'ar' ? 'English' : 'العربية'}
+          {preview === 'ar' ? 'EN' : 'ع'}
         </button>
       }
     />
@@ -1400,6 +1539,7 @@ export function MenuEditor({
               onClick={() => {
                 setMenu(olderBackup.menu);
                 setPrices(olderBackup.prices);
+                writeBackup(olderKey, undefined);
                 setOlderBackup(undefined);
               }}
             >
@@ -1409,7 +1549,7 @@ export function MenuEditor({
               type="button"
               className="text-button"
               onClick={() => {
-                writeBackup(backupKey, undefined);
+                writeBackup(olderKey, undefined);
                 setOlderBackup(undefined);
               }}
             >
@@ -1578,6 +1718,8 @@ export function MenuEditor({
           prices={prices}
           upload={uploads[sheet.itemId]}
           imageUrl={imageUrl}
+          cutouts={cutouts}
+          setCutout={setCutout}
           errorFor={errorFor}
           close={() => setSheet(undefined)}
           changeItem={changeItem}

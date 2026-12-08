@@ -23,6 +23,21 @@ const localizedDescription = z
 const offerText = (max: number) =>
   z.object({ ar: z.string().trim().max(max), en: z.string().trim().max(max) }).strict();
 
+/** Small marks on an item: best seller, new, spicy, and Lent-friendly (no animal products). */
+export const menuTags = ['best', 'new', 'spicy', 'vegan'] as const;
+export type MenuTag = (typeof menuTags)[number];
+
+/** A size ("Large", at its full price) or an extra ("Extra shot", added to the price). */
+export const menuOptionSchema = z
+  .object({
+    name: z
+      .object({ ar: z.string().trim().max(40), en: z.string().trim().max(40) })
+      .strict()
+      .refine((value) => Boolean(value.ar || value.en)),
+    price,
+  })
+  .strict();
+
 /** A product photo: an image the shop uploaded, cropped square by the editor. */
 const photo = z.uuid().nullable().optional();
 
@@ -34,7 +49,13 @@ export const menuItemSchema = z
     price,
     available: z.boolean(),
     image: photo,
-    /** Shown large in the "Featured photos" template. */
+    /** The same product without its background, shown instead of the photo when there is one. */
+    cutout: photo,
+    /** With sizes, customers choose one and pay its price; `price` is the cheapest. */
+    sizes: z.array(menuOptionSchema).min(2).max(5).optional(),
+    extras: z.array(menuOptionSchema).min(1).max(10).optional(),
+    tags: z.array(z.enum(menuTags)).max(4).optional(),
+    /** The cover of the "House Picks" style. */
     featured: z.boolean().optional(),
   })
   .strict();
@@ -63,7 +84,9 @@ export const menuThemeSchema = z
 
 export const merchantMenuSchema = z
   .object({
-    layout: z.enum(['list', 'grid', 'editorial']),
+    /** photo, price and picks are the styles on offer; the first three are older menus. */
+    layout: z.enum(['list', 'grid', 'editorial', 'photo', 'price', 'picks']),
+    /** Older menus only: each style now has its own header. */
     hero: z.enum(['compact', 'centered']),
     /** Before shop fonts existed. Kept so older drafts still load; the shop font is used instead. */
     font: z.enum(['modern', 'classic']).optional(),
@@ -81,6 +104,8 @@ export const merchantMenuSchema = z
       )
       .max(20),
     offers: z.array(menuOfferSchema).max(5).optional(),
+    /** The lettering drawn for the style, or the shop font. The style's own unless set. */
+    lettering: z.enum(['style', 'shop']).optional(),
     /** Turn the hero slides every 5 seconds. On unless the owner turns it off. */
     autoplay: z.boolean().optional(),
     theme: menuThemeSchema.nullable().optional(),
@@ -106,7 +131,9 @@ export function menuImageIds(menu: MerchantMenu) {
   return [
     ...new Set([
       ...menu.categories.flatMap((category) =>
-        category.items.flatMap((item) => (item.image ? [item.image] : [])),
+        category.items.flatMap((item) =>
+          [item.image, item.cutout].flatMap((image) => (image ? [image] : [])),
+        ),
       ),
       ...(menu.offers ?? []).map((offer) => offer.image),
     ]),
@@ -115,6 +142,7 @@ export function menuImageIds(menu: MerchantMenu) {
 
 export type MerchantMenu = z.infer<typeof merchantMenuSchema>;
 export type MenuItem = z.infer<typeof menuItemSchema>;
+export type MenuOption = z.infer<typeof menuOptionSchema>;
 export type MenuOffer = z.infer<typeof menuOfferSchema>;
 export type MenuTheme = z.infer<typeof menuThemeSchema>;
 /** The shop identity a menu follows unless it has its own theme. */
@@ -135,8 +163,12 @@ export type MerchantMenuState = {
   published: boolean;
   hasUnpublishedChanges: boolean;
   brand: MenuBrand;
+  loyalty: MenuLoyalty | null;
 };
+/** The shop's running loyalty program, so the menu can invite customers to its card. */
+export type MenuLoyalty = { slug: string; reward: string };
 export type PublicMerchantMenu = {
   merchant: { id: string } & MenuBrand;
+  loyalty: MenuLoyalty | null;
   menu: MerchantMenu;
 };

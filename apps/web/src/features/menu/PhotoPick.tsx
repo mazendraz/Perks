@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../api.js';
 import {
   cropRect,
@@ -15,6 +15,15 @@ import { PhotoCropper } from './PhotoCropper.js';
 
 export const ownerImage = (merchantId: string, id: string) =>
   portalAssetUrl('/api/v1/merchants/' + merchantId + '/assets/' + id);
+
+/** The photo's product without its background, as a new image; null when none is clear. */
+export async function cutOut(merchantId: string, image: string) {
+  const result = await api<{ asset: { id: string } | null }>(
+    '/merchants/' + merchantId + '/assets/' + image + '/cutout',
+    { method: 'POST', body: {}, timeoutMs: 60000 },
+  );
+  return result.asset?.id ?? null;
+}
 
 export async function uploadPhoto(merchantId: string, base64: string) {
   const result = await api<{ asset: { id: string } }>('/merchants/' + merchantId + '/assets', {
@@ -53,6 +62,9 @@ export async function autoCrop(file: File, aspect: number): Promise<PickedPhoto>
   };
 }
 
+/** Takes the photo still being framed, for a sheet that closes before "Use this photo". */
+export type PendingPhoto = { current: (() => PickedPhoto) | null };
+
 /**
  * A button that takes a photo (the phone offers its camera) or picks one, then lets the
  * owner frame it. `multiple` skips framing: every picture is centred and handed over.
@@ -65,6 +77,8 @@ export function PhotoPick({
   multiple = false,
   onPicked,
   onMany,
+  pending,
+  onFraming,
   children,
 }: {
   ar: boolean;
@@ -74,12 +88,27 @@ export function PhotoPick({
   multiple?: boolean;
   onPicked?: (photo: PickedPhoto) => void;
   onMany?: (files: File[]) => void;
+  pending?: PendingPhoto;
+  onFraming?: (framing: boolean) => void;
   children?: ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [image, setImage] = useState<DecodedImage>();
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  const crop = useRef<Crop | null>(null);
+  const framed = (picture: DecodedImage, area: Crop): PickedPhoto => ({
+    base64: photoBase64(picture, area, aspect > 1 ? 1600 : 1200),
+    preview: previewOf(picture, area),
+  });
+  useEffect(() => {
+    onFraming?.(!!image);
+    if (!pending) return;
+    pending.current = image ? () => framed(image, crop.current!) : null;
+    return () => {
+      pending.current = null;
+    };
+  }, [image]);
   const pick = async (files: File[]) => {
     setProblem('');
     if (multiple) return onMany?.(files);
@@ -100,16 +129,14 @@ export function PhotoPick({
         image={image}
         aspect={aspect}
         ar={ar}
+        current={crop}
         onCancel={() => {
           setImage(undefined);
           input.current?.click();
         }}
-        onDone={(crop) => {
+        onDone={(area) => {
           try {
-            const photo = {
-              base64: photoBase64(image, crop, aspect > 1 ? 1600 : 1200),
-              preview: previewOf(image, crop),
-            };
+            const photo = framed(image, area);
             setImage(undefined);
             onPicked?.(photo);
           } catch (error) {

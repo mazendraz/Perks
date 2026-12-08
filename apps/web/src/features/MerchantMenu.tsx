@@ -2,9 +2,17 @@ import { useEffect, useState } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import type { PublicMerchantMenu as PublicMenuPayload } from '../../../../packages/contracts/src/merchant-menu.js';
 import { api, ApiError } from '../api.js';
-import { menuText } from './merchant-menu-format.js';
 import { MenuEditor } from './menu/MenuEditor.js';
-import { MenuView } from './menu/MenuView.js';
+import { MenuView, type MenuCard } from './menu/MenuView.js';
+
+type SavedCard = {
+  id: string;
+  merchant_slug: string;
+  threshold: number;
+  balance: number;
+  pending_rewards: number;
+  earning_active: boolean;
+};
 
 /** The menu customers open from the QR, in the shop's own logo, colors and font. */
 export function PublicMerchantMenu({ code }: { code: string }) {
@@ -12,6 +20,7 @@ export function PublicMerchantMenu({ code }: { code: string }) {
     new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'ar',
   );
   const [data, setData] = useState<PublicMenuPayload | null>(null);
+  const [card, setCard] = useState<MenuCard>();
   const [failure, setFailure] = useState<number>();
   const [attempt, retry] = useState(0);
   useEffect(() => {
@@ -31,13 +40,37 @@ export function PublicMerchantMenu({ code }: { code: string }) {
       active = false;
     };
   }, [code, attempt]);
+  // A customer who already has this shop's card sees their own stamps. Anyone else (or a failed
+  // request) simply sees the invitation.
+  const slug = data?.loyalty?.slug;
+  useEffect(() => {
+    if (!slug) return;
+    let active = true;
+    void api<{ cards: SavedCard[] }>('/me/memberships', {
+      workspace: 'customer',
+      timeoutMs: 8000,
+    })
+      .then(({ cards }) => {
+        const mine = cards.find((entry) => entry.merchant_slug === slug);
+        if (active && mine && (mine.pending_rewards > 0 || mine.earning_active))
+          setCard({
+            id: mine.id,
+            left: Math.max(1, mine.threshold - mine.balance),
+            ready: mine.pending_rewards > 0,
+          });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [slug]);
   useEffect(() => {
     const root = document.documentElement;
     const previous = [root.lang, root.dir, document.title] as const;
     root.lang = lang;
     root.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.title = data
-      ? (menuText(data.menu.title, lang) || data.merchant.name) + ' · ' + data.merchant.name
+      ? data.merchant.name + (lang === 'ar' ? ' · المنيو' : ' · Menu')
       : 'Perks';
     const fallback = document.getElementById('browser-fallback');
     if (fallback) fallback.hidden = true;
@@ -56,7 +89,11 @@ export function PublicMerchantMenu({ code }: { code: string }) {
           menu={data.menu}
           lang={lang}
           brand={data.merchant}
-          imageUrl={(id) => base + id}
+          imageUrl={(id, small) => base + id + (small ? '?size=small' : '')}
+          loyalty={data.loyalty}
+          card={card}
+          listKey={'perks.menu-list.' + code}
+          live
           logoUrl={
             data.merchant.logoAssetId
               ? '/api/v1/public/merchants/' +
@@ -66,8 +103,13 @@ export function PublicMerchantMenu({ code }: { code: string }) {
               : null
           }
           actions={
-            <button type="button" lang={ar ? 'en' : 'ar'} onClick={() => setLang(ar ? 'en' : 'ar')}>
-              {ar ? 'English' : 'العربية'}
+            <button
+              type="button"
+              lang={ar ? 'en' : 'ar'}
+              aria-label={ar ? 'English' : 'العربية'}
+              onClick={() => setLang(ar ? 'en' : 'ar')}
+            >
+              {ar ? 'EN' : 'ع'}
             </button>
           }
         />

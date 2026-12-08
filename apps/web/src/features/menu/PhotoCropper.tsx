@@ -9,12 +9,15 @@ export function PhotoCropper({
   image,
   aspect,
   ar,
+  current,
   onDone,
   onCancel,
 }: {
   image: DecodedImage;
   aspect: number;
   ar: boolean;
+  /** Always holds the crop on screen, so closing the sheet can keep it. */
+  current?: { current: Crop | null };
   onDone: (crop: Crop) => void;
   onCancel: () => void;
 }) {
@@ -22,6 +25,7 @@ export function PhotoCropper({
   const [position, setPosition] = useState({ x: 0.5, y: 0.5, zoom: 1 });
   const drag = useRef<{ x: number; y: number; start: typeof position } | null>(null);
   const crop = cropRect(image.width, image.height, aspect, position.x, position.y, position.zoom);
+  if (current) current.current = crop;
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;

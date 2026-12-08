@@ -73,10 +73,52 @@ export const menuLook = (menu: MerchantMenu, brand: MenuBrand): MenuLook =>
 const fallback = (font: BrandFont, family: string) =>
   `'${family}', ${brandFontInfo[font].mood === 'classic' ? "'GE SS Arabic', Georgia, serif" : "'GE SS Arabic', system-ui, sans-serif"}`;
 
+/** The three menu styles. Menus made before them show the closest one. */
+export type MenuStyle = 'photo' | 'price' | 'picks';
+export const menuStyle = (layout: MerchantMenu['layout']): MenuStyle =>
+  layout === 'grid' ? 'photo' : layout === 'list' || layout === 'editorial' ? 'picks' : layout;
+
+/** Lettering drawn for each style; Arabic letters come from the second family. */
+const lettering: Record<MenuStyle, { heading: string; body: string }> = {
+  photo: {
+    heading: "'Menu Baloo', system-ui, sans-serif",
+    body: "'Menu Figtree', 'Menu Baloo', system-ui, sans-serif",
+  },
+  price: {
+    heading: "'Menu Newsreader', 'Menu Amiri', Georgia, serif",
+    body: "'Menu Newsreader', 'Menu Amiri', Georgia, serif",
+  },
+  picks: {
+    heading: "'Menu Newsreader', 'Menu Aref Ruqaa', Georgia, serif",
+    body: "'Menu Figtree', 'Menu Baloo', system-ui, sans-serif",
+  },
+};
+
+/** `color`, darkened only as far as white text needs. */
+function under(color: string, ratio: number) {
+  for (let step = 0; step < 20; step++) {
+    const candidate = mix(color, '#14100c', step / 20);
+    if (contrast(candidate, '#ffffff') >= ratio) return candidate;
+  }
+  return '#14100c';
+}
+
 /** CSS variables for a menu, with every text color checked against what it sits on. */
-export function menuThemeStyle({ primary, accent, surface, font }: MenuLook): CSSProperties {
-  const text = readableOn(surface);
-  const darkPage = text === '#ffffff';
+export function menuThemeStyle(
+  { primary, accent, surface, font }: MenuLook,
+  style?: MenuStyle,
+): CSSProperties {
+  const darkPage = readableOn(surface) === '#ffffff';
+  // Text carries a little of the shop color, as ink on a printed menu would.
+  const tinted = mix(primary, '#12100a', 0.5);
+  const text = darkPage ? '#ffffff' : contrast(tinted, surface) >= 8 ? tinted : ink;
+  // Colored shapes: the shop color itself, moved only if it would vanish into the page or
+  // leave its own text hard to read.
+  const seen = legibleOn(primary, surface, 1.7);
+  const band = contrast(seen, readableOn(seen)) >= 4.5 ? seen : under(seen, 4.5);
+  // The corner under the logo is the page itself, or white when the page is too dark for one.
+  const paper = contrast(surface, ink) >= 8 ? surface : '#fffdf8';
+  const set = style && lettering[style];
   const card = darkPage ? mix(surface, '#ffffff', 0.07) : mix(surface, '#ffffff', 0.65);
   return {
     '--m-primary': primary,
@@ -89,10 +131,21 @@ export function menuThemeStyle({ primary, accent, surface, font }: MenuLook): CS
     '--m-muted': legibleOn(mix(text, surface, 0.32), card),
     '--m-line': mix(surface, text, 0.14),
     '--m-heading-ink': legibleOn(primary, surface, 3),
-    '--m-accent-ink': legibleOn(accent, card, 3),
+    '--m-accent-ink': legibleOn(accent, card),
+    '--m-ink': legibleOn(primary, darkPage ? card : surface, 6),
+    '--m-band': band,
+    '--m-on-band': readableOn(band),
+    '--m-cover': under(primary, 7),
+    '--m-paper': paper,
+    '--m-on-paper': legibleOn(primary, paper, 6),
+    '--m-blob-1': mix(primary, surface, darkPage ? 0.4 : 0.68),
+    '--m-blob-2': mix(accent, surface, 0.5),
+    '--m-on-blob-1': readableOn(mix(primary, surface, darkPage ? 0.4 : 0.68)),
+    '--m-on-blob-2': readableOn(mix(accent, surface, 0.5)),
+    '--m-price-ink': legibleOn(mix(text, surface, 0.12), card),
     '--m-tint': mix(surface, accent, darkPage ? 0.22 : 0.16),
-    '--m-font-heading': fallback(font, brandFontInfo[font].heading),
-    '--m-font-body': fallback(font, brandFontInfo[font].body),
+    '--m-font-heading': set?.heading ?? fallback(font, brandFontInfo[font].heading),
+    '--m-font-body': set?.body ?? fallback(font, brandFontInfo[font].body),
   } as CSSProperties;
 }
 

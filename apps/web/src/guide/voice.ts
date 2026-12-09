@@ -69,12 +69,9 @@ export const RECORDED_VOICE: ReadonlySet<string> = new Set<string>([
   'hint-operations',
   'hint-support',
   'onboarding-signup',
-  'onboarding-code',
-  'onboarding-password',
   'onboarding-name',
   'onboarding-card',
   'onboarding-payment',
-  'onboarding-trial',
   'onboarding-publish',
   'onboarding-checklist',
 ]);

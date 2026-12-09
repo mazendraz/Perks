@@ -609,7 +609,7 @@ export const TAB_HINTS: Record<string, GuideLine> = {
 
 /** The mascot on the new-shop sign-up and setup screens. */
 export const ONBOARDING: Record<
-  'signup' | 'code' | 'password' | 'name' | 'card' | 'payment' | 'trial' | 'publish' | 'checklist',
+  'signup' | 'name' | 'card' | 'payment' | 'trial' | 'publish' | 'checklist',
   GuideLine
 > = {
   signup: {
@@ -617,18 +617,6 @@ export const ONBOARDING: Record<
     mood: 'hello',
     ar: 'أهلاً! في كام دقيقة تقدر تجهّز كارت ولاء لمحلك. يلا نبدأ بإيميلك.',
     en: 'Hi! In a few minutes you can set up a loyalty card for your shop. Let’s start with your email.',
-  },
-  code: {
-    voice: 'onboarding-code',
-    mood: 'point',
-    ar: 'افتح إيميلك واكتب كود التأكيد اللي وصلك. الكود ست أرقام.',
-    en: 'Open your email and enter the six-digit verification code.',
-  },
-  password: {
-    voice: 'onboarding-password',
-    mood: 'thumbs',
-    ar: 'تمام، إيميلك اتأكد. اختار باسورد من عشر حروف على الأقل، واكتبه تاني للتأكيد.',
-    en: 'Your email is verified. Choose a password with at least ten characters and enter it again to confirm.',
   },
   name: {
     voice: 'onboarding-name',

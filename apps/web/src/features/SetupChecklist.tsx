@@ -52,7 +52,7 @@ export function SetupChecklist({
           {count}/{steps.length}
         </span>
       </div>
-      <GuideSays line={ONBOARDING.checklist} lang={lang} />
+      <GuideSays line={ONBOARDING.checklist} lang={lang} once />
       <progress max={steps.length} value={count} aria-hidden="true" />
       <ol>
         {[...steps.filter((s) => !done[s.id]), ...steps.filter((s) => done[s.id])].map((s) => (

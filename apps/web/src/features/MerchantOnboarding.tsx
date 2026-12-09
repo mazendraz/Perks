@@ -293,11 +293,13 @@ export function MerchantOnboarding({
           </li>
         ))}
       </ol>
-      <GuideSays
-        key={open}
-        line={ONBOARDING[open === 'payment' && trial ? 'trial' : open]}
-        lang={lang}
-      />
+      {open !== 'publish' && (
+        <GuideSays
+          key={open}
+          line={ONBOARDING[open === 'payment' && trial ? 'trial' : open]}
+          lang={lang}
+        />
+      )}
       <section className="panel onboarding-step" aria-labelledby={'onboarding-step-' + open}>
         {open === 'name' && (
           <NameStep
@@ -1080,6 +1082,7 @@ function Published({ draft, lang }: { draft: Draft; lang: Language }) {
         ) : (
           <>
             <h1>{ar ? 'محلك اتنشر!' : 'Your shop is live!'}</h1>
+            <GuideSays line={ONBOARDING.publish} lang={lang} />
             <p className="muted">
               <bdi>{draft.details.name}</bdi>{' '}
               {ar

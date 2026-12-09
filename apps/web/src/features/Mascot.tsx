@@ -77,10 +77,15 @@ export function sayLine(line: MascotLine, lang: Language, onTalking?: (talking: 
 }
 
 /** Whether the mascot is saying something right now. */
-export const mascotSpeaking = () => !!player && !player.paused && !player.ended;
+export const mascotSpeaking = () => !!player && !player.paused && !player.ended && !player.error;
 
 const reducedMotion = () =>
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+type PlaybackOptions = {
+  retryOnInteraction?: boolean;
+  onPlaybackStarted?: () => void;
+};
 
 /** Just the animated sprite, for places that draw their own bubble. */
 export function MascotSprite({
@@ -121,11 +126,14 @@ export function useMascotVoice(
   textLength: number,
   muted = false,
   autoplay = true,
+  { retryOnInteraction, onPlaybackStarted }: PlaybackOptions = {},
 ) {
   const [talking, setTalking] = useState(false);
   const voiced = hasVoice(line, lang) && !muted;
   const timer = useRef<number>(0);
   const me = useRef({});
+  const attempt = useRef(0);
+  const waitingForGesture = useRef(false);
 
   const mouthOnly = () => {
     if (reducedMotion()) return;
@@ -137,33 +145,54 @@ export function useMascotVoice(
   };
   const speak = (restart = false) => {
     window.clearTimeout(timer.current);
+    waitingForGesture.current = false;
     if (!voiced) return mouthOnly();
     player ??= new Audio();
     const sound = player;
-    owner = me.current;
-    sound.onplay = () => setTalking(true);
+    const speaker = me.current;
+    const request = ++attempt.current;
+    owner = speaker;
+    const isCurrent = () => owner === speaker && attempt.current === request;
+    sound.onplay = null;
+    sound.onplaying = () => setTalking(true);
     sound.onended = sound.onerror = sound.onpause = () => setTalking(false);
-    // Already started by the tap that opened the guide: just follow it.
-    if (playerOn(line) && !restart) {
-      setTalking(true);
-      return;
+    // A tap that opened the guide may have started this recording already.
+    if (restart || !playerOn(line)) {
+      setTalking(false);
+      if (!sound.src.endsWith(voiceUrl(line)) || sound.error) sound.src = voiceUrl(line);
+      sound.currentTime = 0;
     }
-    // Replay: start the line over from its first word.
-    if (!sound.paused) sound.pause();
-    sound.src = voiceUrl(line);
-    sound.currentTime = 0;
-    // Blocked (no tap yet on this page) or offline: his mouth still moves with the text.
-    sound.play().catch(() => {
-      if (owner === me.current) mouthOnly();
-    });
+    void sound.play().then(
+      () => {
+        if (!isCurrent()) return;
+        setTalking(true);
+        onPlaybackStarted?.();
+      },
+      (error: DOMException) => {
+        if (!isCurrent()) return;
+        waitingForGesture.current = !!retryOnInteraction && error.name === 'NotAllowedError';
+        mouthOnly();
+      },
+    );
   };
 
   useEffect(() => {
+    // Keep the retry inside the trusted event so it can satisfy autoplay restrictions.
+    const retry = (event: Event) => {
+      if (event.isTrusted && waitingForGesture.current && !mascotSpeaking()) speak();
+    };
+    if (retryOnInteraction && voiced) {
+      window.addEventListener('click', retry);
+      window.addEventListener('keydown', retry);
+    }
     if (autoplay) speak();
     return () => {
+      window.removeEventListener('click', retry);
+      window.removeEventListener('keydown', retry);
       window.clearTimeout(timer.current);
+      waitingForGesture.current = false;
       if (owner === me.current && player) {
-        player.onplay = player.onended = player.onerror = player.onpause = null;
+        player.onplaying = player.onended = player.onerror = player.onpause = null;
         player.pause();
         owner = null;
       }
@@ -179,6 +208,8 @@ export function Mascot({
   lang,
   muted,
   autoplay = true,
+  retryOnInteraction,
+  onPlaybackStarted,
   children,
 }: {
   mood: MascotMood;
@@ -188,10 +219,27 @@ export function Mascot({
   /** Off: he only speaks when the replay button is tapped. */
   autoplay?: boolean;
   children: React.ReactNode;
-}) {
+} & PlaybackOptions) {
   const ar = lang === 'ar';
   const text = typeof children === 'string' ? children : '';
-  const { talking, speak, voiced } = useMascotVoice(line, lang, text.length || 40, muted, autoplay);
+  const { talking, speak, voiced } = useMascotVoice(
+    line,
+    lang,
+    text.length || 40,
+    muted,
+    autoplay,
+    {
+      retryOnInteraction,
+      onPlaybackStarted,
+    },
+  );
+  const playLabel = retryOnInteraction
+    ? ar
+      ? 'اسمع الإرشادات'
+      : 'Play guidance'
+    : ar
+      ? 'اسمعها تاني'
+      : 'Play again';
 
   return (
     <div className="mascot-say">
@@ -204,7 +252,8 @@ export function Mascot({
           <button
             type="button"
             className="mascot-replay"
-            aria-label={ar ? 'اسمعها تاني' : 'Play again'}
+            aria-label={playLabel}
+            title={playLabel}
             onClick={() => speak(true)}
           >
             <Icon name="refresh" size={16} />

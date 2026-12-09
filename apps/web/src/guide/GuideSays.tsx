@@ -9,26 +9,39 @@ const read = (key: string) => {
     return null;
   }
 };
-const heardKey = (voice: string) => 'perks-voice-heard:' + voice;
-
 /**
- * The mascot saying one line inside a page (sign-up, new-shop setup, the setup checklist),
- * always in Arabic like everything he says.
- * He says it aloud the first time only; after that the line is shown with a replay button,
- * so the dashboard does not talk on every visit. He never talks over a guide card.
+ * Sign-up and setup speak when each step opens. The dashboard checklist speaks once per browser.
  */
-export function GuideSays({ line, lang }: { line: GuideLine; lang: Language }) {
+export function GuideSays({
+  line,
+  lang,
+  once = false,
+}: {
+  line: GuideLine;
+  lang: Language;
+  once?: boolean;
+}) {
   const muted = read('perks-guide-voice:merchant') === 'off';
-  const autoplay = !read(heardKey(line.voice)) && !mascotSpeaking();
-  if (autoplay && !muted)
+  const playedKey = 'perks-voice-played:' + line.voice;
+  const rememberPlayback = () => {
     try {
-      localStorage.setItem(heardKey(line.voice), '1');
+      localStorage.setItem(playedKey, '1');
     } catch {
-      /* Private mode: he may say it again next time. */
+      /* The checklist may speak again if storage is unavailable. */
     }
+  };
   return (
     <div className="guide-inline">
-      <Mascot mood={line.mood} line={line.voice} lang={lang} muted={muted} autoplay={autoplay}>
+      <Mascot
+        key={line.voice}
+        mood={line.mood}
+        line={line.voice}
+        lang={lang}
+        muted={muted}
+        autoplay={!once || (!read(playedKey) && !mascotSpeaking())}
+        retryOnInteraction
+        onPlaybackStarted={once ? rememberPlayback : undefined}
+      >
         {line.ar}
       </Mascot>
     </div>

@@ -143,9 +143,9 @@ export function MerchantSignup({ lang }: { lang: Language }) {
     <main id="main" className="auth-reset">
       <section className="panel" aria-labelledby="merchant-signup-title">
         {progress}
+        <GuideSays key={step} line={ONBOARDING[step === 'details' ? 'signup' : step]} lang={lang} />
         {step === 'details' && (
           <>
-            <GuideSays line={ONBOARDING.signup} lang={lang} />
             <h1 id="merchant-signup-title">
               {ar ? 'اعمل حساب لمحلّك' : 'Create your shop account'}
             </h1>

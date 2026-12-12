@@ -29,24 +29,6 @@
   padding-block-end: 104px;
 }
 
-/*
- * Pictures come three ways and every style shows each one well: a cutout (the product alone),
- * a studio photo on plain white (.plain: the white drops away and it is laid out like a
- * cutout), or a photo with its own background (framed in a rounded square, never stretched).
- */
-.menu-view .mv-photo.plain {
-  box-sizing: border-box;
-  padding: 5%;
-  border-radius: 0 !important;
-  object-fit: contain;
-  mix-blend-mode: multiply;
-}
-/* The shape behind a product shows for a cutout or a studio photo, not behind a framed photo. */
-.mv-stage:has(> .mv-photo:not(.plain)) > .mv-blob,
-.mv-build-art:has(> .mv-photo:not(.plain)) > .mv-blob,
-.mv-swipe-art:has(> .mv-photo:not(.plain)) > .mv-blob {
-  display: none;
-}
 .mv-body > .mv-loyalty-row {
   padding-block-start: 24px;
 }
@@ -65,6 +47,19 @@
   background: var(--m-on-band);
   color: var(--m-band);
   font-size: 15px;
+}
+
+/*
+ * Pictures come two ways. A cutout (the product alone) stands on the menu's shapes; a photo with
+ * its own background is always a plain square that it fills, never stretched or framed.
+ */
+.mv-stage:has(> .mv-photo) > .mv-blob,
+.mv-build-art:has(> .mv-photo) > .mv-blob,
+.mv-swipe-art:has(> .mv-photo) > .mv-blob {
+  display: none;
+}
+.menu-view.style-photo .mv-item .mv-photo {
+  border-radius: 24px;
 }
 
 /* ---- The shared top of these styles: the shop centred, search and language at the side ---- */
@@ -238,18 +233,14 @@
   display: none;
 }
 /* A photo with its own background is a framed square instead, with no stand under it. */
-.mv-spin-item:has(.mv-photo:not(.plain)) .mv-podium {
+.mv-spin-item:has(.mv-photo) .mv-podium {
   display: none;
 }
-.menu-view .mv-spin-item:has(.mv-photo:not(.plain)) .mv-spin-art {
-  inset: auto -8% 4%;
+.menu-view .mv-spin-item:has(.mv-photo) .mv-spin-art {
+  inset: auto -6% 2%;
   aspect-ratio: 1;
   overflow: hidden;
-  border-radius: 30px;
-  box-shadow: 0 16px 34px rgb(0 0 0 / 0.2);
-}
-.mv-spin-art .mv-photo.plain {
-  object-position: 50% 100%;
+  border-radius: 24px;
 }
 .mv-spin-item .mv-initial {
   border-radius: 50%;
@@ -356,13 +347,12 @@
   display: none;
 }
 /* A photo with its own background: a rounded square beside the name, not cut by the edge. */
-.menu-view .mv-fold-art:has(.mv-photo:not(.plain)) {
+.menu-view .mv-fold-art:has(.mv-photo) {
   width: 78px;
   height: 78px;
   margin: 0;
   overflow: hidden;
-  border-radius: 22px;
-  box-shadow: 0 6px 16px rgb(0 0 0 / 0.12);
+  border-radius: 20px;
 }
 .mv-fold-body {
   display: grid;
@@ -598,13 +588,12 @@
   position: absolute;
   inset: 0 10% 4%;
 }
-.menu-view .mv-build-art:has(.mv-photo:not(.plain)) {
+.menu-view .mv-build-art:has(.mv-photo) {
   width: min(66%, 250px);
   height: auto;
   aspect-ratio: 1;
   overflow: hidden;
-  border-radius: 28px;
-  box-shadow: 0 16px 34px rgb(0 0 0 / 0.18);
+  border-radius: 24px;
 }
 .menu-view .mv-build h3 {
   padding: 0;
@@ -807,35 +796,32 @@
     linear-gradient(rgb(0 0 0 / 0.5), transparent 24%),
     linear-gradient(transparent 46%, rgb(0 0 0 / 0.82));
 }
-.mv-story-blur {
-  position: absolute;
-  inset: -12%;
-  width: 124%;
-  height: 124%;
-  object-fit: cover;
-  filter: blur(26px) saturate(1.15) brightness(0.62);
-}
 .mv-story-card {
   position: absolute;
-  inset-inline: 0;
-  inset-block-start: 132px;
-  width: min(80%, calc(var(--h, 760px) * 0.4));
-  aspect-ratio: 1;
-  margin-inline: auto;
+  inset: 0 0 auto;
+  height: calc(100% - 190px);
   overflow: hidden;
-  border-radius: 28px;
-  box-shadow: 0 26px 60px rgb(0 0 0 / 0.5);
-  animation: mv-story-card 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.mv-story-card.wide {
-  width: min(88%, calc(var(--h, 760px) * 0.6));
-  aspect-ratio: 16 / 10;
-  inset-block-start: 150px;
+/* The photo melts into the story's color under it, where the name is written. */
+.mv-story-card::after {
+  content: '';
+  position: absolute;
+  inset: 62% 0 0;
+  background: linear-gradient(transparent, var(--m-cover));
 }
-@keyframes mv-story-card {
-  from {
-    transform: translateY(14px) scale(0.96);
-  }
+.mv-story-card .mv-photo {
+  position: absolute;
+  inset: 0;
+}
+.mv-story-name {
+  align-self: flex-start;
+}
+/* Taps between the words still move the story; only the buttons take them. */
+.mv-story-copy {
+  pointer-events: none;
+}
+.mv-story-copy button {
+  pointer-events: auto;
 }
 .mv-story-bg > .mv-blob {
   inset: 18% 8% 30%;
@@ -1050,25 +1036,6 @@
   padding-block-end: 104px;
 }
 
-/*
- * Pictures come three ways and every style shows each one well: a cutout (the product alone),
- * a studio photo on plain white (.plain: the white drops away and it is laid out like a
- * cutout), or a photo with its own background (framed in a rounded square, never stretched).
- */
-.menu-view .mv-photo.plain {
-  box-sizing: border-box;
-  padding: 5%;
-  border-radius: 0 !important;
-  object-fit: contain;
-  mix-blend-mode: multiply;
-}
-/* The shape behind a product shows for a cutout or a studio photo, not behind a framed photo. */
-.mv-stage:has(> .mv-photo:not(.plain)) > .mv-blob,
-.mv-build-art:has(> .mv-photo:not(.plain)) > .mv-blob,
-.mv-swipe-art:has(> .mv-photo:not(.plain)) > .mv-blob {
-  display: none;
-}
-
 /* ---- 🔵 Sidebar ---- */
 .style-sidebar .mv-head {
   padding-inline-start: 100px;
@@ -1159,7 +1126,7 @@
   position: absolute;
   inset: 0;
 }
-.menu-view .mv-card-art:has(.mv-photo:not(.plain)) {
+.menu-view .mv-card-art:has(.mv-photo) {
   align-self: center;
   min-height: 0;
   aspect-ratio: 1;
@@ -1530,11 +1497,8 @@
 }
 
 /* The open item: a framed photo stays square; a studio photo stands on its shape. */
-.menu-view .mv-dialog .mv-stage:has(> .mv-photo:not(.plain)) {
+.menu-view .mv-dialog .mv-stage:has(> .mv-photo) {
   height: auto;
   max-height: min(440px, 56vh);
   aspect-ratio: 1;
-}
-.menu-view .mv-dialog .mv-stage > .mv-photo.plain {
-  padding: 8% 14% 4%;
 }

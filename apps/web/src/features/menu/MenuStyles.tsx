@@ -725,7 +725,7 @@ function StoriesBody({
   const groupName =
     slide.group < 0 ? (ar ? 'العروض' : 'Offers') : menuText(categories[slide.group]!.name, lang);
   const name = item ? menuText(item.name, lang) : offer ? menuText(offer.title, lang) : '';
-  // A photo with its own background, or an offer: sharp in a frame, over a blur of itself.
+  // A photo with its own background, or an offer: it fills the story above the name.
   const photo = offer?.image ?? (item?.image && !item.cutout ? item.image : undefined);
   const marks = item
     ? item.available
@@ -736,14 +736,7 @@ function StoriesBody({
     <div
       ref={root}
       className={'mv-story' + (listCount ? ' with-list' : '')}
-      style={
-        height
-          ? ({
-              height: Math.max(520, height),
-              '--h': Math.max(520, height) + 'px',
-            } as CSSProperties)
-          : undefined
-      }
+      style={height ? { height: Math.max(520, height) } : undefined}
       onPointerDown={() => {
         pressed.current = Date.now();
         setHeld(true);
@@ -755,8 +748,7 @@ function StoriesBody({
       <div className="mv-story-bg" key={slide.key}>
         {photo ? (
           <>
-            <img className="mv-story-blur" src={imageUrl(photo, true)} alt="" />
-            <span className={'mv-story-card' + (offer ? ' wide' : '')}>
+            <span className="mv-story-card">
               <img className="mv-photo" src={imageUrl(photo)} alt="" />
             </span>
           </>

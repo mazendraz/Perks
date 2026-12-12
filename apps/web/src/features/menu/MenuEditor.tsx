@@ -23,9 +23,8 @@ import {
 } from '../merchant-menu-format.js';
 import { FontPicker } from './FontPicker.js';
 import { ItemSheet, type Cutout, type SheetState, type Upload } from './ItemSheet.js';
-import { menuLook, menuStyle, menuThemeStyle } from './menu-theme.js';
+import { menuLook } from './menu-theme.js';
 import { MenuView } from './MenuView.js';
-import { StyleSketch } from './menu-art.js';
 import {
   autoCrop,
   cutOut,
@@ -35,7 +34,8 @@ import {
   uploadPhoto,
   type PickedPhoto,
 } from './PhotoPick.js';
-import { sampleImages, withSampleItems } from './menu-sample.js';
+import { sampleImages, sampleKinds, withSampleItems, type SampleKind } from './menu-sample.js';
+import { LookSettings } from './LookSettings.js';
 import './menu-editor.css';
 
 type Copy = MerchantMenu['title'];
@@ -136,6 +136,9 @@ export function MenuEditor({
   const [state, setState] = useState<MerchantMenuState>();
   const [tab, setTab] = useState<Tab>(draft ? 'look' : 'items');
   const [preview, setPreview] = useState<Language>(lang);
+  // The preview may show sample pictures of each kind, and a smaller or larger phone.
+  const [sample, setSample] = useState<SampleKind | 'mine'>('mine');
+  const [screen, setScreen] = useState<'small' | 'medium' | 'large'>('medium');
   useEffect(() => setPreview(lang), [lang]);
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
@@ -153,7 +156,9 @@ export function MenuEditor({
   const [restored, setRestored] = useState(false);
   const [olderBackup, setOlderBackup] = useState<Backup>();
   const [sheet, setSheet] = useState<SheetState>();
-  const [uploads, setUploads] = useState<Record<string, Upload & { kind: 'item' | 'offer' }>>({});
+  const [uploads, setUploads] = useState<
+    Record<string, Upload & { kind: 'item' | 'offer' | 'hero' }>
+  >({});
   const [photoNote, setPhotoNote] = useState('');
   const [otherNames, setOtherNames] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState(false);
@@ -421,24 +426,32 @@ export function MenuEditor({
       }));
     }
   }
-  function startUpload(id: string, photo: PickedPhoto, kind: 'item' | 'offer' = 'item') {
+  function startUpload(id: string, photo: PickedPhoto, kind: 'item' | 'offer' | 'hero' = 'item') {
+    // A new picture for the first page replaces any still uploading.
+    if (kind === 'hero')
+      setUploads((all) =>
+        Object.fromEntries(Object.entries(all).filter(([, upload]) => upload.kind !== 'hero')),
+      );
     onUploaded.current.set(
       id,
-      kind === 'item'
-        ? (asset) => {
-            setMenu((current) =>
-              withItem(current, id, (item) => ({ ...item, image: asset, cutout: null })),
-            );
-            track(removeBackground(id, asset));
-          }
-        : (asset) =>
-            setMenu((current) => ({
-              ...current,
-              offers: [
-                ...(current.offers ?? []),
-                { id, image: asset, title: blank(), subtitle: blank(), price: null },
-              ],
-            })),
+      kind === 'hero'
+        ? (asset) =>
+            setMenu((current) => ({ ...current, look: { ...current.look, heroImage: asset } }))
+        : kind === 'item'
+          ? (asset) => {
+              setMenu((current) =>
+                withItem(current, id, (item) => ({ ...item, image: asset, cutout: null })),
+              );
+              track(removeBackground(id, asset));
+            }
+          : (asset) =>
+              setMenu((current) => ({
+                ...current,
+                offers: [
+                  ...(current.offers ?? []),
+                  { id, image: asset, title: blank(), subtitle: blank(), price: null },
+                ],
+              })),
     );
     setUploads((all) => ({ ...all, [id]: { ...photo, kind, status: 'uploading' } }));
     track(runUpload(id, photo.base64));
@@ -1145,6 +1158,26 @@ export function MenuEditor({
                 {ar ? '+ العرض بالإنجليزي' : '+ This offer in Arabic'}
               </button>
             )}
+            <label className="me-field">
+              <span>
+                {ar
+                  ? 'لما الزبون يدوس عليه يفتح (اختياري)'
+                  : 'Opens an item when tapped (optional)'}
+              </span>
+              <select
+                value={offer.item ?? ''}
+                onChange={(event) => updateOffer({ ...offer, item: event.target.value || null })}
+              >
+                <option value="">{ar ? 'ولا حاجة' : 'Nothing'}</option>
+                {menu.categories.flatMap((category) =>
+                  category.items.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {menuText(entry.name, lang) || (ar ? 'صنف من غير اسم' : 'Unnamed item')}
+                    </option>
+                  )),
+                )}
+              </select>
+            </label>
             <div className="me-field-row">
               <label className="me-field">
                 <span>{ar ? 'السعر (اختياري)' : 'Price (optional)'}</span>
@@ -1296,49 +1329,16 @@ export function MenuEditor({
           }
         />
       </label>
-      <fieldset className="me-choices me-styles" style={menuThemeStyle(look)}>
-        <legend>{ar ? 'القالب' : 'Template'}</legend>
-        {(
-          [
-            ['photo', 'Photo Menu', ar ? 'صور المنتجات واقفة لوحدها' : 'Products standing out'],
-            ['price', 'Price List', ar ? 'أسعار بس، زي منيو مطبوع' : 'Prices only, like print'],
-            ['picks', 'House Picks', ar ? 'صنف أو عرض كبير على الغلاف' : 'One item on the cover'],
-            [
-              'carousel',
-              'Carousel',
-              ar ? 'اسحب، والصنف المختار يكبر' : 'Swipe; the chosen one grows',
-            ],
-            ['accordion', 'Sections', ar ? 'كل قسم يتفتح على أصنافه' : 'Each section opens up'],
-            [
-              'build',
-              'Build Your Drink',
-              ar ? 'الحجم والإضافات خطوة خطوة' : 'Size and extras, step by step',
-            ],
-            ['stories', 'Stories', ar ? 'الأصناف زي الستوري' : 'Items like stories'],
-            ['sidebar', 'Sidebar', ar ? 'الأقسام ثابتة على الجنب' : 'Sections fixed at the side'],
-            ['explore', 'Explore', ar ? 'شريط صور لكل قسم' : 'A photo row per section'],
-            [
-              'swipe',
-              'Swipe & Pick',
-              ar ? 'كروت تسحبها: يمين تضيف، شمال تعدّي' : 'Cards: right adds, left skips',
-            ],
-          ] as const
-        ).map(([value, label, hint]) => (
-          <label key={value} className="me-choice me-style">
-            <input
-              type="radio"
-              name="menu-layout"
-              checked={menuStyle(menu.layout) === value}
-              onChange={() => setMenu({ ...menu, layout: value })}
-            />
-            <StyleSketch style={value} />
-            <strong>
-              <bdi>{label}</bdi>
-            </strong>
-            <small>{hint}</small>
-          </label>
-        ))}
-      </fieldset>
+      <LookSettings
+        menu={menu}
+        setMenu={setMenu}
+        lang={lang}
+        brand={brand}
+        imageUrl={imageUrl}
+        logoUrl={logoUrl}
+        heroUpload={Object.values(uploads).find((upload) => upload.kind === 'hero')}
+        pickHero={(photo) => startUpload('hero-' + crypto.randomUUID(), photo, 'hero')}
+      />
       <fieldset className="me-choices me-lettering">
         <legend>{ar ? 'الخط' : 'Lettering'}</legend>
         {(
@@ -1557,7 +1557,11 @@ export function MenuEditor({
 
   const view = (
     <MenuView
-      menu={hasItems ? menu : withSampleItems(menu)}
+      menu={
+        hasItems && sample === 'mine'
+          ? menu
+          : withSampleItems(menu, sample === 'mine' ? 'mixed' : sample)
+      }
       lang={preview}
       brand={brand}
       imageUrl={imageUrl}
@@ -1743,7 +1747,55 @@ export function MenuEditor({
                 ? 'أصناف للتجربة بس، مش هتتنشر'
                 : 'Sample items, never published'}
           </p>
-          <div className="me-phone">{view}</div>
+          <div className="me-preview-tools">
+            <label>
+              <span className="sr-only">
+                {ar ? 'الصور في المعاينة' : 'Pictures in the preview'}
+              </span>
+              <select
+                value={hasItems || sample !== 'mine' ? sample : 'mixed'}
+                onChange={(event) => setSample(event.target.value as SampleKind | 'mine')}
+              >
+                {hasItems && <option value="mine">{ar ? 'أصنافي' : 'My items'}</option>}
+                {sampleKinds.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {
+                      {
+                        mixed: ar ? 'تجربة: صور متنوعة' : 'Sample: mixed photos',
+                        cutouts: ar ? 'تجربة: من غير خلفية' : 'Sample: no background',
+                        studio: ar ? 'تجربة: خلفية سادة' : 'Sample: plain backgrounds',
+                        photos: ar ? 'تجربة: صور حقيقية' : 'Sample: real photos',
+                        none: ar ? 'تجربة: من غير صور' : 'Sample: no pictures',
+                      }[kind]
+                    }
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div
+              className="me-screen-sizes"
+              role="group"
+              aria-label={ar ? 'حجم الموبايل' : 'Phone size'}
+            >
+              {(['small', 'medium', 'large'] as const).map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  aria-pressed={screen === size}
+                  onClick={() => setScreen(size)}
+                >
+                  {
+                    {
+                      small: ar ? 'صغير' : 'Small',
+                      medium: ar ? 'وسط' : 'Medium',
+                      large: ar ? 'كبير' : 'Large',
+                    }[size]
+                  }
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className={'me-phone ' + screen}>{view}</div>
         </aside>
       </div>
       {!readOnly && (

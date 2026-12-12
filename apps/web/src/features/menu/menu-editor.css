@@ -1085,3 +1085,272 @@ html:has(.me-bar) .guide-fab {
 .me-thumb img.cutout {
   object-fit: contain;
 }
+
+/* ---- Look: presets, the template gallery, the first page and details ---- */
+.me-look-box {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 1rem;
+  padding: 0.9rem;
+  border: 1px solid #e4e5ec;
+  border-radius: 16px;
+  background: #fff;
+}
+.me-look-box h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.me-look-box > .muted {
+  margin: 0;
+  font-size: 13px;
+}
+.me-look-box .me-choices {
+  margin: 0;
+}
+.me-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 0.5rem;
+}
+.me-preset {
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
+  min-height: 0;
+  padding: 0.6rem;
+  border: 2px solid #e4e5ec;
+  border-radius: 12px;
+  background: #fff;
+  color: #181b38;
+  font-weight: 600;
+  text-align: start;
+}
+.me-preset[aria-pressed='true'] {
+  border-color: #181b38;
+}
+.me-preset-colors {
+  display: flex;
+  width: 100%;
+  height: 26px;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px #0001;
+}
+.me-preset-colors i {
+  flex: 1;
+}
+/* The real menu, shrunk: a 375 × 667 phone at 30%. */
+.me-template-preview {
+  position: relative;
+  display: block;
+  width: 112px;
+  height: 200px;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px #d8d9e5;
+  background: #fff;
+}
+.me-template-screen {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: block;
+  width: 375px;
+  height: 667px;
+  overflow: hidden;
+  transform: scale(0.2987);
+  transform-origin: top left;
+  pointer-events: none;
+}
+[dir='rtl'] .me-template-screen {
+  transform-origin: top right;
+}
+.me-choices.me-styles {
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+}
+.me-choices.me-segment {
+  gap: 0.35rem;
+}
+.me-choices.me-segment legend {
+  width: 100%;
+}
+.me-segment > .me-choice {
+  width: auto;
+  min-height: 40px;
+  padding: 0.35rem 0.8rem;
+  border-width: 1.5px;
+  border-radius: 99px;
+  font-size: 14px;
+}
+.me-segment > .me-choice:has(input:checked) {
+  background: #181b38;
+  color: #fff;
+}
+.me-sections {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.me-sections li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid #e4e5ec;
+  border-radius: 10px;
+}
+.me-sections .me-switch {
+  flex: 1;
+}
+.me-best-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.me-chip-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0 0.7rem;
+  border: 1px solid #d8d9e1;
+  border-radius: 99px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.me-chip-check:has(input:checked) {
+  border-color: #181b38;
+  background: #f1f1f6;
+}
+.me-hero-picture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.me-hero-picture img {
+  width: 120px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 10px;
+}
+/* ---- An item's photo in its frame ---- */
+.me-photo-frame {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+}
+.me-photo-frame .me-choices {
+  margin: 0;
+}
+.me-focus {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.me-focus legend {
+  margin-block-end: 0.3rem;
+  font-size: 13px;
+  font-weight: 600;
+}
+.me-focus-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 120px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 10px;
+  background-size: cover;
+  box-shadow: 0 0 0 1px #d8d9e5;
+}
+.me-focus-grid label {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.me-focus-grid input {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #0004;
+  box-shadow: 0 0 0 1px #0005;
+}
+.me-focus-grid input:checked {
+  background: #fff;
+  box-shadow: 0 0 0 3px #181b38;
+}
+/* ---- The customer's choices for an item ---- */
+.me-group {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 0.4rem 0;
+  padding: 0.7rem;
+  border: 1px solid #e4e5ec;
+  border-radius: 12px;
+}
+.me-group-head {
+  display: flex;
+  gap: 0.4rem;
+}
+.me-group-head input {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.me-group-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  font-size: 14px;
+}
+/* ---- Preview tools: sample pictures and phone sizes ---- */
+.me-preview-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  margin-block-end: 0.5rem;
+}
+.me-preview-tools select {
+  min-height: 34px;
+  font-size: 13px;
+}
+.me-screen-sizes {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 99px;
+  background: #f1f1f4;
+}
+.me-screen-sizes button {
+  min-height: 30px;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: #55586d;
+  font-size: 12px;
+}
+.me-screen-sizes button[aria-pressed='true'] {
+  background: #fff;
+  color: #181b38;
+  box-shadow: 0 1px 2px #0002;
+}
+.me-phone.small {
+  width: 360px;
+}
+.me-phone.large {
+  width: 414px;
+}
+@media (min-width: 1100px) {
+  .me-columns:has(.me-phone.large) {
+    grid-template-columns: minmax(0, 1fr) 416px;
+  }
+}

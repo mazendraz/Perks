@@ -14,7 +14,7 @@ import {
 } from '../merchant-menu-format.js';
 import { Icon } from '../../../../../packages/ui/src/Icon.js';
 import { tagNames } from './CustomerList.js';
-import { OptionRows } from './OptionRows.js';
+import { GroupRows, OptionRows } from './OptionRows.js';
 import { PhotoPick, type PendingPhoto, type PickedPhoto } from './PhotoPick.js';
 
 export type SheetState =
@@ -149,9 +149,11 @@ export function ItemSheet({
 
   const add = (more: boolean) => {
     const cents = draft.sizes?.length ? draft.price : parsePrice(draftPrice);
-    const unnamed = [...(draft.sizes ?? []), ...(draft.extras ?? [])].some(
-      (option) => !menuText(option.name, lang),
-    );
+    const unnamed = [
+      ...(draft.sizes ?? []),
+      ...(draft.extras ?? []),
+      ...(draft.groups ?? []).flatMap((group) => [group, ...group.options]),
+    ].some((option) => !menuText(option.name, lang));
     if (!menuText(draft.name, lang) || cents === undefined || unnamed) {
       setTried(true);
       dialog.current
@@ -253,6 +255,60 @@ export function ItemSheet({
                         ? 'الخلفية ماتشالتش. جرّب تاني.'
                         : 'The background wasn’t removed. Try again.'}
                 </small>
+              )}
+            </div>
+          )}
+          {image && !cutoutId && !framing && (
+            <div className="me-photo-frame">
+              <fieldset className="me-choices me-segment">
+                <legend>{ar ? 'الصورة في إطارها' : 'In its frame'}</legend>
+                {(
+                  [
+                    ['auto', ar ? 'تلقائي' : 'Automatic'],
+                    ['fit', ar ? 'كلها' : 'Whole'],
+                    ['fill', ar ? 'تملاه' : 'Fill'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <label key={value} className="me-choice">
+                    <input
+                      type="radio"
+                      name={'item-fit-' + item.id}
+                      checked={(item.fit ?? 'auto') === value}
+                      onChange={() =>
+                        update({ ...item, fit: value === 'auto' ? undefined : value })
+                      }
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </fieldset>
+              {item.fit !== 'fit' && (
+                <fieldset className="me-focus">
+                  <legend>{ar ? 'لو اتقصت، الجزء المهم' : 'If cropped, keep in view'}</legend>
+                  <div className="me-focus-grid" style={{ backgroundImage: `url(${photo})` }}>
+                    {[0, 50, 100].flatMap((y) =>
+                      [0, 50, 100].map((x) => {
+                        const on = (item.focus?.x ?? 50) === x && (item.focus?.y ?? 50) === y;
+                        return (
+                          <label key={x + '-' + y}>
+                            <input
+                              type="radio"
+                              name={'item-focus-' + item.id}
+                              checked={on}
+                              aria-label={`${x}% ${y}%`}
+                              onChange={() =>
+                                update({
+                                  ...item,
+                                  focus: x === 50 && y === 50 ? undefined : { x, y },
+                                })
+                              }
+                            />
+                          </label>
+                        );
+                      }),
+                    )}
+                  </div>
+                </fieldset>
               )}
             </div>
           )}
@@ -377,7 +433,7 @@ export function ItemSheet({
               checked={!!item.featured}
               onChange={(event) => update({ ...item, featured: event.target.checked })}
             />
-            <span>{ar ? 'على غلاف House Picks' : 'On the House Picks cover'}</span>
+            <span>{ar ? 'الصنف المميز في House Picks' : 'Featured in House Picks'}</span>
           </label>
         </div>
 
@@ -389,6 +445,7 @@ export function ItemSheet({
           both={showOther}
           update={update}
         />
+        <GroupRows item={item} lang={lang} both={showOther} update={update} />
         {!isNew && errorFor(`item-${item.id}-options`) && (
           <small className="me-error">{errorFor(`item-${item.id}-options`)}</small>
         )}

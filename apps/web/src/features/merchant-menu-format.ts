@@ -1,4 +1,5 @@
 import type { Language } from '../../../../packages/contracts/src/index.js';
+import { menuSections } from '../../../../packages/contracts/src/merchant-menu.js';
 import type {
   MenuItem,
   MenuOffer,
@@ -129,11 +130,15 @@ export function menuProblems(
           summary: `${label}: ${problem}`,
         });
       if (
-        [...(item.sizes ?? []), ...(item.extras ?? [])].some(
-          (option) => !menuText(option.name, lang),
-        )
+        [
+          ...(item.sizes ?? []),
+          ...(item.extras ?? []),
+          ...(item.groups ?? []).flatMap((group) => [group, ...group.options]),
+        ].some((option) => !menuText(option.name, lang))
       ) {
-        const message = ar ? 'فيه حجم أو إضافة من غير اسم.' : 'A size or extra has no name.';
+        const message = ar
+          ? 'فيه حجم أو اختيار أو إضافة من غير اسم.'
+          : 'A size, choice or extra has no name.';
         problems.push({
           field: `item-${item.id}-options`,
           message,
@@ -181,6 +186,11 @@ function tidy(value: unknown): string {
           ([key, entry]) =>
             entry != null &&
             !(Array.isArray(entry) && !entry.length) &&
+            !(
+              typeof entry === 'object' &&
+              !Array.isArray(entry) &&
+              !Object.values(entry as object).some((part) => part != null)
+            ) &&
             !(key === 'featured' && entry === false) &&
             !(key === 'autoplay' && entry === true) &&
             !(key === 'lettering' && entry === 'style'),
@@ -241,7 +251,15 @@ export function countChanges(draft: MerchantMenu, live: MerchantMenu | null) {
     if (kept.some((item, index) => item.id !== order[index]!.id)) changes++;
   }
   diff(draft.offers ?? [], live.offers ?? [], (a, b) => tidy(a) === tidy(b));
-  for (const key of ['title', 'description', 'layout', 'hero', 'theme', 'lettering'] as const)
+  for (const key of [
+    'title',
+    'description',
+    'layout',
+    'hero',
+    'theme',
+    'lettering',
+    'look',
+  ] as const)
     if (tidy({ [key]: draft[key] }) !== tidy({ [key]: live[key] })) changes++;
   if ((draft.autoplay ?? true) !== (live.autoplay ?? true)) changes++;
   return changes;
@@ -269,27 +287,100 @@ export const offerState = (offer: MenuOffer, today = localDay()) =>
       ? 'later'
       : 'live';
 
-/** An item the customer put in "My list": a chosen size, extras, and how many. */
-export type ListLine = { item: string; size: number; extras: number[]; count: number };
-export function linePrice(item: MenuItem, line: Pick<ListLine, 'size' | 'extras'>) {
+/**
+ * An item the customer put in their order: a size, one list of picked options per choice group
+ * (in the item's group order), extras, how many, and an optional note.
+ */
+export type ListLine = {
+  item: string;
+  size: number;
+  extras: number[];
+  count: number;
+  choices?: number[][];
+  note?: string;
+};
+export function linePrice(
+  item: MenuItem,
+  line: Pick<ListLine, 'size' | 'extras'> & Pick<Partial<ListLine>, 'choices'>,
+) {
   return (
     (item.sizes?.[line.size]?.price ?? item.price) +
-    line.extras.reduce((total, index) => total + (item.extras?.[index]?.price ?? 0), 0)
+    line.extras.reduce((total, index) => total + (item.extras?.[index]?.price ?? 0), 0) +
+    (item.groups ?? []).reduce(
+      (total, group, at) =>
+        total +
+        (line.choices?.[at] ?? []).reduce(
+          (sum, index) => sum + (group.options[index]?.price ?? 0),
+          0,
+        ),
+      0,
+    )
   );
 }
+const choiceKey = (line: ListLine) =>
+  [
+    line.item,
+    line.size,
+    line.extras.join(),
+    (line.choices ?? []).map((c) => c.join()).join('|'),
+    line.note?.trim() ?? '',
+  ].join('/');
 /** The same choice twice is one line with a higher count. */
 export function addLine(list: ListLine[], line: ListLine): ListLine[] {
-  const same = list.findIndex(
-    (entry) =>
-      entry.item === line.item &&
-      entry.size === line.size &&
-      entry.extras.join() === line.extras.join(),
-  );
+  const key = choiceKey(line);
+  const same = list.findIndex((entry) => choiceKey(entry) === key);
   return same < 0
     ? [...list, line]
     : list.map((entry, index) =>
         index === same ? { ...entry, count: Math.min(99, entry.count + line.count) } : entry,
       );
+}
+/** Whether a saved line still fits the item as the menu now has it. */
+export function lineFits(item: MenuItem | undefined, line: ListLine) {
+  if (!item?.available || line.count < 1) return false;
+  if (item.sizes ? !item.sizes[line.size] : line.size !== 0) return false;
+  if (!line.extras.every((extra) => item.extras?.[extra])) return false;
+  const groups = item.groups ?? [];
+  return groups.every((group, at) => {
+    const picked = line.choices?.[at] ?? [];
+    return (
+      picked.every((index) => group.options[index]) &&
+      (!group.required || picked.length > 0) &&
+      (group.multiple ? picked.length <= (group.max ?? group.options.length) : picked.length <= 1)
+    );
+  });
+}
+/** Anything the customer chose for an item, in words, for the order and the cashier. */
+export function lineChoices(item: MenuItem, line: ListLine, lang: Language) {
+  return [
+    item.sizes?.[line.size],
+    ...(item.groups ?? []).flatMap((group, at) =>
+      (line.choices?.[at] ?? []).map((index) => group.options[index]),
+    ),
+    ...line.extras.map((extra) => item.extras?.[extra]),
+  ].flatMap((entry) => (entry ? [menuText(entry.name, lang)] : []));
+}
+/** Something to choose first: a size, a choice group or extras. */
+export const hasChoices = (item: MenuItem) =>
+  !!(item.sizes?.length || item.extras?.length || item.groups?.length);
+
+/** The first page's sections in the owner's order; any the owner never placed come last, on. */
+export function homeSections(menu: MerchantMenu) {
+  const placed = menu.look?.sections ?? [];
+  return [
+    ...placed,
+    ...menuSections
+      .filter((kind) => !placed.some((entry) => entry.kind === kind))
+      .map((kind) => ({ kind, on: true })),
+  ];
+}
+/** Best sellers: the owner's picks, else the items marked as best sellers. Available only. */
+export function bestSellers(menu: MerchantMenu) {
+  const all = menu.categories.flatMap((category) => category.items);
+  const picked = menu.look?.best?.length
+    ? menu.look.best.flatMap((id) => all.filter((item) => item.id === id))
+    : all.filter((item) => item.tags?.includes('best'));
+  return picked.filter((item) => item.available).slice(0, 12);
 }
 
 /** "ختم واحد", "ختمين", "3 أختام", "11 ختم" / "1 stamp", "3 stamps". */

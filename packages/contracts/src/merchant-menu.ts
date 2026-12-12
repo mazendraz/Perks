@@ -41,6 +41,37 @@ export const menuOptionSchema = z
 /** A product photo: an image the shop uploaded, cropped square by the editor. */
 const photo = z.uuid().nullable().optional();
 
+/**
+ * How a photo sits in its frame. `fit` shows all of it on its own background color, `fill` covers
+ * the frame (cropping around `focus`), `auto` decides from the photo: plain studio backgrounds
+ * fit, photographs with a scene fill.
+ */
+export const imageFits = ['auto', 'fit', 'fill'] as const;
+export type ImageFit = (typeof imageFits)[number];
+/** The point of the photo that stays in view when it is cropped, in percent from the top left. */
+const focus = z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) }).strict();
+
+/**
+ * A choice the customer makes beyond size and extras: milk, sugar, ice, a sauce, a side. The
+ * shop names it and its options; nothing about coffee is assumed. Option prices are added.
+ */
+export const menuGroupSchema = z
+  .object({
+    id: z.uuid(),
+    name: z
+      .object({ ar: z.string().trim().max(40), en: z.string().trim().max(40) })
+      .strict()
+      .refine((value) => Boolean(value.ar || value.en)),
+    /** Several options at once (toppings) instead of one (milk). */
+    multiple: z.boolean(),
+    /** The customer must choose before adding the item. */
+    required: z.boolean(),
+    /** With several options, at most this many. */
+    max: z.number().int().min(1).max(10).optional(),
+    options: z.array(menuOptionSchema).min(2).max(10),
+  })
+  .strict();
+
 export const menuItemSchema = z
   .object({
     id: z.uuid(),
@@ -55,6 +86,10 @@ export const menuItemSchema = z
     sizes: z.array(menuOptionSchema).min(2).max(5).optional(),
     extras: z.array(menuOptionSchema).min(1).max(10).optional(),
     tags: z.array(z.enum(menuTags)).max(4).optional(),
+    /** Choices between size and extras, in the order the customer meets them. */
+    groups: z.array(menuGroupSchema).max(6).optional(),
+    fit: z.enum(imageFits).optional(),
+    focus: focus.optional(),
     /** The cover of the "House Picks" style. */
     featured: z.boolean().optional(),
   })
@@ -70,6 +105,8 @@ export const menuOfferSchema = z
     price: price.nullable().optional(),
     startsOn: day.nullable().optional(),
     endsOn: day.nullable().optional(),
+    /** The item the offer opens, when it is about one. */
+    item: z.uuid().nullable().optional(),
   })
   .strict()
   .refine((offer) => !offer.startsOn || !offer.endsOn || offer.startsOn <= offer.endsOn, {
@@ -80,6 +117,43 @@ export const menuOfferSchema = z
 /** This menu only: other colors or font than the shop identity. Absent means "follow the shop". */
 export const menuThemeSchema = z
   .object({ primary: color, accent: color, surface: color, font: brandFont })
+  .strict();
+
+/** The parts of the menu's first page, in the owner's order. */
+export const menuSections = ['offers', 'best', 'categories', 'loyalty'] as const;
+export type MenuSection = (typeof menuSections)[number];
+
+/**
+ * How the menu is laid out beyond its template. Every field is optional: a menu saved before any
+ * of them existed looks as it did, and the defaults below are the ones the menu uses.
+ */
+export const menuLookSchema = z
+  .object({
+    /** A starting point the owner picked; only shown back in the editor. */
+    preset: z.string().max(20).optional(),
+    /** Open on the menu's first page, or straight on the template's browsing. Default browse. */
+    start: z.enum(['home', 'browse']).optional(),
+    sections: z
+      .array(z.object({ kind: z.enum(menuSections), on: z.boolean() }).strict())
+      .max(menuSections.length)
+      .optional(),
+    /** Best sellers chosen by the owner; else the items marked "best seller". */
+    best: z.array(z.uuid()).max(12).optional(),
+    hero: z.enum(['compact', 'tall', 'image']).optional(),
+    heroImage: z.uuid().nullable().optional(),
+    logo: z.enum(['small', 'medium', 'large']).optional(),
+    /** Sections shown by their icon, their first photo, or their name alone. */
+    categories: z.enum(['icons', 'photos', 'text']).optional(),
+    fit: z.enum(imageFits).optional(),
+    ratio: z.enum(['square', 'portrait', 'landscape']).optional(),
+    radius: z.enum(['sharp', 'soft', 'round']).optional(),
+    density: z.enum(['comfortable', 'compact']).optional(),
+    /** How an item opens to be chosen. Build Your Drink always goes step by step. */
+    customize: z.enum(['sheet', 'page', 'steps']).optional(),
+    offers: z.enum(['slides', 'cards']).optional(),
+    /** Let customers write a note on an item ("no sugar, please"). */
+    notes: z.boolean().optional(),
+  })
   .strict();
 
 export const merchantMenuSchema = z
@@ -123,11 +197,15 @@ export const merchantMenuSchema = z
     /** Turn the hero slides every 5 seconds. On unless the owner turns it off. */
     autoplay: z.boolean().optional(),
     theme: menuThemeSchema.nullable().optional(),
+    look: menuLookSchema.optional(),
   })
   .strict()
   .superRefine(({ categories, offers = [] }, ctx) => {
     const ids = [
-      ...categories.flatMap((category) => [category.id, ...category.items.map((item) => item.id)]),
+      ...categories.flatMap((category) => [
+        category.id,
+        ...category.items.flatMap((item) => [item.id, ...(item.groups ?? []).map((g) => g.id)]),
+      ]),
       ...offers.map((offer) => offer.id),
     ];
     const items = categories.reduce((total, category) => total + category.items.length, 0);
@@ -150,6 +228,7 @@ export function menuImageIds(menu: MerchantMenu) {
         ),
       ),
       ...(menu.offers ?? []).map((offer) => offer.image),
+      ...(menu.look?.heroImage ? [menu.look.heroImage] : []),
     ]),
   ];
 }
@@ -159,6 +238,8 @@ export type MenuItem = z.infer<typeof menuItemSchema>;
 export type MenuOption = z.infer<typeof menuOptionSchema>;
 export type MenuOffer = z.infer<typeof menuOfferSchema>;
 export type MenuTheme = z.infer<typeof menuThemeSchema>;
+export type MenuGroup = z.infer<typeof menuGroupSchema>;
+export type MenuLook = z.infer<typeof menuLookSchema>;
 /** The shop identity a menu follows unless it has its own theme. */
 export type MenuBrand = {
   name: string;

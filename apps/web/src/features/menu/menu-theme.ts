@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { brandFontInfo, type BrandFont } from '../../../../../packages/contracts/src/branding.js';
 import type {
   MenuBrand,
+  MenuLook as MenuLookSettings,
   MerchantMenu,
 } from '../../../../../packages/contracts/src/merchant-menu.js';
 
@@ -93,37 +94,31 @@ export const menuStyle = (layout: MerchantMenu['layout']): MenuStyle =>
 export const classicStyle = (style: MenuStyle): style is 'photo' | 'price' | 'picks' =>
   style === 'photo' || style === 'price' || style === 'picks';
 
-/** Bold and round, for the playful styles. */
-const rounded = {
-  heading: "'Menu Baloo', system-ui, sans-serif",
-  body: "'Menu Figtree', 'Menu Baloo', system-ui, sans-serif",
+/** A book serif for names, a clean sans for the rest; Arabic in IBM Plex Sans Arabic. */
+const modern = {
+  heading: "'Menu Newsreader', 'Menu Plex', Georgia, serif",
+  body: "'Menu Figtree', 'Menu Plex', system-ui, sans-serif",
 };
-/** A book serif for names over a plain sans, for the photo-led styles. */
-const bookish = {
+/** The printed-menu styles: Arabic names in Amiri, a naskh drawn for books. */
+const editorial = {
   heading: "'Menu Newsreader', 'Menu Amiri', Georgia, serif",
-  body: "'Menu Figtree', 'Menu Baloo', system-ui, sans-serif",
+  body: "'Menu Figtree', 'Menu Plex', system-ui, sans-serif",
 };
 /** Lettering drawn for each style; Arabic letters come from the second family. */
 const lettering: Record<MenuStyle, { heading: string; body: string }> = {
-  photo: {
-    heading: "'Menu Baloo', system-ui, sans-serif",
-    body: "'Menu Figtree', 'Menu Baloo', system-ui, sans-serif",
-  },
+  photo: modern,
   price: {
     heading: "'Menu Newsreader', 'Menu Amiri', Georgia, serif",
     body: "'Menu Newsreader', 'Menu Amiri', Georgia, serif",
   },
-  picks: {
-    heading: "'Menu Newsreader', 'Menu Aref Ruqaa', Georgia, serif",
-    body: "'Menu Figtree', 'Menu Baloo', system-ui, sans-serif",
-  },
-  carousel: rounded,
-  accordion: rounded,
-  build: rounded,
-  swipe: rounded,
-  stories: bookish,
-  sidebar: bookish,
-  explore: bookish,
+  picks: editorial,
+  carousel: modern,
+  accordion: modern,
+  build: modern,
+  stories: editorial,
+  sidebar: modern,
+  explore: editorial,
+  swipe: modern,
 };
 
 /** `color`, darkened only as far as white text needs. */
@@ -241,3 +236,76 @@ export function paletteFromPixels(pixels: Uint8ClampedArray): [string, string, s
     (luminance(primary) < 0.3 ? mix(primary, '#ffffff', 0.55) : mix(primary, '#000000', 0.45));
   return [primary, accent, mix(primary, '#ffffff', 0.93)];
 }
+
+/** The layout choices of a menu as CSS variables: corners, spacing and the photo frame shape. */
+export function lookStyle(look: MenuLookSettings = {}): CSSProperties {
+  const radius = { sharp: [6, 4, 3], soft: [18, 14, 10], round: [28, 22, 16] }[
+    look.radius ?? 'soft'
+  ];
+  const compact = look.density === 'compact';
+  return {
+    '--m-r-lg': radius[0] + 'px',
+    '--m-r-md': radius[1] + 'px',
+    '--m-r-sm': radius[2] + 'px',
+    '--m-gap': compact ? '10px' : '14px',
+    '--m-pad': compact ? '12px' : '16px',
+    '--m-ratio': { square: '1 / 1', portrait: '4 / 5', landscape: '4 / 3' }[look.ratio ?? 'square'],
+  } as CSSProperties;
+}
+
+/** Ready-made starting points: colors, font and layout that go together. */
+export const menuPresets: {
+  id: string;
+  name: { ar: string; en: string };
+  theme: MenuLook | null;
+  look: MenuLookSettings;
+}[] = [
+  {
+    id: 'cafe',
+    name: { ar: 'كافيه دافي', en: 'Warm café' },
+    theme: { primary: '#382319', accent: '#896B55', surface: '#FAF7F0', font: 'plex' },
+    look: { radius: 'soft', density: 'comfortable', ratio: 'square', hero: 'tall', start: 'home' },
+  },
+  {
+    id: 'espresso',
+    name: { ar: 'إسبريسو غامق', en: 'Dark espresso' },
+    theme: { primary: '#E7D8C5', accent: '#C9A27E', surface: '#261812', font: 'plex' },
+    look: {
+      radius: 'soft',
+      density: 'comfortable',
+      ratio: 'portrait',
+      hero: 'compact',
+      start: 'browse',
+    },
+  },
+  {
+    id: 'clean',
+    name: { ar: 'أبيض بسيط', en: 'Clean white' },
+    theme: { primary: '#1F1F1F', accent: '#B08D57', surface: '#FFFFFF', font: 'plex' },
+    look: {
+      radius: 'sharp',
+      density: 'compact',
+      ratio: 'square',
+      hero: 'compact',
+      start: 'browse',
+    },
+  },
+  {
+    id: 'garden',
+    name: { ar: 'أخضر هادي', en: 'Garden green' },
+    theme: { primary: '#2F4A32', accent: '#C9A96E', surface: '#F4F1E8', font: 'plex' },
+    look: {
+      radius: 'round',
+      density: 'comfortable',
+      ratio: 'landscape',
+      hero: 'tall',
+      start: 'home',
+    },
+  },
+  {
+    id: 'brand',
+    name: { ar: 'هوية المحل', en: 'Shop identity' },
+    theme: null,
+    look: {},
+  },
+];

@@ -1,3 +1,5 @@
+import type { MenuStyle } from './menu-theme.js';
+
 /** The drawn parts of the menu styles. All take their colors from the --m-* variables. */
 const hidden = { 'aria-hidden': true, focusable: false } as const;
 
@@ -112,8 +114,26 @@ const icons = {
   close: 'M6 6l14 14M20 6 6 20',
   plus: 'M13 5v16M5 13h16',
   minus: 'M5 13h16',
+  chevron: 'M7 10l6 6 6-6',
+  arrow: 'M5 13h16M15 7l6 6-6 6',
+  back: 'M16 6l-7 7 7 7',
+  grid: 'M5 5h6v6H5zM15 5h6v6h-6zM5 15h6v6H5zM15 15h6v6h-6z',
+  check: 'M6 13.500l4.500 4.500L20 8',
+  heart:
+    'M13 21S4 15.500 4 9.500A4.500 4.500 0 0 1 13 7.500a4.500 4.500 0 0 1 9 2C22 15.500 13 21 13 21z',
+  undo: 'M9 6 5 10l4 4M5 10h10a5 5 0 0 1 0 10h-3',
+  bag: 'M6 9h14l-1 13H7zM9.500 9V7.500a3.500 3.500 0 0 1 7 0V9',
+  cold: 'M6.500 10h13M8 10l1.400 12h7.200L18 10M8.500 10c0-3 2-4.500 4.500-4.500S17.500 7 17.500 10M13 5.500 15 2h3',
+  hot: 'M5 12h13v5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5zM18 13.500h1.500a2.500 2.500 0 0 1 0 5H18M9 3.500c-1 1.500 1 2.500 0 4M13 3.500c-1 1.500 1 2.500 0 4',
+  leaf: 'M5 21C5 11 10 5 21 5c0 11-6 16-16 16zM5 21l9-9',
+  bakery: 'M3 16c2-6 6-9 10-9s8 3 10 9l-4 2-2-5-4 6-4-6-2 5z',
+  fruit: 'M13 9a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13M13 9c0-3 2-4.500 4.500-4.500',
+  food: 'M4 13a9 6 0 0 1 18 0zM3.500 16.500h19M5 20h16',
+  dessert: 'M4 21h18v-8L4 9zM4 15l18 2M13 7V4',
+  star: 'M13 4l2.700 5.600 6.100.800-4.500 4.200 1.100 6.100L13 17.800 7.600 20.700l1.100-6.100-4.500-4.200 6.100-.800z',
 } as const;
-export const MenuIcon = ({ name, size = 24 }: { name: keyof typeof icons; size?: number }) => (
+export type MenuIconName = keyof typeof icons;
+export const MenuIcon = ({ name, size = 24 }: { name: MenuIconName; size?: number }) => (
   <svg
     {...hidden}
     width={size}
@@ -130,7 +150,7 @@ export const MenuIcon = ({ name, size = 24 }: { name: keyof typeof icons; size?:
 );
 
 /** A small drawing of a style in the shop's colors, for the template picker. */
-export const StyleSketch = ({ style }: { style: 'photo' | 'price' | 'picks' }) => (
+export const StyleSketch = ({ style }: { style: MenuStyle }) => (
   <svg {...hidden} className="me-sketch" viewBox="0 0 90 120">
     <rect width="90" height="120" rx="8" fill="var(--m-surface)" />
     {style === 'photo' && (
@@ -177,6 +197,164 @@ export const StyleSketch = ({ style }: { style: 'photo' | 'price' | 'picks' }) =
           d="M32 73h28M32 100h22"
         />
         <path fill="var(--m-blob-1)" d="M13 65h12l-2 16h-8zM13 92h12l-2 16h-8z" />
+      </>
+    )}
+    {style === 'carousel' && (
+      <>
+        <rect x="22" y="8" width="20" height="8" rx="4" fill="var(--m-band)" />
+        <rect x="48" y="8" width="20" height="8" rx="4" fill="var(--m-card)" />
+        <path fill="var(--m-blob-1)" d="M2 40h12l-2 22H4zM76 40h12l-2 22h-8z" />
+        <ellipse cx="45" cy="70" rx="22" ry="6" fill="var(--m-blob-2)" />
+        <path fill="var(--m-cover)" d="M33 28h24l-4 40H37z" />
+        <path stroke="var(--m-text)" strokeWidth="5" strokeLinecap="round" d="M26 86h38" />
+        <rect x="32" y="93" width="26" height="7" rx="3.5" fill="var(--m-band)" />
+        <rect x="18" y="106" width="54" height="9" rx="4.5" fill="var(--m-band)" />
+      </>
+    )}
+    {style === 'accordion' && (
+      <>
+        <path stroke="var(--m-heading-ink)" strokeWidth="6" strokeLinecap="round" d="M24 13h42" />
+        <rect x="6" y="24" width="78" height="44" rx="7" fill="var(--m-pastel-1)" />
+        <rect x="10" y="38" width="70" height="26" rx="5" fill="var(--m-card)" />
+        <path
+          stroke="var(--m-text)"
+          strokeWidth="3"
+          strokeLinecap="round"
+          d="M12 31h24M24 46h26M24 56h20"
+        />
+        <path fill="var(--m-blob-1)" d="M14 43h7l-1 8h-5zM14 53h7l-1 8h-5z" />
+        <rect x="6" y="72" width="78" height="13" rx="6" fill="var(--m-pastel-2)" />
+        <rect x="6" y="88" width="78" height="13" rx="6" fill="var(--m-pastel-3)" />
+        <rect x="6" y="104" width="78" height="13" rx="6" fill="var(--m-pastel-4)" />
+      </>
+    )}
+    {style === 'build' && (
+      <>
+        <path stroke="var(--m-line)" strokeWidth="2" d="M20 12h50" />
+        <circle cx="20" cy="12" r="5" fill="var(--m-band)" />
+        <circle cx="45" cy="12" r="5" fill="var(--m-band)" />
+        <circle
+          cx="70"
+          cy="12"
+          r="5"
+          fill="var(--m-surface)"
+          stroke="var(--m-text)"
+          strokeWidth="1.5"
+        />
+        <path fill="var(--m-cover)" d="M33 24h24l-4 36H37z" />
+        <path stroke="var(--m-text)" strokeWidth="5" strokeLinecap="round" d="M28 70h34" />
+        <rect
+          x="8"
+          y="80"
+          width="22"
+          height="20"
+          rx="4"
+          fill="none"
+          stroke="var(--m-text)"
+          strokeWidth="1.5"
+        />
+        <rect x="34" y="80" width="22" height="20" rx="4" fill="var(--m-band)" />
+        <rect
+          x="60"
+          y="80"
+          width="22"
+          height="20"
+          rx="4"
+          fill="none"
+          stroke="var(--m-text)"
+          strokeWidth="1.5"
+        />
+        <rect x="8" y="106" width="74" height="9" rx="4.5" fill="var(--m-band)" />
+      </>
+    )}
+    {style === 'stories' && (
+      <>
+        <rect width="90" height="120" rx="8" fill="var(--m-cover)" />
+        <path stroke="#fff" strokeWidth="2" strokeLinecap="round" d="M8 6h20M34 6h20M60 6h22" />
+        <path stroke="#fff" strokeOpacity=".4" strokeWidth="2" strokeLinecap="round" d="M60 6h22" />
+        <path fill="var(--m-blob-2)" d="M30 26h30l-5 50H35z" />
+        <path stroke="#fff" strokeWidth="6" strokeLinecap="round" d="M10 88h40" />
+        <path stroke="#fff" strokeWidth="3" strokeLinecap="round" d="M10 97h18" />
+        <rect x="8" y="105" width="56" height="10" rx="5" fill="#fff" />
+        <circle cx="76" cy="110" r="6" fill="none" stroke="#fff" strokeWidth="1.5" />
+      </>
+    )}
+    {style === 'sidebar' && (
+      <>
+        <path fill="var(--m-band)" d="M8 0H22V120H8a8 8 0 0 1-8-8V8a8 8 0 0 1 8-8Z" />
+        <rect x="3" y="10" width="16" height="16" rx="4" fill="var(--m-surface)" />
+        <circle cx="11" cy="38" r="3" fill="var(--m-on-band)" />
+        <circle cx="11" cy="52" r="3" fill="var(--m-on-band)" />
+        <circle cx="11" cy="66" r="3" fill="var(--m-on-band)" />
+        <rect x="27" y="8" width="58" height="28" rx="10" fill="var(--m-pastel-1)" />
+        <rect x="27" y="40" width="58" height="28" rx="10" fill="var(--m-pastel-2)" />
+        <rect x="27" y="72" width="58" height="28" rx="10" fill="var(--m-pastel-3)" />
+        <path fill="var(--m-cover)" d="M31 13h12l-2 18h-8zM31 45h12l-2 18h-8zM31 77h12l-2 18h-8z" />
+        <path
+          stroke="var(--m-text)"
+          strokeWidth="3"
+          strokeLinecap="round"
+          d="M50 17h28M50 49h24M50 81h28"
+        />
+        <rect
+          x="27"
+          y="106"
+          width="58"
+          height="9"
+          rx="4.5"
+          fill="none"
+          stroke="var(--m-band)"
+          strokeWidth="1.5"
+        />
+      </>
+    )}
+    {style === 'explore' && (
+      <>
+        <path stroke="var(--m-heading-ink)" strokeWidth="6" strokeLinecap="round" d="M8 12h34" />
+        <rect
+          x="6"
+          y="20"
+          width="78"
+          height="9"
+          rx="4.5"
+          fill="var(--m-card)"
+          stroke="var(--m-line)"
+        />
+        <path stroke="var(--m-text)" strokeWidth="3" strokeLinecap="round" d="M8 39h28" />
+        <rect x="6" y="44" width="64" height="30" rx="6" fill="var(--m-blob-1)" />
+        <rect x="6" y="66" width="64" height="8" rx="3" fill="var(--m-cover)" />
+        <rect x="74" y="44" width="16" height="30" rx="6" fill="var(--m-blob-2)" />
+        <path stroke="var(--m-text)" strokeWidth="3" strokeLinecap="round" d="M8 85h24" />
+        <rect x="6" y="90" width="64" height="26" rx="6" fill="var(--m-blob-2)" />
+        <rect x="74" y="90" width="16" height="26" rx="6" fill="var(--m-blob-1)" />
+      </>
+    )}
+    {style === 'swipe' && (
+      <>
+        <rect x="22" y="8" width="20" height="7" rx="3.5" fill="var(--m-band)" />
+        <rect x="48" y="8" width="20" height="7" rx="3.5" fill="var(--m-card)" />
+        <rect
+          x="16"
+          y="24"
+          width="58"
+          height="72"
+          rx="9"
+          fill="var(--m-blob-2)"
+          transform="rotate(-6 45 60)"
+        />
+        <rect
+          x="16"
+          y="22"
+          width="58"
+          height="72"
+          rx="9"
+          fill="var(--m-card)"
+          stroke="var(--m-line)"
+        />
+        <path fill="var(--m-cover)" d="M35 30h20l-3 38H38z" />
+        <path stroke="var(--m-text)" strokeWidth="4" strokeLinecap="round" d="M26 80h30" />
+        <circle cx="28" cy="107" r="8" fill="var(--m-card)" stroke="var(--m-line)" />
+        <circle cx="62" cy="107" r="8" fill="var(--m-band)" />
       </>
     )}
   </svg>

@@ -5,6 +5,8 @@ import {
   contrast,
   legibleOn,
   menuLook,
+  menuStyle,
+  menuStyles,
   menuThemeStyle,
   paletteFromPixels,
   readableOn,
@@ -255,4 +257,30 @@ test('offers show only between their dates, and a bad offer price blocks saving'
     false,
     'at most 5 offers',
   );
+});
+
+test('the soft panels of the newer styles keep their text readable', () => {
+  for (const primary of ['#ffffff', '#ffe600', '#ff2d55', '#1336e8', '#000000'])
+    for (const surface of ['#ffffff', '#fbf5ee', '#15161f', '#ffd1dc', primary]) {
+      const style = menuThemeStyle({
+        primary,
+        accent: '#ffb300',
+        surface,
+        font: 'cairo',
+      }) as Record<string, string>;
+      for (const at of [1, 2, 3, 4]) {
+        const panel = style['--m-pastel-' + at]!;
+        const label = [primary, surface, at].join(' ');
+        assert.ok(contrast(style['--m-text']!, panel) >= 7, label);
+        assert.ok(contrast(style['--m-pastel-ink']!, panel) >= 3, label + ' names');
+      }
+    }
+});
+
+test('every style can be saved and shows as itself', () => {
+  for (const layout of menuStyles) {
+    const menu = merchantMenuSchema.parse({ ...base(), layout });
+    assert.equal(menuStyle(menu.layout), layout);
+  }
+  assert.equal(merchantMenuSchema.safeParse({ ...base(), layout: 'wheel' }).success, false);
 });

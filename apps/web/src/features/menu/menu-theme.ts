@@ -73,11 +73,36 @@ export const menuLook = (menu: MerchantMenu, brand: MenuBrand): MenuLook =>
 const fallback = (font: BrandFont, family: string) =>
   `'${family}', ${brandFontInfo[font].mood === 'classic' ? "'GE SS Arabic', Georgia, serif" : "'GE SS Arabic', system-ui, sans-serif"}`;
 
-/** The three menu styles. Menus made before them show the closest one. */
-export type MenuStyle = 'photo' | 'price' | 'picks';
+/** The menu styles. Menus made before them show the closest one. */
+export const menuStyles = [
+  'photo',
+  'price',
+  'picks',
+  'carousel',
+  'accordion',
+  'build',
+  'stories',
+  'sidebar',
+  'explore',
+  'swipe',
+] as const;
+export type MenuStyle = (typeof menuStyles)[number];
 export const menuStyle = (layout: MerchantMenu['layout']): MenuStyle =>
   layout === 'grid' ? 'photo' : layout === 'list' || layout === 'editorial' ? 'picks' : layout;
+/** The first three styles share one page; the others each lay the menu out their own way. */
+export const classicStyle = (style: MenuStyle): style is 'photo' | 'price' | 'picks' =>
+  style === 'photo' || style === 'price' || style === 'picks';
 
+/** Bold and round, for the playful styles. */
+const rounded = {
+  heading: "'Menu Baloo', system-ui, sans-serif",
+  body: "'Menu Figtree', 'Menu Baloo', system-ui, sans-serif",
+};
+/** A book serif for names over a plain sans, for the photo-led styles. */
+const bookish = {
+  heading: "'Menu Newsreader', 'Menu Amiri', Georgia, serif",
+  body: "'Menu Figtree', 'Menu Baloo', system-ui, sans-serif",
+};
 /** Lettering drawn for each style; Arabic letters come from the second family. */
 const lettering: Record<MenuStyle, { heading: string; body: string }> = {
   photo: {
@@ -92,6 +117,13 @@ const lettering: Record<MenuStyle, { heading: string; body: string }> = {
     heading: "'Menu Newsreader', 'Menu Aref Ruqaa', Georgia, serif",
     body: "'Menu Figtree', 'Menu Baloo', system-ui, sans-serif",
   },
+  carousel: rounded,
+  accordion: rounded,
+  build: rounded,
+  swipe: rounded,
+  stories: bookish,
+  sidebar: bookish,
+  explore: bookish,
 };
 
 /** `color`, darkened only as far as white text needs. */
@@ -101,6 +133,23 @@ function under(color: string, ratio: number) {
     if (contrast(candidate, '#ffffff') >= ratio) return candidate;
   }
   return '#14100c';
+}
+
+/** Four soft colors from the shop's two, each light (or dark) enough for the page's text. */
+function pastels(primary: string, accent: string, surface: string, text: string, dark: boolean) {
+  const bases = [primary, accent, mix(primary, accent, 0.5), mix(accent, surface, 0.4)];
+  const panels = bases.map((base) => {
+    let panel = dark ? mix(surface, base, 0.32) : mix(base, '#ffffff', 0.8);
+    for (let step = 1; contrast(panel, text) < 7 && step <= 10; step++)
+      panel = mix(panel, dark ? '#000000' : '#ffffff', step / 10);
+    return panel;
+  });
+  // Large names on the panels: the shop color, moved until it shows on every one of them.
+  const ink = panels.reduce((color, panel) => legibleOn(color, panel, 3), primary);
+  return {
+    ...Object.fromEntries(panels.map((panel, at) => ['--m-pastel-' + (at + 1), panel])),
+    '--m-pastel-ink': ink,
+  };
 }
 
 /** CSS variables for a menu, with every text color checked against what it sits on. */
@@ -144,6 +193,8 @@ export function menuThemeStyle(
     '--m-on-blob-2': readableOn(mix(accent, surface, 0.5)),
     '--m-price-ink': legibleOn(mix(text, surface, 0.12), card),
     '--m-tint': mix(surface, accent, darkPage ? 0.22 : 0.16),
+    // Soft panels that take turns (accordion sections, sidebar cards). Text on them is --m-text.
+    ...pastels(primary, accent, surface, text, darkPage),
     '--m-font-heading': set?.heading ?? fallback(font, brandFontInfo[font].heading),
     '--m-font-body': set?.body ?? fallback(font, brandFontInfo[font].body),
   } as CSSProperties;

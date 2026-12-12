@@ -11,21 +11,29 @@ import {
   activeOffers,
   addLine,
   formatPrice,
+  linePrice,
   menuText,
   nameLines,
   searchKey,
   stampsText,
   type ListLine,
 } from '../merchant-menu-format.js';
-import { CustomerList, ItemChoice, tagNames } from './CustomerList.js';
+import { CustomerList, ItemChoice } from './CustomerList.js';
+import { hasChoices, Marks, Picture, Price, type ImageUrl } from './menu-bits.js';
+import { BuildSteps, StyleBody } from './MenuStyles.js';
 import { Band, Blob, CornerTab, MenuIcon, Scene, Spark, Ticket, WaveTop } from './menu-art.js';
-import { menuLook, menuStyle, menuThemeStyle, readableOn, type MenuStyle } from './menu-theme.js';
+import {
+  classicStyle,
+  menuLook,
+  menuStyle,
+  menuThemeStyle,
+  readableOn,
+  type MenuStyle,
+} from './menu-theme.js';
 import './menu-fonts.css';
 import './menu-view.css';
 
 type Category = MerchantMenu['categories'][number];
-/** `small` is enough for a list; the full picture is for covers and the open item. */
-type ImageUrl = (id: string, small?: boolean) => string;
 /** The customer's own card in this shop, when this phone has one. */
 export type MenuCard = { id: string; left: number; ready: boolean };
 
@@ -141,51 +149,6 @@ function OfferCarousel({
   );
 }
 
-/** The product alone on a shape, its photo cut to that shape, or (no picture) the price itself. */
-function Picture({
-  item,
-  imageUrl,
-  large,
-}: {
-  item: MenuItem;
-  imageUrl: ImageUrl;
-  large?: boolean;
-}) {
-  const [tall, setTall] = useState(false);
-  if (item.cutout)
-    return (
-      <span className={'mv-cutout' + (tall ? ' tall' : '')}>
-        <img
-          src={imageUrl(item.cutout, !large)}
-          alt=""
-          loading="lazy"
-          onLoad={({ currentTarget: { naturalHeight, naturalWidth } }) =>
-            setTall(naturalHeight > naturalWidth * 1.12)
-          }
-        />
-      </span>
-    );
-  return item.image ? (
-    <img className="mv-photo" src={imageUrl(item.image, !large)} alt="" loading="lazy" />
-  ) : null;
-}
-
-function Price({ item, lang }: { item: MenuItem; lang: Language }) {
-  return (
-    <span className="mv-price">
-      {!!item.sizes?.length && <small>{lang === 'ar' ? 'من ' : 'from '}</small>}
-      <bdi>{formatPrice(item.price, lang)}</bdi>
-    </span>
-  );
-}
-
-function Marks({ item, lang }: { item: MenuItem; lang: Language }) {
-  const marks = item.available
-    ? (item.tags ?? []).slice(0, 2).map((tag) => tagNames[tag][lang])
-    : [lang === 'ar' ? 'خلص دلوقتي' : 'Sold out'];
-  return marks.length ? <small className="mv-marks">{marks.join(' · ')}</small> : null;
-}
-
 function Item({
   item,
   at,
@@ -248,7 +211,7 @@ function Item({
           type="button"
           className="mv-quick"
           aria-label={(ar ? 'ضيف لقايمتي: ' : 'Add to my list: ') + name}
-          onClick={() => (item.sizes?.length || item.extras?.length ? open(item) : add(item))}
+          onClick={() => (hasChoices(item) ? open(item) : add(item))}
         >
           <span>
             <MenuIcon name="plus" size={20} />
@@ -421,6 +384,11 @@ export function MenuView({
     }
   };
   const count = lines.reduce((total, line) => total + line.count, 0);
+  const total = lines.reduce((sum, line) => {
+    const item = items.get(line.item);
+    return item ? sum + linePrice(item, line) * line.count : sum;
+  }, 0);
+  const classic = classicStyle(style);
   const needle = searchKey(query);
   const offers = activeOffers(menu, today);
   const all = [...items.values()];
@@ -498,6 +466,9 @@ export function MenuView({
   const opened = openedId ? items.get(openedId) : undefined;
   const openedName = opened ? menuText(opened.name, lang) : '';
   const add = (line: ListLine) => setLines(addLine(lines, line));
+  /** Straight into the list, or open first when there is a size or extra to choose. */
+  const quick = (item: MenuItem) =>
+    hasChoices(item) ? open(item) : add({ item: item.id, size: 0, extras: [], count: 1 });
   const closeButton = (dialog: { current: HTMLDialogElement | null }) => (
     <button
       type="button"
@@ -520,6 +491,18 @@ export function MenuView({
       lang={lang}
       imageUrl={imageUrl}
     />
+  );
+  const searchField = (
+    <label className="mv-search">
+      <span className="sr-only">{ar ? 'ابحث في المنيو' : 'Search the menu'}</span>
+      <input
+        ref={searchInput}
+        type="search"
+        value={query}
+        placeholder={ar ? 'دوّر على صنف…' : 'Search for an item…'}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+    </label>
   );
   const intro = (showTitle || description) && (
     <div className="mv-intro">
@@ -561,7 +544,7 @@ export function MenuView({
           <ShopMark
             brand={brand}
             logoUrl={logoUrl}
-            size={style === 'price' ? 62 : style === 'photo' ? 38 : 32}
+            size={style === 'price' ? 62 : style === 'photo' ? 38 : classic ? 32 : 30}
             letters={style === 'price' ? 9 : 6.4}
           />
         </h1>
@@ -569,6 +552,7 @@ export function MenuView({
           {actions}
           <button
             type="button"
+            hidden={style === 'explore'}
             aria-label={ar ? 'ابحث في المنيو' : 'Search the menu'}
             aria-expanded={searching}
             onClick={() => {
@@ -595,92 +579,112 @@ export function MenuView({
           </button>
         )}
       </header>
-      {style === 'picks' && carousel}
-      {intro}
-      {searching && (
-        <label className="mv-search">
-          <span className="sr-only">{ar ? 'ابحث في المنيو' : 'Search the menu'}</span>
-          <input
-            ref={searchInput}
-            type="search"
-            value={query}
-            placeholder={ar ? 'دوّر على صنف…' : 'Search for an item…'}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-      )}
-      {style === 'picks' && ticket}
-      {style !== 'picks' && carousel}
-      {categories.length > 1 && (
-        <nav
-          ref={nav}
-          className="mv-categories"
-          aria-label={ar ? 'أقسام المنيو' : 'Menu categories'}
-        >
-          {categories.map((category) => (
-            <a
-              key={category.id}
-              href={'#' + sectionId(category)}
-              aria-current={active === category.id || undefined}
-              onClick={(event) => {
-                event.preventDefault();
-                setActive(category.id);
-                tapped.current = Date.now() + 900;
-                document.getElementById(sectionId(category))?.scrollIntoView({
-                  behavior: reducedMotion() ? 'auto' : 'smooth',
-                  block: 'start',
-                });
-              }}
+      {classic ? (
+        <>
+          {style === 'picks' && carousel}
+          {intro}
+          {searching && searchField}
+          {style === 'picks' && ticket}
+          {style !== 'picks' && carousel}
+          {categories.length > 1 && (
+            <nav
+              ref={nav}
+              className="mv-categories"
+              aria-label={ar ? 'أقسام المنيو' : 'Menu categories'}
             >
-              {menuText(category.name, lang)}
-            </a>
-          ))}
-        </nav>
-      )}
-      <div className="mv-sections">
-        {!categories.length && (
-          <p className="mv-empty" role="status">
-            {needle
-              ? ar
-                ? 'مفيش أصناف بالاسم ده.'
-                : 'No matching items.'
-              : ar
-                ? 'لسه مفيش أصناف.'
-                : 'No items yet.'}
-          </p>
-        )}
-        {categories.map((category, index) => (
-          <Fragment key={category.id}>
-            <section id={sectionId(category)} className="mv-section">
-              <h2
-                style={style === 'picks' ? undefined : headingSize(menuText(category.name, lang))}
-              >
-                {style === 'photo' && <Band />}
-                <bdi>
+              {categories.map((category) => (
+                <a
+                  key={category.id}
+                  href={'#' + sectionId(category)}
+                  aria-current={active === category.id || undefined}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setActive(category.id);
+                    tapped.current = Date.now() + 900;
+                    document.getElementById(sectionId(category))?.scrollIntoView({
+                      behavior: reducedMotion() ? 'auto' : 'smooth',
+                      block: 'start',
+                    });
+                  }}
+                >
                   {menuText(category.name, lang)}
-                  {style === 'photo' && <Spark />}
-                </bdi>
-              </h2>
-              <ul className="mv-items">
-                {category.items.map((item, at) => (
-                  <Item
-                    key={item.id}
-                    item={item}
-                    at={at}
-                    lang={lang}
-                    style={style}
-                    imageUrl={imageUrl}
-                    open={open}
-                    add={(entry) => add({ item: entry.id, size: 0, extras: [], count: 1 })}
-                  />
-                ))}
-              </ul>
-            </section>
-            {style === 'photo' && index === 0 && ticket}
-          </Fragment>
-        ))}
-        {style === 'price' && ticket}
-      </div>
+                </a>
+              ))}
+            </nav>
+          )}
+          <div className="mv-sections">
+            {!categories.length && (
+              <p className="mv-empty" role="status">
+                {needle
+                  ? ar
+                    ? 'مفيش أصناف بالاسم ده.'
+                    : 'No matching items.'
+                  : ar
+                    ? 'لسه مفيش أصناف.'
+                    : 'No items yet.'}
+              </p>
+            )}
+            {categories.map((category, index) => (
+              <Fragment key={category.id}>
+                <section id={sectionId(category)} className="mv-section">
+                  <h2
+                    style={
+                      style === 'picks' ? undefined : headingSize(menuText(category.name, lang))
+                    }
+                  >
+                    {style === 'photo' && <Band />}
+                    <bdi>
+                      {menuText(category.name, lang)}
+                      {style === 'photo' && <Spark />}
+                    </bdi>
+                  </h2>
+                  <ul className="mv-items">
+                    {category.items.map((item, at) => (
+                      <Item
+                        key={item.id}
+                        item={item}
+                        at={at}
+                        lang={lang}
+                        style={style}
+                        imageUrl={imageUrl}
+                        open={open}
+                        add={(entry) => add({ item: entry.id, size: 0, extras: [], count: 1 })}
+                      />
+                    ))}
+                  </ul>
+                </section>
+                {style === 'photo' && index === 0 && ticket}
+              </Fragment>
+            ))}
+            {style === 'price' && ticket}
+          </div>
+        </>
+      ) : (
+        <>
+          {style !== 'stories' && intro}
+          {searching && style !== 'explore' && searchField}
+          {style !== 'stories' && carousel}
+          <div className="mv-body">
+            <StyleBody
+              style={style}
+              categories={categories}
+              offers={offers}
+              lang={lang}
+              imageUrl={imageUrl}
+              open={open}
+              quick={quick}
+              paused={!!openedId}
+              searching={!!needle}
+              query={query}
+              setQuery={setQuery}
+              title={showTitle ? title : ''}
+              openList={() => listDialog.current?.showModal()}
+              listCount={count}
+            />
+            {ticket}
+          </div>
+        </>
+      )}
       {count > 0 && (
         <div className="mv-list-bar">
           <button
@@ -689,7 +693,14 @@ export function MenuView({
             onClick={() => listDialog.current?.showModal()}
           >
             <span>{ar ? 'قايمتي' : 'My list'}</span>
-            <b>{count}</b>
+            {classic ? (
+              <b>{count}</b>
+            ) : (
+              <span className="mv-list-sum">
+                <b>{count}</b>
+                <bdi>{formatPrice(total, lang)}</bdi>
+              </span>
+            )}
           </button>
         </div>
       )}
@@ -702,7 +713,22 @@ export function MenuView({
           if (event.target === event.currentTarget) itemDialog.current?.close();
         }}
       >
-        {opened && (
+        {opened && style === 'build' && (
+          <div className="mv-dialog-body">
+            <BuildSteps
+              key={opened.id}
+              item={opened}
+              lang={lang}
+              imageUrl={imageUrl}
+              add={(line) => {
+                add(line);
+                itemDialog.current?.close();
+              }}
+            />
+            {closeButton(itemDialog)}
+          </div>
+        )}
+        {opened && style !== 'build' && (
           <div className="mv-dialog-body">
             {(opened.cutout || opened.image) && (
               <div className="mv-stage">

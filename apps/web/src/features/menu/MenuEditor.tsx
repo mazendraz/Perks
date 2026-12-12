@@ -1303,6 +1303,25 @@ export function MenuEditor({
             ['photo', 'Photo Menu', ar ? 'صور المنتجات واقفة لوحدها' : 'Products standing out'],
             ['price', 'Price List', ar ? 'أسعار بس، زي منيو مطبوع' : 'Prices only, like print'],
             ['picks', 'House Picks', ar ? 'صنف أو عرض كبير على الغلاف' : 'One item on the cover'],
+            [
+              'carousel',
+              'Carousel',
+              ar ? 'اسحب، والصنف المختار يكبر' : 'Swipe; the chosen one grows',
+            ],
+            ['accordion', 'Sections', ar ? 'كل قسم يتفتح على أصنافه' : 'Each section opens up'],
+            [
+              'build',
+              'Build Your Drink',
+              ar ? 'الحجم والإضافات خطوة خطوة' : 'Size and extras, step by step',
+            ],
+            ['stories', 'Stories', ar ? 'الأصناف زي الستوري' : 'Items like stories'],
+            ['sidebar', 'Sidebar', ar ? 'الأقسام ثابتة على الجنب' : 'Sections fixed at the side'],
+            ['explore', 'Explore', ar ? 'شريط صور لكل قسم' : 'A photo row per section'],
+            [
+              'swipe',
+              'Swipe & Pick',
+              ar ? 'كروت تسحبها: يمين تضيف، شمال تعدّي' : 'Cards: right adds, left skips',
+            ],
           ] as const
         ).map(([value, label, hint]) => (
           <label key={value} className="me-choice me-style">

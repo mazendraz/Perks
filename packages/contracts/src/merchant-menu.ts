@@ -84,8 +84,22 @@ export const menuThemeSchema = z
 
 export const merchantMenuSchema = z
   .object({
-    /** photo, price and picks are the styles on offer; the first three are older menus. */
-    layout: z.enum(['list', 'grid', 'editorial', 'photo', 'price', 'picks']),
+    /** photo, price, picks and the seven after them are the styles on offer; the first three are older menus. */
+    layout: z.enum([
+      'list',
+      'grid',
+      'editorial',
+      'photo',
+      'price',
+      'picks',
+      'carousel',
+      'accordion',
+      'build',
+      'stories',
+      'sidebar',
+      'explore',
+      'swipe',
+    ]),
     /** Older menus only: each style now has its own header. */
     hero: z.enum(['compact', 'centered']),
     /** Before shop fonts existed. Kept so older drafts still load; the shop font is used instead. */

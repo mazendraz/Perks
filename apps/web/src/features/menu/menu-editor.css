@@ -787,7 +787,7 @@
 }
 .me-choices.me-styles {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 150px));
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
 }
 .me-choices > .me-style {
   width: auto;

@@ -550,7 +550,7 @@ export function BuildSteps({
       )}
       {pictured(item) && (
         <div className="mv-build-art">
-          {item.cutout && <Blob at={2} />}
+          <Blob at={2} />
           <Picture item={item} imageUrl={imageUrl} large />
         </div>
       )}
@@ -725,6 +725,7 @@ function StoriesBody({
   const groupName =
     slide.group < 0 ? (ar ? 'العروض' : 'Offers') : menuText(categories[slide.group]!.name, lang);
   const name = item ? menuText(item.name, lang) : offer ? menuText(offer.title, lang) : '';
+  // A photo with its own background, or an offer: sharp in a frame, over a blur of itself.
   const photo = offer?.image ?? (item?.image && !item.cutout ? item.image : undefined);
   const marks = item
     ? item.available
@@ -735,7 +736,14 @@ function StoriesBody({
     <div
       ref={root}
       className={'mv-story' + (listCount ? ' with-list' : '')}
-      style={height ? { height: Math.max(520, height) } : undefined}
+      style={
+        height
+          ? ({
+              height: Math.max(520, height),
+              '--h': Math.max(520, height) + 'px',
+            } as CSSProperties)
+          : undefined
+      }
       onPointerDown={() => {
         pressed.current = Date.now();
         setHeld(true);
@@ -746,7 +754,12 @@ function StoriesBody({
     >
       <div className="mv-story-bg" key={slide.key}>
         {photo ? (
-          <img className="mv-photo" src={imageUrl(photo)} alt="" />
+          <>
+            <img className="mv-story-blur" src={imageUrl(photo, true)} alt="" />
+            <span className={'mv-story-card' + (offer ? ' wide' : '')}>
+              <img className="mv-photo" src={imageUrl(photo)} alt="" />
+            </span>
+          </>
         ) : (
           <>
             {item?.cutout && <Blob at={current} />}
@@ -1180,7 +1193,7 @@ function SwipeBody({
         })}
       >
         <span className={'mv-swipe-art' + (entry.cutout ? ' cut' : '')}>
-          {entry.cutout && <Blob at={at} />}
+          {pictured(entry) && <Blob at={at} />}
           <Art item={entry} lang={lang} imageUrl={imageUrl} />
         </span>
         <span className="mv-swipe-copy">

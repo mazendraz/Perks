@@ -179,7 +179,7 @@ function Item({
       <button type="button" className="mv-item-open" onClick={() => open(item)}>
         {style === 'photo' && (
           <span className={'mv-stage shape-' + (at % 4)}>
-            {(item.cutout || !item.image) && <Blob at={at} />}
+            <Blob at={at} />
             {pictured ? (
               <Picture item={item} imageUrl={imageUrl} />
             ) : (
@@ -732,7 +732,7 @@ export function MenuView({
           <div className="mv-dialog-body">
             {(opened.cutout || opened.image) && (
               <div className="mv-stage">
-                {opened.cutout && <Blob at={Math.max(0, all.indexOf(opened))} />}
+                <Blob at={Math.max(0, all.indexOf(opened))} />
                 <Picture item={opened} imageUrl={imageUrl} large />
               </div>
             )}

@@ -359,7 +359,10 @@ export function customerRecoveryModule(app: FastifyInstance, pools: Pools, c: Co
     { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const device = deviceCsrf(req, c),
-        { token } = z.object({ token: z.string().max(120) }).strict().parse(req.body);
+        { token } = z
+          .object({ token: z.string().max(120) })
+          .strict()
+          .parse(req.body);
       const key = readWalletRestoreToken(token, c.AUTH_PEPPER);
       requireCondition(
         await customerLimit(pools, c, 'wallet-restore-ip:' + req.ip, 20, 3600),
@@ -368,9 +371,8 @@ export function customerRecoveryModule(app: FastifyInstance, pools: Pools, c: Co
       );
       requireCondition(key, 'WALLET_LINK_INVALID', 410);
       const result = await transaction(pools.authPool, async (db) => {
-        const owner = (
-          await db.query('SELECT wallet_restore_owner($1) AS id', [key.membershipId])
-        ).rows[0]?.id as string | null;
+        const owner = (await db.query('SELECT wallet_restore_owner($1) AS id', [key.membershipId]))
+          .rows[0]?.id as string | null;
         if (!owner) return null;
         await customerLifecycleLock(db, owner);
         return (

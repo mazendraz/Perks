@@ -50,13 +50,18 @@ export function redeemRequestsModule(app: FastifyInstance, pools: Pools, c: Conf
         return operation(
           db,
           actor,
-          { scope: 'redeem.request:' + r, key, payload: { r, ...p }, merchantId: owned.merchant_id },
+          {
+            scope: 'redeem.request:' + r,
+            key,
+            payload: { r, ...p },
+            merchantId: owned.merchant_id,
+          },
           async () => {
             // Blocked at this shop: no request and no push. The try is counted on the Spam list and
             // the answer stays neutral, as for a blocked scan.
             if (
-              (await db.query('SELECT note_blocked_attempt($1) AS hit', [owned.merchant_id])).rows[0]
-                .hit
+              (await db.query('SELECT note_blocked_attempt($1) AS hit', [owned.merchant_id]))
+                .rows[0].hit
             )
               return { refused: 'blocked' as const };
             // Two taps on one reward queue here; the unique open-request index backs this up.
@@ -89,8 +94,8 @@ export function redeemRequestsModule(app: FastifyInstance, pools: Pools, c: Conf
             if (open) return { refused: 'active' as const };
             // The same limit as a scan at this shop: 6 in 10 minutes, 30 a day.
             if (
-              !(await db.query('SELECT scan_attempt_allowed($1) AS ok', [owned.merchant_id])).rows[0]
-                .ok
+              !(await db.query('SELECT scan_attempt_allowed($1) AS ok', [owned.merchant_id]))
+                .rows[0].ok
             )
               return { refused: 'rate_limited' as const };
             // The branch the customer came through, when it can hand this reward over; otherwise
@@ -302,12 +307,8 @@ export function redeemRequestsModule(app: FastifyInstance, pools: Pools, c: Conf
             if (reward.status !== 'available') return { refused: 'unavailable' as const };
             if (reward.expires_at <= at) return { refused: 'reward_expired' as const };
             if (
-              (
-                await db.query('SELECT customer_blocked($1,$2) AS blocked', [
-                  m,
-                  ch.holder_user_id,
-                ])
-              ).rows[0].blocked
+              (await db.query('SELECT customer_blocked($1,$2) AS blocked', [m, ch.holder_user_id]))
+                .rows[0].blocked
             )
               return { refused: 'unavailable' as const };
             if (

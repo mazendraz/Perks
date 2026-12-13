@@ -30,9 +30,7 @@ export function walletOpenUrl(
   pepper: string,
 ) {
   return (
-    origin +
-    '/customer/open?w=' +
-    walletRestoreToken(card.id, card.restore_generation ?? 1, pepper)
+    origin + '/customer/open?w=' + walletRestoreToken(card.id, card.restore_generation ?? 1, pepper)
   );
 }
 

@@ -42,7 +42,16 @@ export async function consumeReward(
     reference = 'TX-' + txId.slice(0, 8).toUpperCase() + '-' + txId.slice(9, 13).toUpperCase();
   await db.query(
     "INSERT INTO loyalty_transactions(id,public_reference,merchant_id,membership_id,program_version_id,branch_id,staff_id,operation_id,type,quantity,source) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'redeem',0,'redemption')",
-    [txId, reference, m, r.membership_id, r.program_version_id, p.branchId, p.staffId, p.operationId],
+    [
+      txId,
+      reference,
+      m,
+      r.membership_id,
+      r.program_version_id,
+      p.branchId,
+      p.staffId,
+      p.operationId,
+    ],
   );
   await db.query(
     'INSERT INTO reward_redemptions(reward_id,merchant_id,challenge_id,transaction_id,holder_user_id) VALUES($1,$2,$3,$4,$5)',

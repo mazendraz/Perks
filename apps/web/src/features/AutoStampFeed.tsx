@@ -127,7 +127,11 @@ export function AutoStampFeed({
     new Date(value).toLocaleTimeString(intlLocale(lang), { hour: 'numeric', minute: '2-digit' });
 
   return (
-    <section className="panel auto-stamp-feed" aria-labelledby="auto-stamp-heading">
+    <section
+      className="panel auto-stamp-feed"
+      data-guide="cashier-auto"
+      aria-labelledby="auto-stamp-heading"
+    >
       <div className="section-heading">
         <h2 id="auto-stamp-heading">
           {ar ? 'أختام تلقائية' : 'Automatic stamps'}{' '}

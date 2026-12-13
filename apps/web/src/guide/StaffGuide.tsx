@@ -20,6 +20,7 @@ import {
   type MascotMood,
 } from '../features/Mascot.js';
 import {
+  fitsShop,
   GUIDES,
   HELP_ASK,
   TAB_HINTS,
@@ -29,6 +30,7 @@ import {
   type GuideLine,
   type GuidePortal,
   type GuideStep,
+  type ShopServices,
   type StaffRole,
 } from './guides.js';
 import './guide.css';
@@ -140,12 +142,15 @@ export function StaffGuide({
   role,
   lang,
   home,
+  services = 'both',
 }: {
   portal: GuidePortal;
   role: StaffRole;
   lang: Language;
   /** On the portal's main screen (not a sub page): only there does the first tour get offered. */
   home: boolean;
+  /** What the shop has: guides and steps for the other service are left out. */
+  services?: ShopServices;
 }) {
   const ar = lang === 'ar';
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -156,8 +161,9 @@ export function StaffGuide({
 
   const allowed = (r?: StaffRole[]) => !r || r.includes(role);
   const guides = useMemo(
-    () => GUIDES.filter((g) => g.portal === portal && allowed(g.roles)),
-    [portal, role],
+    () =>
+      GUIDES.filter((g) => g.portal === portal && allowed(g.roles) && fitsShop(g.shop, services)),
+    [portal, role, services],
   );
 
   // Progress: the server copy wins; a local copy keeps it working offline or if the call fails.
@@ -219,7 +225,7 @@ export function StaffGuide({
   }, [tab, progress?.[tourId]]);
 
   const start = (guide: Guide) => {
-    const steps = guide.steps.filter((s) => allowed(s.roles));
+    const steps = guide.steps.filter((s) => allowed(s.roles) && fitsShop(s.shop, services));
     if (!steps.length) return;
     // Unlock audio from this tap (iOS) and start the first line straight away.
     if (voiceOn) primeLine(steps[0]!.voice, lang);

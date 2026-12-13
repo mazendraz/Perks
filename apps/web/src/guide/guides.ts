@@ -8,6 +8,24 @@ import type { MascotMood } from '../features/Mascot.js';
  */
 export type GuidePortal = 'cashier' | 'merchant';
 export type StaffRole = 'owner' | 'manager' | 'cashier';
+/** What the shop has, as on the grant: the loyalty card, the digital menu, or both. */
+export type ShopServices = 'both' | 'loyalty' | 'menu';
+/** Which shops a guide or step is for: has the card, has the menu, only one of them, or both. */
+export type ShopFit = 'card' | 'menu' | 'card-only' | 'menu-only' | 'both';
+export function fitsShop(fit: ShopFit | undefined, services: ShopServices): boolean {
+  if (!fit) return true;
+  const card = services !== 'menu',
+    menu = services !== 'loyalty';
+  return fit === 'card'
+    ? card
+    : fit === 'menu'
+      ? menu
+      : fit === 'card-only'
+        ? card && !menu
+        : fit === 'menu-only'
+          ? menu && !card
+          : card && menu;
+}
 
 export interface GuideLine {
   /** Recording id: /mascot/voice/<voice>.mp3 */
@@ -25,12 +43,16 @@ export interface GuideStep extends GuideLine {
   roles?: StaffRole[];
   /** Leave the step out when its target is not on the screen. */
   optional?: boolean;
+  /** Only for these shops (default: every shop). */
+  shop?: ShopFit;
 }
 export interface Guide {
   id: string;
   portal: GuidePortal;
   kind: 'tour' | 'task';
   roles?: StaffRole[];
+  /** Only for these shops (default: every shop). */
+  shop?: ShopFit;
   /** Merchant tabs where this task is listed first in "Ask Perks". */
   tabs?: string[];
   icon: string;
@@ -89,6 +111,7 @@ export const GUIDES: Guide[] = [
     steps: [
       {
         voice: 'cashier-tour-requests',
+        shop: 'card',
         mood: 'point-up',
         target: 'cashier-requests',
         ar: 'هنا بتوصلك طلبات الأختام. أول ما العميل يمسح الـQR، طلبه هيظهر عندك.',
@@ -96,6 +119,7 @@ export const GUIDES: Guide[] = [
       },
       {
         voice: 'cashier-tour-approve',
+        shop: 'card',
         mood: 'point-up',
         target: 'cashier-requests',
         ar: 'اتأكد إن العميل اشترى، اختار عدد الأختام، ودوس «اضف الختم».',
@@ -103,6 +127,7 @@ export const GUIDES: Guide[] = [
       },
       {
         voice: 'cashier-tour-redeem',
+        shop: 'card',
         mood: 'present',
         target: 'cashier-redeem',
         ar: 'لما العميل يطلب هديته، هتلاقي الطلب فوق في «طلبات استبدال». طابق الرقم معاه، وأكّد الاستبدال، وسلّمه الهدية.',
@@ -110,6 +135,7 @@ export const GUIDES: Guide[] = [
       },
       {
         voice: 'cashier-tour-restore',
+        shop: 'card',
         mood: 'point-up',
         target: 'cashier-restore',
         ar: 'عميل ضيّع كارته أو غيّر موبايله؟ تقدر ترجّعهوله من «رجّع كارت عميل».',
@@ -117,10 +143,34 @@ export const GUIDES: Guide[] = [
       },
       {
         voice: 'cashier-tour-recent',
+        shop: 'card',
         mood: 'point-up',
         target: 'cashier-recent',
         ar: 'هنا آخر العمليات. لو ضفت ختم بالغلط، دوس «تصحيح» عشان المدير يراجع الطلب.',
         en: 'Here is your recent activity. If you added a stamp by mistake, tap “Correct” so a manager reviews it.',
+      },
+      {
+        voice: 'cashier-tour-auto',
+        shop: 'card',
+        mood: 'point-up',
+        target: 'cashier-auto',
+        optional: true,
+        ar: 'هنا بتظهر الأختام اللي الزبون بياخدها لوحده من ستيكر الـNFC. لو فيه ختم غلط، تقدر تلغيه.',
+        en: 'Stamps customers take on their own from the NFC sticker show up here. If one is wrong, you can revoke it.',
+      },
+      {
+        voice: 'cashier-tour-menu',
+        shop: 'both',
+        mood: 'present',
+        ar: 'وتحت هتلاقي QR المنيو. أي زبون عايز يشوف الأصناف، خلّيه يصوّره.',
+        en: 'Further down is the menu QR. Any customer who wants to see the items can scan it.',
+      },
+      {
+        voice: 'cashier-menu-1',
+        shop: 'menu-only',
+        mood: 'present',
+        ar: 'ده QR المنيو. أي زبون عايز يشوف الأصناف والأسعار، خلّيه يصوّره بموبايله.',
+        en: 'This is the menu QR. Any customer who wants to see the items and prices can scan it with their phone.',
       },
       askPerksStep(),
     ],
@@ -128,6 +178,7 @@ export const GUIDES: Guide[] = [
   {
     id: 'task:cashier-stamp',
     portal: 'cashier',
+    shop: 'card',
     kind: 'task',
     icon: 'stamp',
     title: { ar: 'أدّي ختم لعميل', en: 'Give a customer a stamp' },
@@ -151,6 +202,7 @@ export const GUIDES: Guide[] = [
   {
     id: 'task:cashier-redeem',
     portal: 'cashier',
+    shop: 'card',
     kind: 'task',
     icon: 'gift',
     title: { ar: 'العميل عاوز ياخد هديته', en: 'A customer wants their reward' },
@@ -174,6 +226,7 @@ export const GUIDES: Guide[] = [
   {
     id: 'task:cashier-restore',
     portal: 'cashier',
+    shop: 'card',
     kind: 'task',
     icon: 'refresh',
     title: { ar: 'عميل ضاع منه الكارت', en: 'A customer lost their card' },
@@ -189,14 +242,15 @@ export const GUIDES: Guide[] = [
         voice: 'cashier-restore-2',
         mood: 'thumbs',
         target: 'cashier-restore',
-        ar: 'خلّي العميل يفتح الرابط من موبايله ويديك الكود، كده يرجعله كارته بكل أختامه.',
-        en: 'The customer opens the link on their phone and gives you the code; their card comes back with every stamp.',
+        ar: 'دوس «ابعت الرابط على واتساب». العميل يفتحه ويديك الكود اللي ظهرله، وكارته يرجع بكل أختامه.',
+        en: 'Tap “Send the link on WhatsApp”. The customer opens it and gives you the code they see; their card comes back with every stamp.',
       },
     ],
   },
   {
     id: 'task:cashier-mistake',
     portal: 'cashier',
+    shop: 'card',
     kind: 'task',
     icon: 'refresh',
     title: { ar: 'ضفت ختم بالغلط', en: 'I added a stamp by mistake' },
@@ -220,6 +274,7 @@ export const GUIDES: Guide[] = [
   {
     id: 'task:cashier-abuse',
     portal: 'cashier',
+    shop: 'card',
     kind: 'task',
     icon: 'shield',
     title: { ar: 'حد بيطلب أختام من غير ما يشتري', en: 'Someone asks for stamps without buying' },
@@ -243,6 +298,8 @@ export const GUIDES: Guide[] = [
   {
     id: 'task:cashier-lock',
     portal: 'cashier',
+    // The line is about stamps under the cashier's name.
+    shop: 'card',
     kind: 'task',
     icon: 'lock',
     title: { ar: 'خلّصت ورديتي', en: 'My shift is over' },
@@ -251,8 +308,66 @@ export const GUIDES: Guide[] = [
         voice: 'cashier-lock-1',
         mood: 'point-up',
         target: 'cashier-lock',
-        ar: 'قبل ما تسيب الجهاز، دوس «قفل الوردية» عشان محدش يضيف أختام باسمك.',
-        en: 'Before leaving the device, tap “Lock shift” so nobody adds stamps under your name.',
+        ar: 'قبل ما تسيب الجهاز، دوس «قفل الوردية». هيخرّجك من حسابك، عشان محدش يضيف أختام باسمك.',
+        en: 'Before leaving the device, tap “Lock shift”. It signs you out so nobody adds stamps under your name.',
+      },
+    ],
+  },
+  {
+    id: 'task:cashier-auto',
+    portal: 'cashier',
+    shop: 'card',
+    kind: 'task',
+    icon: 'stamp',
+    title: { ar: 'ختم اتضاف لوحده', en: 'A stamp was added on its own' },
+    steps: [
+      {
+        voice: 'cashier-auto-1',
+        mood: 'think',
+        target: 'cashier-auto',
+        optional: true,
+        ar: 'الختم ده الزبون خده من الستيكر. لو ماشتراش، دوس «إلغاء الختم» قبل ما وقته يخلص.',
+        en: 'The customer took this stamp from the sticker. If they didn’t buy, tap “Revoke stamp” before its time runs out.',
+      },
+      {
+        voice: 'cashier-auto-2',
+        mood: 'idle',
+        target: 'cashier-auto',
+        optional: true,
+        ar: 'ولو بيكررها، دوس «حظر العميل»، وهتلاقيه بعد كده في «سبام».',
+        en: 'If they keep doing it, tap “Block customer”; you’ll find them under “Spam” afterwards.',
+      },
+    ],
+  },
+  {
+    id: 'task:cashier-menu',
+    portal: 'cashier',
+    shop: 'menu',
+    kind: 'task',
+    icon: 'receipt',
+    title: { ar: 'زبون عايز يشوف المنيو', en: 'A customer wants the menu' },
+    steps: [
+      {
+        voice: 'cashier-menu-1',
+        mood: 'present',
+        ar: 'ده QR المنيو. أي زبون عايز يشوف الأصناف والأسعار، خلّيه يصوّره بموبايله.',
+        en: 'This is the menu QR. Any customer who wants to see the items and prices can scan it with their phone.',
+      },
+    ],
+  },
+  {
+    id: 'task:cashier-menu-order',
+    portal: 'cashier',
+    shop: 'menu',
+    kind: 'task',
+    icon: 'receipt',
+    title: { ar: 'زبون جاي بطلب من المنيو', en: 'A customer brings an order from the menu' },
+    steps: [
+      {
+        voice: 'cashier-menu-2',
+        mood: 'thumbs',
+        ar: 'ولو الزبون اختار طلبه من المنيو، هيوريك الشاشة. سجّل الطلب عندك وحاسبه.',
+        en: 'If the customer picked their order on the menu, they’ll show you the screen. Ring it up and take payment.',
       },
     ],
   },
@@ -279,18 +394,28 @@ export const GUIDES: Guide[] = [
         target: 'setup-checklist',
         roles: ['owner'],
         optional: true,
-        ar: 'لسه بتجهّز محلك؟ كمّل الخطوات دي عشان كارت الولاء يبقى جاهز لزباينك.',
-        en: 'Still setting up? Finish these steps so your loyalty card is ready for customers.',
+        ar: 'لسه بتجهّز محلك؟ كمّل الخطوات دي، وكل خطوة بتوديك لمكانها على طول.',
+        en: 'Still setting up? Finish these steps; each one takes you straight to its place.',
       },
       {
         voice: 'merchant-tour-overview',
+        shop: 'card',
         mood: 'point-up',
         target: 'section-overview',
         ar: 'من «الرئيسية» تعرف مين زارك، ومين غاب، ومين قرّب ياخد هدية.',
         en: 'In “Overview” you see who visited, who’s been away and who’s close to a reward.',
       },
       {
+        voice: 'merchant-tour-overview-menu',
+        shop: 'menu-only',
+        mood: 'point-up',
+        target: 'section-overview',
+        ar: 'من «الرئيسية» تشوف المنيو شغّال ولا لأ، وكام واحد فتحه، وأكتر الأصناف اللي بتتشاف.',
+        en: 'In “Overview” you see whether the menu is live, how many people opened it and the most viewed items.',
+      },
+      {
         voice: 'merchant-tour-customers',
+        shop: 'card',
         mood: 'point-up',
         target: 'section-customers',
         ar: 'من «العملاء» تقدر تعرف زباينك أكتر وتتواصل معاهم على واتساب.',
@@ -298,18 +423,28 @@ export const GUIDES: Guide[] = [
       },
       {
         voice: 'merchant-tour-loyalty',
+        shop: 'card',
         mood: 'point-up',
         target: 'section-loyalty',
         ar: 'من «كارت الولاء» صمّم كارتك، وحدد هديتك، واطبع الـQR.',
         en: 'In “Loyalty card” you design your card, set your reward and print the QR.',
       },
       {
+        voice: 'merchant-tour-menu',
+        shop: 'menu',
+        mood: 'point-up',
+        target: 'section-menu',
+        optional: true,
+        ar: 'من «المنيو الرقمي» تضيف أصنافك بصورها وأسعارها، وتختار شكله، وتنزّل الـQR بتاعه.',
+        en: 'In “Digital menu” you add your items with photos and prices, choose its look and download its QR.',
+      },
+      {
         voice: 'merchant-tour-business-owner',
         mood: 'point-up',
         target: 'section-business',
         roles: ['owner'],
-        ar: 'من «إدارة المحل» تقدر تضيف فروع وموظفين، وتتابع باقتك.',
-        en: 'In “Business” you add branches and staff and keep an eye on your plan.',
+        ar: 'من «إدارة المحل» تظبط هوية محلك، وتضيف فروع وموظفين، وتتابع باقتك.',
+        en: 'In “Business” you set your shop identity, add branches and staff and keep an eye on your plan.',
       },
       {
         voice: 'merchant-tour-business-manager',
@@ -321,10 +456,21 @@ export const GUIDES: Guide[] = [
       },
       {
         voice: 'merchant-tour-activity',
+        shop: 'card',
         mood: 'point-up',
         target: 'section-activity',
         ar: 'من «المتابعة» تعرف كل ختم وكل هدية، ومين عمل العملية وإمتى.',
         en: 'In “Activity” you see every stamp and reward, who did it and when.',
+      },
+      {
+        voice: 'merchant-tour-support',
+        shop: 'menu-only',
+        mood: 'point-up',
+        target: 'section-activity',
+        roles: ['owner'],
+        optional: true,
+        ar: 'ولو احتجت مساعدة، من «المتابعة» تفتح طلب دعم وفريق Perks يرد عليك.',
+        en: 'Need help? In “Activity” you open a support ticket and the Perks team replies.',
       },
       askPerksStep(),
     ],
@@ -332,6 +478,7 @@ export const GUIDES: Guide[] = [
   {
     id: 'task:merchant-first-stamp',
     portal: 'merchant',
+    shop: 'card',
     kind: 'task',
     tabs: ['overview', 'materials'],
     icon: 'qr',
@@ -362,6 +509,7 @@ export const GUIDES: Guide[] = [
   {
     id: 'task:merchant-program',
     portal: 'merchant',
+    shop: 'card',
     kind: 'task',
     roles: ['owner'],
     tabs: ['programs'],
@@ -381,19 +529,28 @@ export const GUIDES: Guide[] = [
   {
     id: 'task:merchant-design',
     portal: 'merchant',
+    shop: 'card',
     kind: 'task',
     roles: ['owner'],
-    tabs: ['brand'],
+    tabs: ['identity', 'brand'],
     icon: 'shop',
     title: { ar: 'أصمّم شكل الكارت', en: 'Design my card' },
     steps: [
       {
         voice: 'merchant-design-1',
         mood: 'point-up',
+        tab: 'identity',
+        target: 'tab-content',
+        ar: 'ارفع لوجو محلك، واختار ألوانه وخطّه.',
+        en: 'Upload your logo and choose its colours and font.',
+      },
+      {
+        voice: 'merchant-design-3',
+        mood: 'point-up',
         tab: 'brand',
         target: 'tab-content',
-        ar: 'ارفع لوجو محلك، واختار الألوان وشكل الكارت اللي يناسب البراند بتاعك.',
-        en: 'Upload your logo and choose the colours and card style that fit your brand.',
+        ar: 'ومن «تصميم الكارت» اختار شكل الكارت والأختام، وشوف المعاينة.',
+        en: 'In “Card design” choose the card and stamp style and check the preview.',
       },
       {
         voice: 'merchant-design-2',
@@ -451,6 +608,7 @@ export const GUIDES: Guide[] = [
   {
     id: 'task:merchant-whatsapp',
     portal: 'merchant',
+    shop: 'card',
     kind: 'task',
     tabs: ['overview', 'customers', 'outreach'],
     icon: 'message',
@@ -475,6 +633,7 @@ export const GUIDES: Guide[] = [
   {
     id: 'task:merchant-wallet-message',
     portal: 'merchant',
+    shop: 'card',
     kind: 'task',
     roles: ['owner'],
     tabs: ['messages'],
@@ -535,10 +694,153 @@ export const GUIDES: Guide[] = [
       },
     ],
   },
+  {
+    id: 'task:merchant-menu',
+    portal: 'merchant',
+    shop: 'menu',
+    kind: 'task',
+    roles: ['owner'],
+    tabs: ['overview', 'menu'],
+    icon: 'receipt',
+    title: { ar: 'أجهّز المنيو وأنشره', en: 'Set up and publish the menu' },
+    steps: [
+      {
+        voice: 'merchant-menu-1',
+        mood: 'point-up',
+        tab: 'menu',
+        target: 'tab-content',
+        ar: 'ابدأ بالأقسام، وجوه كل قسم ضيف أصنافك بأسعارها وصورها. أي صورة تنفع.',
+        en: 'Start with sections, and add your items with prices and photos inside each. Any photo works.',
+      },
+      {
+        voice: 'merchant-menu-2',
+        mood: 'present',
+        ar: 'من «الشكل» اختار القالب والألوان، والمعاينة بتوريك الزبون هيشوف المنيو إزاي.',
+        en: 'Under “Look” pick the template and colours; the preview shows what customers will see.',
+      },
+      {
+        voice: 'merchant-menu-3',
+        mood: 'thumbs',
+        ar: 'لما تخلص دوس «انشر المنيو»، ونزّل الـQR وحطّه على الترابيزات وجنب الكاشير.',
+        en: 'When you’re done tap “Publish the menu”, then download the QR and put it on the tables and by the till.',
+      },
+    ],
+  },
+  {
+    id: 'task:merchant-menu-item',
+    portal: 'merchant',
+    shop: 'menu',
+    kind: 'task',
+    roles: ['owner'],
+    tabs: ['menu'],
+    icon: 'receipt',
+    title: { ar: 'صنف خلص أو سعره اتغير', en: 'An item sold out or changed price' },
+    steps: [
+      {
+        voice: 'merchant-menu-item-1',
+        mood: 'point-up',
+        tab: 'menu',
+        target: 'tab-content',
+        ar: 'دوس على الصنف وعدّل السعر، ولو خلص اقفل «متاح». وبعدها دوس «انشر التعديلات».',
+        en: 'Tap the item and change the price, or switch “Available” off if it sold out. Then tap “Publish changes”.',
+      },
+    ],
+  },
+  {
+    id: 'task:merchant-menu-choices',
+    portal: 'merchant',
+    shop: 'menu',
+    kind: 'task',
+    roles: ['owner'],
+    tabs: ['menu'],
+    icon: 'receipt',
+    title: { ar: 'أضيف أحجام أو إضافات لصنف', en: 'Add sizes or extras to an item' },
+    steps: [
+      {
+        voice: 'merchant-menu-choices-1',
+        mood: 'point-up',
+        tab: 'menu',
+        target: 'tab-content',
+        ar: 'افتح الصنف وضيف الأحجام بأسعارها، والإضافات زي نوع اللبن أو الصوص وبتزود كام. الزبون بيختار منها في المنيو.',
+        en: 'Open the item and add sizes with their prices, and extras like milk or sauce with what they add. Customers choose them on the menu.',
+      },
+    ],
+  },
+  {
+    id: 'task:merchant-menu-offer',
+    portal: 'merchant',
+    shop: 'menu',
+    kind: 'task',
+    roles: ['owner'],
+    tabs: ['menu'],
+    icon: 'gift',
+    title: { ar: 'أعمل عرض في المنيو', en: 'Put an offer on the menu' },
+    steps: [
+      {
+        voice: 'merchant-menu-offer-1',
+        mood: 'point-up',
+        tab: 'menu',
+        target: 'tab-content',
+        ar: 'دوس «ضيف عرض بصورة»، واختار الصنف بتاعه، وحدد يبدأ وينتهي إمتى.',
+        en: 'Tap “Add an offer with a picture”, pick its item and set when it starts and ends.',
+      },
+    ],
+  },
+  {
+    id: 'task:merchant-corrections',
+    portal: 'merchant',
+    shop: 'card',
+    kind: 'task',
+    roles: ['owner', 'manager'],
+    tabs: ['overview', 'operations'],
+    icon: 'refresh',
+    title: { ar: 'كاشير طلب تصحيح', en: 'A cashier asked for a correction' },
+    steps: [
+      {
+        voice: 'merchant-corrections-1',
+        mood: 'think',
+        tab: 'overview',
+        ar: 'طلبات التصحيح بتظهرلك في «الرئيسية». اقرا السبب، ودوس «مراجعة واعتماد» لو مظبوط، أو «رفض».',
+        en: 'Correction requests appear in “Overview”. Read the reason, then tap “Review and approve” if it’s right, or “Reject”.',
+      },
+    ],
+  },
+  {
+    id: 'task:merchant-reminders',
+    portal: 'merchant',
+    shop: 'card',
+    kind: 'task',
+    roles: ['owner'],
+    tabs: ['outreach', 'customers'],
+    icon: 'message',
+    title: { ar: 'أفكّر الزباين اللي غابوا لوحدهم', en: 'Remind away customers automatically' },
+    steps: [
+      {
+        voice: 'merchant-reminders-1',
+        mood: 'point-up',
+        tab: 'outreach',
+        target: 'tab-content',
+        ar: 'من «تذكير العملاء الغايبين» حدد بعد كام يوم غياب يوصل للزبون تذكير على كارته، والباقي علينا.',
+        en: 'In “Remind away customers” set after how many days away a reminder reaches their card; we do the rest.',
+      },
+    ],
+  },
 ];
 
 /** One line the first time each dashboard tab is opened. */
 export const TAB_HINTS: Record<string, GuideLine> = {
+  identity: {
+    voice: 'hint-identity',
+    mood: 'present',
+    ar: 'دي هوية محلك: اللوجو والألوان والخط. اللي تحطه هنا بيطلع على كل حاجة زباينك بيشوفوها.',
+    en: 'This is your shop identity: logo, colours and font. What you set here appears on everything customers see.',
+  },
+  menu: {
+    voice: 'hint-menu',
+    mood: 'present',
+    ar: 'ده المنيو الرقمي. ضيف أصنافك، واختار شكله، وانشره، وبعدين نزّل الـQR.',
+    en: 'This is your digital menu. Add your items, choose its look, publish it, then download the QR.',
+  },
   customers: {
     voice: 'hint-customers',
     mood: 'present',
@@ -652,8 +954,47 @@ export const ONBOARDING: Record<
   checklist: {
     voice: 'onboarding-checklist',
     mood: 'present',
-    ar: 'فاضل شوية خطوات وكارتك يبقى جاهز لزباينك. يلا نبدأ بأول خطوة.',
-    en: 'A few steps left and your card is ready for customers. Let’s start with the first one.',
+    ar: 'فاضل شوية خطوات ومحلك يبقى جاهز لزباينك. يلا نبدأ بأول خطوة.',
+    en: 'A few steps left and your shop is ready for customers. Let’s start with the first one.',
+  },
+};
+
+/** When an action hits the plan (features/LimitSheet.tsx). */
+export const LIMIT: Record<'owner' | 'staff' | 'segments', GuideLine> = {
+  owner: {
+    voice: 'limit-owner',
+    mood: 'think',
+    ar: 'كده وصلت لحد باقتك. تقدر تزوّد اللي محتاجه بس، أو تطلّع باقة أكبر.',
+    en: 'You’ve reached your plan’s limit. Add just what you need, or move to a bigger plan.',
+  },
+  staff: {
+    voice: 'limit-staff',
+    mood: 'shrug',
+    ar: 'الحاجة دي محتاجة باقة أكبر. كلّم صاحب المحل.',
+    en: 'This needs a bigger plan. Ask the shop owner.',
+  },
+  // Customer segments are the one part Starter does not have.
+  segments: {
+    voice: 'locked-segments',
+    mood: 'think',
+    ar: 'تقسيم الزباين لشرايح مش في Starter. في Growth هتعرف مين الدايم ومين بطّل ييجي.',
+    en: 'Customer segments aren’t in Starter. With Growth you see who’s a regular and who stopped coming.',
+  },
+};
+
+/** The other Perks service, offered on the overview of a shop that has only one. */
+export const MORE: Record<'menu' | 'card', GuideLine> = {
+  menu: {
+    voice: 'more-menu',
+    mood: 'present',
+    ar: 'عايز منيو بصور أصنافك وألوان محلك؟ دوس «شوف السعر واطلبها».',
+    en: 'Want a menu with your product photos and colours? Tap “See the price and ask”.',
+  },
+  card: {
+    voice: 'more-card',
+    mood: 'present',
+    ar: 'عايز زباين المنيو يرجعولك؟ ضيف كارت الولاء، ودوس «شوف السعر واطلبها».',
+    en: 'Want menu visitors to come back? Add the loyalty card: tap “See the price and ask”.',
   },
 };
 
@@ -759,6 +1100,8 @@ export function allLines(): { group: string; line: GuideLine }[] {
   for (const g of GUIDES) for (const s of g.steps) add(g.title.ar, s);
   for (const h of Object.values(TAB_HINTS)) add('تلميح أول مرة تفتح صفحة', h);
   for (const o of Object.values(ONBOARDING)) add('تجهيز محل جديد', o);
+  for (const l of Object.values(LIMIT)) add('حدود الباقة', l);
+  for (const m of Object.values(MORE)) add('خدمة تانية من Perks', m);
   for (const i of Object.values(INSTALL)) add('إضافة التطبيق للشاشة الرئيسية', i);
   return out;
 }

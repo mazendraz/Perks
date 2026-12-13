@@ -772,12 +772,13 @@ function Workspace({
         >
           <ErrorBoundary resetKey={route}>{content}</ErrorBoundary>
         </Suspense>
-        {/* Every guide explains stamps and cards: nothing in them fits a menu-only shop. */}
-        {guidePortal && grant && grant.services !== 'menu' && (
+        {/* Each shop hears only about what it has: the card, the menu, or both. */}
+        {guidePortal && grant && (
           <StaffGuide
             key={session.user.id + ':' + guidePortal}
             portal={guidePortal}
             role={grant.role}
+            services={grant.services ?? 'both'}
             // The mascot always talks Arabic, even on the English interface.
             lang="ar"
             home={route === '/' + guidePortal}

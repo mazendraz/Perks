@@ -3,6 +3,8 @@ import type { Language } from '../../../../packages/contracts/src/index.js';
 import { api, ApiError, errorText } from '../api.js';
 import { featureText, planLimitText } from '../error-messages.js';
 import { addonLabel } from './billing-labels.js';
+import { GuideSays } from '../guide/GuideSays.js';
+import { LIMIT } from '../guide/guides.js';
 
 const PHONE = '01006111380';
 
@@ -78,6 +80,16 @@ export function LimitSheet({
               ? 'وصلت لحد باقتك'
               : 'You reached your plan limit'}
         </h2>
+        <GuideSays
+          line={
+            !owner
+              ? LIMIT.staff
+              : hit.code === 'FEATURE_NOT_IN_PLAN' && d.entitlement === 'customer_segments'
+                ? LIMIT.segments
+                : LIMIT.owner
+          }
+          lang={lang}
+        />
         <p>{text}</p>
         {done ? (
           <p role="status" className="notice success">

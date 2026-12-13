@@ -125,10 +125,14 @@ function lineFor(stop: number): LineKey {
     case 4:
       return 'owner';
     case 5: {
+      if (menuOffer.product === 'menu')
+        return menuOffer.kind === 'order' ? 'planMenuOrder' : 'planMenuShow';
       if (!state.planTouched) return 'plansAsk';
       const r = recommendPlan(publicPlanCatalog, state.branches, state.staff);
       return r.kind === 'enterprise' ? 'planEnterprise' : PLAN_LINE[r.quote.plan.key];
     }
+    case 7:
+      return 'menu';
     default:
       return 'close';
   }

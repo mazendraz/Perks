@@ -60,6 +60,12 @@ export const LINES = {
     clip: '06_plan_enterprise',
   },
   close: { text: 'ابعتلنا رسالة… ونجهّزلك كارت محلك.', clip: '07_close' },
+  menu: { text: 'ده نفس المنيو اللي زبونك هيشوفه… دوس على أي صنف.', clip: '08_menu' },
+  planMenuShow: { text: 'المنيو لوحده؟ منيو العرض كفاية عليك.', clip: '08_plan_menu_show' },
+  planMenuOrder: {
+    text: 'منيو الطلبات نازل قريب… ابعتلنا ونقولك أول ما ينزل.',
+    clip: '08_plan_menu_order',
+  },
 } as const;
 /** Recording lengths in seconds, so typing keeps pace with the voice before the file's metadata loads. */
 export const CLIP_SECONDS: Record<string, number> = {
@@ -78,6 +84,9 @@ export const CLIP_SECONDS: Record<string, number> = {
   '06_plan_scale': 1.52,
   '06_plan_enterprise': 3.5,
   '07_close': 2.77,
+  '08_menu': 3.17,
+  '08_plan_menu_show': 2.65,
+  '08_plan_menu_order': 3.79,
 };
 export type LineKey = keyof typeof LINES;
 export const PLAN_LINE: Record<PublicPlanKey, LineKey> = {

@@ -31,7 +31,7 @@ test('without JavaScript each bubble already shows the same words the voice says
       /data-guide="(\d)"[\s\S]*?<span data-typed aria-hidden="true">([^<]*)<\/span>/g,
     ),
   ];
-  assert.equal(bubbles.length, 7);
+  assert.equal(bubbles.length, 8);
   const firstLine = [
     'hero',
     'problem',
@@ -40,6 +40,7 @@ test('without JavaScript each bubble already shows the same words the voice says
     'owner',
     'plansAsk',
     'close',
+    'menu',
   ] as const;
   for (const [, stop, text] of bubbles) assert.equal(text, LINES[firstLine[Number(stop)]!].text);
 });

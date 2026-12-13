@@ -27,9 +27,9 @@
   text-decoration-thickness: 3px;
   text-underline-offset: 4px;
 }
+/* The presenting pose, before the script animates it. */
 .mascot[data-row='4'] {
   background-position: 0 44.444%;
-  cursor: default;
 }
 
 /* menu station */

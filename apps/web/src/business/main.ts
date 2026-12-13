@@ -7,6 +7,18 @@ import {
   type PublicPlanKey,
 } from '../../../../packages/contracts/src/plan-catalog.js';
 import { recommendPlan, annualPrice } from '../../../../packages/domain/src/plan-recommendation.js';
+import {
+  menuOffer,
+  menuChatWords,
+  menuCompareRows,
+  menuFinePrint,
+  planMenuAddOn,
+  planMenuLine,
+  renderMenuPlans,
+  wireMenuDemo,
+  type Product,
+} from './menu-offer.js';
+import type { MenuKind } from '../../../../packages/contracts/src/menu-pricing.js';
 
 /* --------------------------------------------------------- installed app */
 
@@ -549,6 +561,9 @@ const planCards = publicPlanCatalog.map((p) => {
   const sub = el('p', 'plan-sub');
   const list = el('ul', 'plan-lines');
   for (const line of planLines(p)) list.append(el('li', undefined, line));
+  // The menu sold with the plan, when the visitor picks card and menu.
+  const menuLine = el('li', 'menu-line');
+  list.append(menuLine);
   const detail = el('p', 'plan-detail');
   detail.hidden = true;
   const cta = el('a', 'btn navy wide', 'عايز ' + p.name);
@@ -560,7 +575,7 @@ const planCards = publicPlanCatalog.map((p) => {
   foot.append(detail, cta, alt);
   card.append(badge, head, priceRow, sub, list, foot);
   plansBox.append(card);
-  return { plan: p, card, badge, amount, per, sub, detail, cta, alt };
+  return { plan: p, card, badge, amount, per, sub, detail, cta, alt, menuLine };
 });
 
 const COMPARE: [string, (p: PublicPlan) => string][] = [
@@ -574,6 +589,10 @@ const COMPARE: [string, (p: PublicPlan) => string][] = [
   ],
   ['موظف زيادة', (p) => (p.extraStaffPrice === null ? '—' : money(p.extraStaffPrice) + ' / شهر')],
   ['Apple وGoogle Wallet وكارت ويب', () => '✓'],
+  ...menuCompareRows.map(
+    ([label, value]) =>
+      [label, (p: PublicPlan) => value(p.key)] as [string, (p: PublicPlan) => string],
+  ),
   ['QR وNFC ولوجو وألوان محلك', () => '✓'],
   ['التذكيرات', (p) => (p.key === 'starter' ? 'لما الهدية تقرب' : 'كلها')],
   ['تقسيم الزباين', (p) => (p.key === 'starter' ? '—' : '✓')],
@@ -590,12 +609,13 @@ for (const [label, value] of COMPARE) {
   const tr = el('tr');
   const th = el('th', undefined, label);
   th.scope = 'row';
+  if (menuCompareRows.some(([menuLabel]) => menuLabel === label)) tr.className = 'menu-row';
   tr.append(th);
   for (const p of publicPlanCatalog) tr.append(el('td', undefined, value(p)));
   compareBody.append(tr);
 }
 one<HTMLElement>('[data-compare-box]').hidden = false;
-one<HTMLElement>('[data-fine]').textContent =
+const finePrint =
   'الأسعار ب' +
   currency.name +
   ' ومن غير ضريبة القيمة المضافة. رسوم تجهيز ' +
@@ -604,7 +624,39 @@ one<HTMLElement>('[data-fine]').textContent =
   currency.unit +
   ' للفرع في الاشتراك الشهري، ومجانًا في السنوي. لو سجّلت محلك بنفسك من الموقع، أول 14 يوم مجانًا ومن غير ما تدفع حاجة، وبعدها بتدفع الاشتراك الشهري بس من غير رسوم تجهيز. Starter مفيهاش فرع زيادة: لو محتاج فرع تاني طلّع على Growth.';
 
+const menuPlansBox = one<HTMLElement>('[data-menu-plans]');
+/** Card, menu or both: which plan cards show, and what the menu adds to each. */
+function renderProduct() {
+  const product = menuOffer.product;
+  for (const b of all<HTMLButtonElement>('[data-product]'))
+    b.setAttribute('aria-pressed', String(b.dataset.product === product));
+  for (const b of all<HTMLButtonElement>('[data-menu-kind]'))
+    b.setAttribute('aria-pressed', String(b.dataset.menuKind === menuOffer.kind));
+  one<HTMLElement>('[data-menu-kind-picker]').hidden = product === 'card';
+  one<HTMLElement>('[data-staff-picker]').hidden = product === 'menu';
+  plansBox.hidden = product === 'menu';
+  menuPlansBox.hidden = product !== 'menu';
+  one<HTMLElement>('[data-compare-box]').hidden = product === 'menu';
+  one<HTMLElement>('[data-fine]').textContent = finePrint + menuFinePrint();
+  if (product === 'menu')
+    renderMenuPlans(menuPlansBox, {
+      branches: Math.min(state.branches, enterpriseBranchThreshold),
+      branchesText:
+        state.branches === 1
+          ? 'فرع واحد'
+          : state.branches === 2
+            ? 'فرعين'
+            : branchesLabel(state.branches) + ' فروع',
+      annual: state.annual,
+      unit: currency.unit,
+      money,
+      annualOf: (monthly) => annualPrice(monthly, annualPaidMonths),
+      chat: whatsapp,
+    });
+}
+
 function renderPlans() {
+  renderProduct();
   one('[data-br]').textContent = branchesLabel(state.branches);
   one('[data-st]').textContent = String(state.staff);
   for (const b of all<HTMLButtonElement>('[data-bill]'))
@@ -613,24 +665,23 @@ function renderPlans() {
   const billing = state.annual ? 'سنوي' : 'شهري';
   for (const c of planCards) {
     const p = c.plan;
+    const monthly = p.monthlyPrice + planMenuAddOn(p.key);
+    const menuLine = planMenuLine(p.key);
+    c.menuLine.textContent = menuLine ?? '';
+    c.menuLine.hidden = !menuLine;
     const isRec = r.kind === 'plan' && r.quote.plan.key === p.key;
     c.card.classList.toggle('rec', isRec);
     c.badge.hidden = !isRec;
-    c.amount.textContent = money(
-      state.annual ? annualPrice(p.monthlyPrice, annualPaidMonths) : p.monthlyPrice,
-    );
+    c.amount.textContent = money(state.annual ? annualPrice(monthly, annualPaidMonths) : monthly);
     c.per.textContent = currency.unit + (state.annual ? ' / سنة' : ' / شهر');
     c.sub.textContent = state.annual
-      ? 'يعني ' +
-        money((p.monthlyPrice * annualPaidMonths) / 12) +
-        ' ' +
-        currency.unit +
-        ' في الشهر'
+      ? 'يعني ' + money((monthly * annualPaidMonths) / 12) + ' ' + currency.unit + ' في الشهر'
       : '';
     c.cta.className = 'btn wide ' + (isRec ? 'lime' : 'navy');
     const chat = whatsapp(
       'أهلًا Perks، عايز باقة ' +
         p.name +
+        menuChatWords() +
         '. عندي ' +
         branchesLabel(state.branches) +
         ' فروع و' +
@@ -644,7 +695,9 @@ function renderPlans() {
     // price charged.
     const extras =
       isRec && r.kind === 'plan' && (r.quote.extraBranches > 0 || r.quote.extraStaff > 0);
-    const selfServe = !state.annual && !extras && SELF_SERVE_PLANS.has(p.key);
+    // The menu isn't billed on the site yet, so card and menu together is a chat too.
+    const selfServe =
+      !state.annual && !extras && SELF_SERVE_PLANS.has(p.key) && menuOffer.product === 'card';
     c.cta.textContent = selfServe
       ? 'جرّب ' + p.name + ' ' + TRIAL_DAYS + ' يوم مجانًا'
       : 'عايز ' + p.name;
@@ -675,7 +728,8 @@ function renderPlans() {
         bits.push(q.extraBranches === 1 ? 'فرع زيادة' : q.extraBranches + ' فروع زيادة');
       if (q.extraStaff)
         bits.push(q.extraStaff === 1 ? 'موظف زيادة' : q.extraStaff + ' موظفين زيادة');
-      const total = state.annual ? annualPrice(q.monthlyTotal, annualPaidMonths) : q.monthlyTotal;
+      const quoted = q.monthlyTotal + planMenuAddOn(p.key);
+      const total = state.annual ? annualPrice(quoted, annualPaidMonths) : quoted;
       c.detail.textContent = bits.length
         ? p.name +
           ' + ' +
@@ -721,7 +775,18 @@ for (const b of all<HTMLButtonElement>('[data-bill]'))
     state.annual = b.dataset.bill === 'annual';
     renderPlans();
   });
+for (const b of all<HTMLButtonElement>('[data-product]'))
+  b.addEventListener('click', () => {
+    menuOffer.product = b.dataset.product as Product;
+    renderPlans();
+  });
+for (const b of all<HTMLButtonElement>('[data-menu-kind]'))
+  b.addEventListener('click', () => {
+    menuOffer.kind = b.dataset.menuKind as MenuKind;
+    renderPlans();
+  });
 one<HTMLElement>('[data-pickers]').hidden = false;
+wireMenuDemo();
 
 /* ------------------------------------------------------------------- start */
 

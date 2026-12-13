@@ -59,6 +59,8 @@ export default defineConfig({
         // Keep the key "index": the service worker precaches the app entry by its index-legacy name.
         index: fileURLToPath(new URL('./index.html', import.meta.url)),
         business: fileURLToPath(new URL('./business/index.html', import.meta.url)),
+        // The real customer menu with sample items, framed by the landing page's menu section.
+        menuDemo: fileURLToPath(new URL('./business/menu-demo.html', import.meta.url)),
       },
     },
   },

@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#181B38" />
-    <title>Perks — كارت الولاء بتاع محلك على موبايل الزبون</title>
+    <title>Perks — كارت ولاء ومنيو إلكتروني لمحلك</title>
     <meta
       name="description"
-      content="كارت ولاء ديجيتال للكافيهات والمحلات جوه Apple Wallet وGoogle Wallet. الزبون يعمل سكان، ياخد ختم، ويرجعلك تاني."
+      content="كارت ولاء ديجيتال ومنيو إلكتروني للكافيهات والمحلات. الكارت جوه Apple Wallet وGoogle Wallet، والمنيو على موبايل الزبون بالصور والأسعار."
     />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="ar_EG" />
@@ -22,6 +22,7 @@
     <link rel="preload" href="/business/mascot.png" as="image" />
     <!-- A real stylesheet, so the page never paints unstyled while the script loads. -->
     <link rel="stylesheet" href="/business/business.css" />
+    <link rel="stylesheet" href="/business/menu.css" />
   </head>
   <body class="biz">
     <!-- Loading screen: covers the page until it is ready, and never stays more than a few seconds. -->
@@ -38,6 +39,7 @@
         <nav class="topnav" aria-label="روابط الصفحة">
           <a href="#how">بيشتغل إزاي</a>
           <a href="#cards">شكل الكارت</a>
+          <a href="#menu">المنيو</a>
           <a href="#plans">الباقات</a>
           <a href="#faq">أسئلة</a>
         </nav>
@@ -61,11 +63,12 @@
         <div class="blob blob-hero" aria-hidden="true"></div>
         <div class="wrap row row-hero">
           <div class="col-main">
-            <p class="pill">كارت ولاء ديجيتال للكافيهات والمحلات</p>
+            <p class="pill">كارت ولاء ومنيو إلكتروني للكافيهات والمحلات</p>
             <h1 id="hero-title">زبونك ييجي مرة…<br /><span class="hl">خلّيه يرجعلك تاني</span></h1>
             <p class="lead">
               Perks بيحط كارت الولاء بتاع محلك على موبايل الزبون، جوه Apple Wallet وGoogle Wallet. يعمل سكان، ياخد ختم، يكمّل الكارت، وياخد هديته.
             </p>
+            <p class="lead-more"><span class="new-tag">جديد</span> ومعاه منيو إلكتروني: الزبون يعمل سكان ويختار من موبايله. <a href="#menu">شوف المنيو</a></p>
             <div class="actions">
               <a class="btn lime" href="/onboarding/signup">جرّب 14 يوم مجانًا</a>
               <a class="btn ghost" data-wa="general" href="https://wa.me/201006111380" target="_blank" rel="noopener noreferrer">ابعتلنا رسالة</a>
@@ -185,6 +188,71 @@
         </div>
       </section>
 
+      <section id="menu" class="band" aria-labelledby="menu-title">
+        <div class="blob blob-how" aria-hidden="true"></div>
+        <div class="wrap row row-menu">
+          <div class="col-main">
+            <p class="kicker">الجولة · المحطة 3 · المنيو <span class="new-tag">جديد</span></p>
+            <h2 id="menu-title">منيو على موبايل الزبون… <span class="hl">وكارته جوّاه</span></h2>
+            <p class="lead">الزبون يعمل سكان للكود اللي على الترابيزة، يشوف الأصناف بالصور والأسعار، ويختار الحجم والإضافات. وانت تغيّر سعر أو تقفل صنف خلص من موبايلك، في ساعتها.</p>
+            <p class="chips-label" id="menu-styles-label" data-menu-templates-label hidden>اختار شكل المنيو، والموبايل يتغير قدامك:</p>
+            <div class="chips" role="group" aria-labelledby="menu-styles-label" data-menu-templates hidden>
+              <button type="button" class="btn ghost chip" data-menu-template="photo" aria-pressed="true">صور بعمودين</button>
+              <button type="button" class="btn ghost chip" data-menu-template="carousel" aria-pressed="false">كروت بتتسحب</button>
+              <button type="button" class="btn ghost chip" data-menu-template="stories" aria-pressed="false">صنف في كل شاشة</button>
+              <button type="button" class="btn ghost chip" data-menu-template="build" aria-pressed="false">خطوة بخطوة</button>
+              <button type="button" class="btn ghost chip" data-menu-template="sidebar" aria-pressed="false">الأقسام على الجنب</button>
+              <button type="button" class="btn ghost chip" data-menu-template="price" aria-pressed="false">منيو مطبوع</button>
+            </div>
+            <ul class="ticks">
+              <li>10 قوالب، والمنيو بيتظبط على ألوان محلك</li>
+              <li>صور الأصناف بتتظبط لوحدها، أي صورة</li>
+              <li>من غير عمولة على أي طلب</li>
+            </ul>
+          </div>
+          <div class="menu-side">
+            <div class="guide">
+              <p class="bubble"><span>ده نفس المنيو اللي زبونك هيشوفه… دوس على أي صنف.</span></p>
+              <span class="mascot mascot-sm" data-row="4" role="img" aria-label="شخصية Perks بتعرض المنيو"></span>
+            </div>
+            <div class="menu-phone">
+              <div class="phone phone-menu">
+                <iframe class="menu-frame" src="/business/menu-demo.html" title="منيو تجريبي لقهوة ركن: دوس على أي صنف" loading="lazy" data-menu-frame></iframe>
+              </div>
+              <p class="menu-hint"><span class="new-tag">جرّب</span> اختار صنف وحجمه وإضافاته، وحطّه في الطلب</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band white-band" aria-labelledby="which-title">
+        <div class="wrap">
+          <h2 id="which-title">منيو ولا كارت؟ <span class="hl">كل واحد ليه شغلانة</span></h2>
+          <p class="lead">المنيو بيخدم الزبون وهو جوه المحل. الكارت بيخدمه وهو برّه. والاتنين مع بعض بيغطّوا الزيارة من أولها لحد ما يرجع.</p>
+          <div class="which">
+            <article class="which-card">
+              <span class="which-where">جوه المحل</span>
+              <h3>المنيو</h3>
+              <p>يشوف الأصناف بالصور ويختار من غير ما يستنى حد يجيبله المنيو. وانت تغيّر الأسعار من موبايلك.</p>
+              <span class="which-price">من <b class="latin">299</b> ج / شهر</span>
+            </article>
+            <article class="which-card">
+              <span class="which-where">برّه المحل</span>
+              <h3>كارت الولاء</h3>
+              <p>الكارت في موبايله بيفكّره بيك لما يغيب، ويرجّعه ياخد هديته.</p>
+              <span class="which-price">من <b class="latin">500</b> ج / شهر</span>
+            </article>
+            <article class="which-card both">
+              <span class="plan-badge">الأوفر</span>
+              <span class="which-where">من أول طلب لحد ما يرجع</span>
+              <h3>الاتنين مع بعض</h3>
+              <p>يطلب من المنيو، ويشوف فاضله كام ختم على هديته في نفس الصفحة.</p>
+              <span class="which-price">في Growth منيو العرض <b>ببلاش</b></span>
+            </article>
+          </div>
+        </div>
+      </section>
+
       <section class="band" data-stop="4" aria-labelledby="owner-title">
         <div class="blob blob-owner" aria-hidden="true"></div>
         <div class="wrap row">
@@ -194,7 +262,7 @@
             <span class="tap" aria-hidden="true">دوس عليّ وأنا أعيد</span>
           </div>
           <div class="col-main">
-            <p class="kicker">الجولة · المحطة 3 · ليك انت</p>
+            <p class="kicker">الجولة · المحطة 4 · ليك انت</p>
             <h2 id="owner-title">وانت قاعد… <span class="hl">Perks بيفكّر زبونك يرجع</span></h2>
             <div class="grid-3">
               <article class="feat">
@@ -218,9 +286,25 @@
         <div class="wrap">
           <div class="row row-plans">
             <div class="col-main">
-              <p class="kicker lime-text">الجولة · المحطة 4 · الباقات</p>
-              <h2 id="plans-title">قولّي عندك كام فرع،<br /><span class="lime-text">وأنا أقولك تاخد إيه</span></h2>
+              <p class="kicker lime-text">الجولة · المحطة 5 · الباقات</p>
+              <h2 id="plans-title">كارت، منيو، ولا الاتنين؟<br /><span class="lime-text">قولّي وأنا أقولك تاخد إيه</span></h2>
               <div class="pickers" data-pickers hidden>
+                <div class="picker">
+                  <span id="lb-prod">عايز إيه؟</span>
+                  <div class="seg" role="group" aria-labelledby="lb-prod">
+                    <button type="button" data-product="card" aria-pressed="false">كارت ولاء</button>
+                    <button type="button" data-product="menu" aria-pressed="false">منيو</button>
+                    <button type="button" data-product="both" aria-pressed="true">الاتنين</button>
+                  </div>
+                </div>
+                <div class="picker" data-menu-kind-picker>
+                  <span id="lb-mk">نوع المنيو</span>
+                  <div class="seg" role="group" aria-labelledby="lb-mk">
+                    <button type="button" data-menu-kind="show" aria-pressed="true">عرض</button>
+                    <button type="button" data-menu-kind="order" aria-pressed="false">بالطلبات <small class="soon">قريب</small></button>
+                  </div>
+                </div>
+                <div class="picker-break"></div>
                 <div class="picker">
                   <span id="lb-br">عدد الفروع</span>
                   <div class="stepper" role="group" aria-labelledby="lb-br">
@@ -229,7 +313,7 @@
                     <button type="button" class="btn step plus" data-step="br" data-dir="1" aria-label="فرع زيادة">+</button>
                   </div>
                 </div>
-                <div class="picker">
+                <div class="picker" data-staff-picker>
                   <span id="lb-st">عدد الموظفين والكاشير</span>
                   <div class="stepper" role="group" aria-labelledby="lb-st">
                     <button type="button" class="btn step" data-step="st" data-dir="-1" aria-label="موظف أقل">−</button>
@@ -252,6 +336,7 @@
             </div>
           </div>
           <div class="plans" data-plans></div>
+          <div class="plans" data-menu-plans hidden></div>
           <noscript><p class="lead">كلّمنا على واتساب على 01006111380 ونبعتلك الأسعار وتفاصيل كل باقة.</p></noscript>
           <div class="enterprise">
             <div><strong>Enterprise · أكتر من 10 فروع؟</strong><p>سلسلة كبيرة أو اتفاق خاص؟ كلّمنا ونعملك باقة على مقاسك.</p></div>
@@ -273,6 +358,9 @@
           <div class="col-main">
             <h2 id="faq-title">أسئلة <span class="hl">بتتسأل كتير</span></h2>
             <details><summary>الزبون لازم ينزّل أبلكيشن؟</summary><p>لأ. أول مرة بيكتب اسمه ورقمه بس، والكارت يتحفظ في Apple Wallet أو Google Wallet، أو يفتحه من لينك على موبايله.</p></details>
+            <details><summary>لازم آخد الكارت عشان آخد المنيو؟</summary><p>لأ. تقدر تاخد المنيو لوحده من 299 جنيه في الشهر، أو الكارت لوحده، أو الاتنين مع بعض في باقة واحدة.</p></details>
+            <details><summary>بتاخدوا عمولة على الطلبات؟</summary><p>لأ، ولا قرش. بتدفع الاشتراك بس، ومهما الطلبات زادت السعر زي ما هو.</p></details>
+            <details><summary>أقدر أغيّر الأسعار والأصناف بنفسي؟</summary><p>آه. من الداشبورد تغيّر سعر، أو تضيف صنف، أو تقفل حاجة خلصت، والزبون يشوف التغيير في ساعتها.</p></details>
             <details><summary>لو الزبون غيّر موبايله أو الكارت اتمسح؟</summary><p>انت أو الكاشير تبعتوله الكارت تاني على واتساب، وأختامه زي ما هي.</p></details>
             <details><summary>إزاي أضمن إن الكاشير مش بيوزّع أختام على صحابه؟</summary><p>كل ختم بيتسجل باسم الكاشير والفرع والوقت، وانت شايف كله من الداشبورد. وتقدر تحدد ختم واحد في اليوم لكل زبون.</p></details>
             <details><summary>لو محلي كبر وعديت حدود الباقة؟</summary><p>هتعرف قبلها. تقدر تضيف فرع أو موظف لوحده من غير ما تغيّر باقتك، أو تطلّع باقة أعلى وتشتغل على طول. وعمرنا ما هنمسح حاجة من بياناتك.</p></details>

@@ -87,3 +87,34 @@ test('prices are in Egyptian pounds whatever the device language', () => {
   const main = readFileSync('apps/web/src/business/main.ts', 'utf8');
   assert.doesNotMatch(main, /priceCurrencyFor|CURRENCY_BY_LANGUAGE/);
 });
+
+test('menu prices match the pricing sheet, alone and with each plan', async () => {
+  const { menuOnlyMonthly, menuAddOn, menuSetupFee, menuOrdersLive } =
+    await import('../../packages/contracts/src/menu-pricing.js');
+  const price = (key: string) => publicPlanCatalog.find((p) => p.key === key)!.monthlyPrice;
+  assert.equal(menuOnlyMonthly('show', 1), 299);
+  assert.equal(menuOnlyMonthly('order', 1), 599);
+  assert.equal(menuOnlyMonthly('show', 3), 299 + 2 * 150);
+  assert.equal(price('starter') + menuAddOn.starter.show, 749);
+  assert.equal(price('starter') + menuAddOn.starter.order, 949);
+  assert.equal(price('growth') + menuAddOn.growth.show, 900);
+  assert.equal(price('growth') + menuAddOn.growth.order, 1199);
+  for (const key of ['pro', 'scale'] as const)
+    assert.deepEqual(menuAddOn[key], { show: 0, order: 0 }, key + ' includes the menu');
+  assert.deepEqual(menuSetupFee, { show: 1000, order: 2000 });
+  // Ordering isn't built: the page must not sell it as live.
+  if (!menuOrdersLive) assert.match(await readFile(htmlPath, 'utf8'), /قريب/);
+});
+
+test('the menu demo is the real customer menu, and only it may be framed', async () => {
+  const html = await readFile(htmlPath, 'utf8');
+  assert.match(html, /<iframe[^>]+src="\/business\/menu-demo\.html"[^>]+title="/);
+  const demo = await readFile('apps/web/src/business/menu-demo.tsx', 'utf8');
+  assert.match(demo, /import \{ MenuView \} from '\.\.\/features\/menu\/MenuView\.js'/);
+  assert.match(demo, /event\.origin !== location\.origin/);
+  const caddy = await readFile('deploy/Caddyfile', 'utf8');
+  assert.match(caddy, /@framed_demo path \/business\/menu-demo\.html/);
+  assert.match(caddy, /@not_framed not path \/business\/menu-demo\.html/);
+  assert.equal(caddy.match(/frame-ancestors 'self'/g)?.length, 1);
+  assert.match(caddy, /X-Frame-Options DENY/);
+});

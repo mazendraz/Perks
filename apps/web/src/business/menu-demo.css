@@ -1,0 +1,8 @@
+html,
+body {
+  margin: 0;
+  background: #f6f1e9;
+}
+#menu-demo {
+  min-height: 100vh;
+}

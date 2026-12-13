@@ -1,4 +1,5 @@
 import { templateCategory, type CardTemplate } from '../../contracts/src/branding.js';
+import { cardIllustrations } from './card-illustrations.js';
 
 /**
  * One place that turns a shop's card design (template + colours) into Wallet colours and artwork.
@@ -14,6 +15,8 @@ export type WalletArtKind =
   | 'waves'
   /** The shop's own logo, large and faint behind the stamps. */
   | 'logo'
+  /** Colourful stickers on the edition's own paper (card-illustrations.ts). */
+  | 'illustration'
   | 'none';
 export interface WalletTheme {
   /** Pass background, also the strip background, so the strip has no visible edge. */
@@ -81,6 +84,11 @@ const editions: Record<CardTemplate, Edition> = {
   spa: { surface: true, art: 'lines', opacity: 0.14, brandArt: true },
   bakery: { art: 'lines', opacity: 0.17 },
   sweets: { surface: true, art: 'lines', opacity: 0.16, brandArt: true },
+  burger: { art: 'illustration', opacity: cardIllustrations.burger!.opacity },
+  pizza: { art: 'illustration', opacity: cardIllustrations.pizza!.opacity },
+  nails: { art: 'illustration', opacity: cardIllustrations.nails!.opacity },
+  coffeepop: { art: 'illustration', opacity: cardIllustrations.coffeepop!.opacity },
+  carnival: { art: 'illustration', opacity: cardIllustrations.carnival!.opacity },
 };
 
 export const validHex = (value: string | null | undefined, fallback: string) =>
@@ -127,6 +135,35 @@ export function walletTheme(card: {
     brand = validHex(card.primary_color, '#181b38'),
     accent = validHex(card.accent_color, '#cbff64');
   let background: string, ink: string, label: string, artColor: string;
+  const illustration = cardIllustrations[template];
+  if (illustration) {
+    // Illustrated editions keep their own colourful paper; the shop's colours go on the stamps.
+    background = illustration.background;
+    ink = inkFor(background);
+    label = contrast(brand, background) >= 3 ? brand : quietLabel(ink, background);
+    artColor = ink;
+    const stamp =
+      contrast(brand, background) >= 2.2
+        ? brand
+        : contrast(accent, background) >= 2.2
+          ? accent
+          : ink;
+    return {
+      background,
+      ink,
+      label,
+      stamp,
+      stampInk: inkFor(stamp),
+      art: {
+        kind: 'illustration',
+        color: artColor,
+        opacity: edition.opacity,
+        rotate: 0,
+        scale: 1,
+        leaf: false,
+      },
+    };
+  }
   if (template === 'noir') {
     // The brand colour as a night card; captions in the shop's accent when it reads well.
     background = brand;

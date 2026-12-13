@@ -34,6 +34,11 @@ export const cardTemplates = [
   'spa',
   'bakery',
   'sweets',
+  'burger',
+  'pizza',
+  'nails',
+  'coffeepop',
+  'carnival',
 ] as const;
 export type CardTemplate = (typeof cardTemplates)[number];
 export const logoStyles = ['framed', 'plain'] as const;
@@ -121,6 +126,11 @@ export const templateNames: Record<CardTemplate, { ar: string; en: string }> = {
   spa: { ar: 'سبا', en: 'Spa' },
   bakery: { ar: 'المخبز', en: 'Bakery' },
   sweets: { ar: 'حلويات', en: 'Sweets' },
+  burger: { ar: 'برجر هاوس', en: 'Burger House' },
+  pizza: { ar: 'بيتزيريا', en: 'Pizzeria' },
+  nails: { ar: 'نيلز بار', en: 'Nail Bar' },
+  coffeepop: { ar: 'كوفي بوب', en: 'Coffee Pop' },
+  carnival: { ar: 'كرنفال', en: 'Carnival' },
 };
 export const stampShapes = ['circle', 'rounded', 'square', 'hexagon', 'seal'] as const;
 export const stampIcons = [
@@ -139,6 +149,9 @@ export const stampIcons = [
   'dumbbell',
   'sparkle',
   'cupcake',
+  'burger',
+  'pizza',
+  'polish',
 ] as const;
 export const stampStyles = ['solid', 'outline'] as const;
 export const stampDesign = {
@@ -172,6 +185,9 @@ export const stampIconNames: Record<StampIcon, { ar: string; en: string }> = {
   dumbbell: { ar: 'دمبل', en: 'Dumbbell' },
   sparkle: { ar: 'لمعة', en: 'Sparkle' },
   cupcake: { ar: 'كب كيك', en: 'Cupcake' },
+  burger: { ar: 'برجر', en: 'Burger' },
+  pizza: { ar: 'بيتزا', en: 'Pizza' },
+  polish: { ar: 'مانيكير', en: 'Nail polish' },
 };
 export const templateCategories = [
   'general',
@@ -223,13 +239,14 @@ export const categorySymbols: Record<TemplateCategory, StampIcon | null> = {
   bakery: 'cupcake',
 };
 export function templateCategory(template: CardTemplate): TemplateCategory {
-  if (['cafe', 'espresso', 'latte', 'roastery', 'chalkboard'].includes(template)) return 'cafe';
+  if (['cafe', 'espresso', 'latte', 'roastery', 'chalkboard', 'coffeepop'].includes(template))
+    return 'cafe';
   if (['carwash', 'detailing', 'foam'].includes(template)) return 'carwash';
-  if (['restaurant', 'bistro', 'grill'].includes(template)) return 'restaurant';
+  if (['restaurant', 'bistro', 'grill', 'burger', 'pizza'].includes(template)) return 'restaurant';
   if (['barber', 'grooming', 'vintage'].includes(template)) return 'barber';
   if (['cowork', 'studio'].includes(template)) return 'workspace';
   if (['gym', 'pulse'].includes(template)) return 'gym';
-  if (['salon', 'spa'].includes(template)) return 'beauty';
+  if (['salon', 'spa', 'nails'].includes(template)) return 'beauty';
   if (['bakery', 'sweets'].includes(template)) return 'bakery';
   return 'general';
 }
@@ -237,8 +254,16 @@ export function suggestedStamps(
   template: CardTemplate,
 ): { stampShape: StampShape; stampIcon: StampIcon; stampStyle: StampStyle } | undefined {
   const category = templateCategory(template);
-  if (template === 'confetti')
+  if (template === 'confetti' || template === 'carnival')
     return { stampShape: 'circle', stampIcon: 'star', stampStyle: 'solid' };
+  if (template === 'burger')
+    return { stampShape: 'circle', stampIcon: 'burger', stampStyle: 'solid' };
+  if (template === 'pizza')
+    return { stampShape: 'circle', stampIcon: 'pizza', stampStyle: 'solid' };
+  if (template === 'nails')
+    return { stampShape: 'rounded', stampIcon: 'polish', stampStyle: 'solid' };
+  if (template === 'coffeepop')
+    return { stampShape: 'circle', stampIcon: 'coffee', stampStyle: 'solid' };
   if (template === 'chalkboard')
     return { stampShape: 'circle', stampIcon: 'coffee', stampStyle: 'outline' };
   if (template === 'grill')

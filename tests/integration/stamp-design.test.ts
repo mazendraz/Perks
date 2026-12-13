@@ -105,6 +105,11 @@ test('business editions and independent stamp artwork persist to holder list/det
     'spa',
     'bakery',
     'sweets',
+    'burger',
+    'pizza',
+    'nails',
+    'coffeepop',
+    'carnival',
     'barber',
     'grooming',
   ]) {

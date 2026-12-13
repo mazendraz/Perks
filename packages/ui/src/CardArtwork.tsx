@@ -5,6 +5,7 @@ import {
   type LogoMarkPosition,
 } from '../../contracts/src/branding.js';
 import { cardArtMarkup } from '../../domain/src/card-art.js';
+import { cardIllustrations } from '../../domain/src/card-illustrations.js';
 /** The edition's drawing behind the card. The "Your logo" edition shows the shop logo instead. */
 export function CardArtwork({
   template,
@@ -39,12 +40,14 @@ export function CardArtwork({
       </div>
     );
   }
+  const illustration = cardIllustrations[template];
   return (
     <div className={'card-art art-' + category} aria-hidden="true">
       <svg
         viewBox="0 0 600 420"
         fill="none"
-        dangerouslySetInnerHTML={{ __html: cardArtMarkup[category] }}
+        style={illustration ? { opacity: illustration.opacity } : undefined}
+        dangerouslySetInnerHTML={{ __html: illustration?.markup ?? cardArtMarkup[category] }}
       />
     </div>
   );

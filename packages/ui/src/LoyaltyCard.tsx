@@ -11,6 +11,8 @@ import { stampRandom } from '../../domain/src/stamp-ink.js';
 import { useCardMotion } from './useCardMotion.js';
 import { Icon } from './Icon.js';
 import type { CardData } from '../../contracts/src/index.js';
+import { cardIllustrations } from '../../domain/src/card-illustrations.js';
+import { walletTheme } from '../../domain/src/wallet-theme.js';
 const StableArtwork = memo(CardArtwork);
 const StampSlot = memo(function StampSlot({
   index,
@@ -109,7 +111,17 @@ export function LoyaltyCard({
     '--accent-ink': cardInk(card.accent_color),
     '--surface-ink': cardInk(card.surface_color),
     '--art-transform': artTransform(card.merchant_id || card.id),
-  } as CSSProperties;
+  } as CSSProperties & Record<string, string>;
+  const illustrated = !!cardIllustrations[card.template];
+  if (illustrated) {
+    // Illustrated editions: their own paper, the shop colour on the stamps (same as Wallet).
+    const theme = walletTheme(card);
+    style['--surface'] = theme.background;
+    style['--surface-ink'] = theme.ink;
+    style['--accent'] = theme.stamp;
+    style['--accent-ink'] = theme.stampInk;
+    style['--label'] = theme.label;
+  }
   return (
     <div
       className={'loyalty-card-shell' + (card.pending_rewards ? ' live-card' : '')}
@@ -148,6 +160,7 @@ export function LoyaltyCard({
           'loyalty-card nq-motion-card ' +
           (experience ? 'is-experience ' : '') +
           card.template +
+          (illustrated ? ' illustrated' : '') +
           ' logo-' +
           (card.logo_style || 'framed') +
           (card.logo_asset_id || card.logo_url ? ' has-logo' : '') +

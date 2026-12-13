@@ -9,6 +9,10 @@ import { stampIconPaths } from '../../../../packages/domain/src/stamp-glyphs.js'
 import type { WalletCard } from './apple-pass.js';
 import { cardArtMarkup } from '../../../../packages/domain/src/card-art.js';
 import {
+  cardIllustrations,
+  illustrationMarkup,
+} from '../../../../packages/domain/src/card-illustrations.js';
+import {
   walletArtCategory,
   walletTheme,
   type WalletTheme,
@@ -180,7 +184,10 @@ function artLayer(card: WalletCard, theme: WalletTheme, height: number, rtl: boo
     `<mask id="fade" maskUnits="userSpaceOnUse" x="0" y="0" width="375" height="${height}"><rect width="375" height="${height}" fill="url(#fade-g)"/></mask>`;
   let body = '';
   if (kind === 'lines') body = onCard(lines(opacity) + leafPath);
-  else if (kind === 'mosaic') {
+  else if (kind === 'illustration') {
+    const art = card.template ? cardIllustrations[card.template] : undefined;
+    if (art) body = onCard(`<g opacity="${n(opacity)}">${art.markup}</g>`);
+  } else if (kind === 'mosaic') {
     // The web card's 45° conic tiles: a bow-tie in every 88-point cell.
     defs += `<pattern id="tiles" width="88" height="88" patternUnits="userSpaceOnUse"><path d="M0 0L44 44L0 88ZM88 0L44 44L88 88Z" fill="${color}" fill-opacity="${n(opacity)}"/></pattern>`;
     body = `<rect width="375" height="${height}" fill="url(#tiles)"/>`;
@@ -728,6 +735,15 @@ function posterArtBase(card: WalletCard, theme: WalletTheme, rtl: boolean, face:
     defs: `<pattern id="rules" width="50" height="${H}" patternUnits="userSpaceOnUse"><rect x="25" width=".7" height="${H}" fill="${color}" fill-opacity="${n(opacity)}"/></pattern>`,
     body: `<rect width="${W}" height="${H}" fill="url(#rules)"/>`,
   };
+  if (kind === 'illustration') {
+    // Placed for this face's own shape so no sticker is cut off at the sides of the tall poster.
+    const art = card.template ? cardIllustrations[card.template] : undefined;
+    return {
+      defs: '',
+      back: art ? `<g opacity="${n(opacity)}">${illustrationMarkup(art, W, H)}</g>` : '',
+      body: '',
+    };
+  }
   // Business templates draw their business, large enough to recognise on the phone.
   const category = walletArtCategory(card.template);
   if (category !== 'general') {
@@ -988,12 +1004,16 @@ export function appleStripSvg(
     GIFT_LIFT +
     `<radialGradient id="strip-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${theme.stamp}" stop-opacity=".22"/><stop offset=".6" stop-color="${theme.stamp}" stop-opacity=".08"/><stop offset="1" stop-color="${theme.stamp}" stop-opacity="0"/></radialGradient>` +
     `<radialGradient id="strip-light" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${theme.ink}" stop-opacity=".09"/><stop offset="1" stop-color="${theme.ink}" stop-opacity="0"/></radialGradient>`;
-  const glow =
-    `<ellipse cx="${n(stampsX)}" cy="${H / 2}" rx="${n(Math.max(120, layout.track.width / 2 + 60))}" ry="${n(H * 0.42)}" fill="url(#strip-glow)"/>` +
-    // A soft light behind the logo on dark cards; on a light card the same glow reads as a smudge.
-    (logoX === null || theme.ink !== '#ffffff'
-      ? ''
-      : `<ellipse cx="${n(logoX)}" cy="${H / 2}" rx="${n(layout.logo!.width / 2 + 40)}" ry="${n(H * 0.4)}" fill="url(#strip-light)"/>`);
+  const stickers = card.template ? cardIllustrations[card.template] : undefined;
+  // Illustrated editions: small stickers across the strip instead of the glow, which reads as a
+  // smudge on their light paper.
+  const glow = stickers
+    ? `<g opacity="${n(theme.art.opacity * 0.85)}">${illustrationMarkup(stickers, W, H, 0.7)}</g>`
+    : `<ellipse cx="${n(stampsX)}" cy="${H / 2}" rx="${n(Math.max(120, layout.track.width / 2 + 60))}" ry="${n(H * 0.42)}" fill="url(#strip-glow)"/>` +
+      // A soft light behind the logo on dark cards; on a light card the same glow reads as a smudge.
+      (logoX === null || theme.ink !== '#ffffff'
+        ? ''
+        : `<ellipse cx="${n(logoX)}" cy="${H / 2}" rx="${n(layout.logo!.width / 2 + 40)}" ry="${n(H * 0.4)}" fill="url(#strip-light)"/>`);
   let logoMarkup = '';
   if (logo && layout.logo) {
     const box = layout.logo,

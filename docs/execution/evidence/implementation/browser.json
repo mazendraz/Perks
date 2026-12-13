@@ -1,7 +1,7 @@
 {
-  "at": "2026-11-29T11:57:58.928Z",
+  "at": "2026-12-13T13:16:41.709Z",
   "browser": "msedge",
-  "browserVersion": "158.0.4370.45",
+  "browserVersion": "159.0.4402.55",
   "appEnv": "development",
   "checks": [
     "Fresh browsers use their primary device language; an explicit language switch persists after reload",
@@ -15,7 +15,7 @@
     "Cafe, restaurant and barber presets suggest stamps; shape, symbol and outline override independently in English and Arabic mobile layouts",
     "Brand workshop accepts a real logo, typed HEX colors and fifteen selectable card editions",
     "Expired administrator session signs in with email/password and restores the unsaved template and wizard step without MFA",
-    "Seven-step UI activation recovers a lost committed response across reload without duplicating the merchant or invitations",
+    "Full UI activation recovers a lost committed response across reload without duplicating the merchant or invitations",
     "The iPhone-style business switch reflects committed state; cancellation preserves it and pause/resume require a reason",
     "A second super admin created from Platform team signs in through the same login and shares shops, team accounts and attributed activity",
     "Business Preview shows the real card, setup checklist and owner WhatsApp draft, and opens the card designer directly",
@@ -69,8 +69,8 @@
     "Privacy and terms are public bilingual pages with explicit legal-review status; linked language overrides a different saved preference for that page"
   ],
   "errors": [],
-  "merchantId": "6dcb4dfe-549b-442f-8d86-2c38ad664f55",
-  "membershipId": "a8f0b467-ef16-41c7-a5ce-6ae1646db438",
+  "merchantId": "a322d923-640e-44d1-8edb-9b5c1c1171b8",
+  "membershipId": "9992eb9f-6eb1-4b57-914e-10974ffefaa6",
   "metrics": {
     "registered": 1,
     "active": 1,

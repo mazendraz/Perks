@@ -92,7 +92,7 @@ test('the seeded catalog matches the public price list on the landing page', asy
         (SELECT unit_amount_minor FROM plan_addons a WHERE a.plan_id=p.id AND a.key='extra_staff') AS xs,
         (SELECT pa.amount_minor FROM plan_prices pa WHERE pa.plan_id=p.id AND pa.billing_period='annual' AND pa.is_active) AS annual
        FROM plans p JOIN plan_prices pr ON pr.plan_id=p.id AND pr.billing_period='monthly' AND pr.currency='EGP' AND pr.is_active
-       WHERE p.is_public AND NOT p.is_custom ORDER BY p.sort_order`,
+       WHERE p.is_public AND NOT p.is_custom AND p.key NOT IN ('menu','menu_orders') ORDER BY p.sort_order`,
     )
   ).rows;
   assert.deepEqual(
@@ -366,7 +366,7 @@ test('RLS: customers see no plans, owners see public plans and only their own su
     );
     assert.deepEqual(
       ownerPlans.rows.map((r) => r.key),
-      ['starter', 'growth', 'pro', 'scale', 'enterprise'],
+      ['menu', 'menu_orders', 'starter', 'growth', 'pro', 'scale', 'enterprise'],
     );
     const subs = await as(a.owner, () =>
       runtime.query('SELECT merchant_id FROM merchant_subscriptions'),

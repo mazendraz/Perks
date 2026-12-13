@@ -35,7 +35,7 @@ import type { MerchantMenuState } from '../../../../packages/contracts/src/merch
 import { LoyaltyCard } from '../../../../packages/ui/src/LoyaltyCard.js';
 import { api, errorText, ApiError } from '../api.js';
 import { EmailTypoHint } from './EmailTypoHint.js';
-import { intlLocale } from '../locale.js';
+import { intlLocale, arCount } from '../locale.js';
 type Merchant = {
   id: string;
   name: string;
@@ -774,7 +774,20 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
                   <ShopServicesChoice
                     lang={lang}
                     value={data.services ?? 'both'}
-                    onChange={(services) => patch({ services })}
+                    onChange={(services) =>
+                      // A menu-only shop starts on a menu plan; a shop with the card on a card plan.
+                      patch({
+                        services,
+                        plan:
+                          services === 'menu'
+                            ? data.plan === 'menu_orders'
+                              ? 'menu_orders'
+                              : 'menu'
+                            : data.plan === 'menu' || data.plan === 'menu_orders'
+                              ? 'growth'
+                              : data.plan,
+                      })
+                    }
                   />
                   <label>
                     {ar ? 'اسم النشاط' : 'Business name'}
@@ -1272,17 +1285,48 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
                       value={data.plan}
                       onChange={(e) => patch({ plan: e.target.value as ProvisioningInput['plan'] })}
                     >
-                      <option value="starter">
-                        {ar ? 'بداية · فرع واحد / 3 موظفين' : 'Starter · 1 branch / 3 staff'}
-                      </option>
-                      <option value="growth">
-                        {ar ? 'نمو · 3 فروع / 10 موظفين' : 'Growth · 3 branches / 10 staff'}
-                      </option>
-                      <option value="pro">
-                        {ar ? 'احترافية · 10 فروع / 40 موظف' : 'Pro · 10 branches / 40 staff'}
-                      </option>
+                      {data.services === 'menu' ? (
+                        <>
+                          <option value="menu">
+                            {ar ? 'المنيو · منيو عرض' : 'Menu · display menu'}
+                          </option>
+                          <option value="menu_orders">
+                            {ar
+                              ? 'المنيو بالطلبات · الزبون بيختار طلبه'
+                              : 'Menu with ordering · customers build an order'}
+                          </option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="starter">
+                            {ar ? 'بداية · فرع واحد / 3 موظفين' : 'Starter · 1 branch / 3 staff'}
+                          </option>
+                          <option value="growth">
+                            {ar
+                              ? 'نمو · 3 فروع / 10 موظفين · فيها منيو عرض'
+                              : 'Growth · 3 branches / 10 staff · display menu included'}
+                          </option>
+                          <option value="pro">
+                            {ar
+                              ? 'احترافية · 10 فروع / 40 موظف · فيها المنيو بالطلبات'
+                              : 'Pro · 10 branches / 40 staff · menu with ordering included'}
+                          </option>
+                        </>
+                      )}
                     </Select>
                   </label>
+                  {data.services === 'both' &&
+                    (data.plan === 'starter' || data.plan === 'growth') && (
+                      <p className="notice">
+                        {ar
+                          ? data.plan === 'starter'
+                            ? 'بداية مفيهاش منيو. المحل هياخد المنيو كاستثناء تقدر تشوفه وتشيله من صفحة الاشتراك، أو ضيف له إضافة المنيو هناك.'
+                            : 'نمو فيها منيو عرض بس. لو المحل محتاج الطلبات، ضيف له إضافة «المنيو بالطلبات» من صفحة الاشتراك.'
+                          : data.plan === 'starter'
+                            ? 'Starter has no menu. The shop gets it as an override you can see and remove on its billing page, or add the menu add-on there.'
+                            : 'Growth includes a display menu only. If the shop needs ordering, add “Menu with ordering” on its billing page.'}
+                      </p>
+                    )}
                   <p className="muted">
                     {ar
                       ? 'الخطة بتحدد حدود الاستخدام. التحصيل الآلي غير مفعّل؛ شروط الاشتراك باتفاق منفصل مع النشاط.'
@@ -1314,7 +1358,7 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
                             ? '…'
                             : menuItems
                               ? ar
-                                ? `${menuItems} صنف`
+                                ? arCount(menuItems, 'item')
                                 : `${menuItems} item${menuItems === 1 ? '' : 's'}`
                               : ar
                                 ? 'صاحب المحل هيحط أصنافه'
@@ -1519,7 +1563,9 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
             </p>
             <button className="primary" onClick={newDraft}>
               {ar ? 'جهّز أول نشاط' : 'Set up your first business'}
-              <Icon name="arrow" size={17} />
+              <span className="rtl-flip">
+                <Icon name="arrow" size={17} />
+              </span>
             </button>
           </div>
         </section>

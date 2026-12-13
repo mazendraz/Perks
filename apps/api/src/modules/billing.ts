@@ -6,6 +6,7 @@ import { platform } from '../policy.js';
 import { idempotencyKey, expectedRevision, operation } from '../operations.js';
 import { requireCondition } from '../errors.js';
 import { getEntitlements } from '../entitlements.js';
+import { addonKeys, type AddonKey } from '../../../../packages/contracts/src/entitlements.js';
 import {
   planUpdateInput,
   planChangeInput,
@@ -129,7 +130,7 @@ async function setAddon(
   actor: Actor,
   m: string,
   s: Record<string, unknown>,
-  key: 'extra_branch' | 'extra_staff',
+  key: AddonKey,
   quantity: number,
   reason: string,
 ) {
@@ -145,12 +146,20 @@ async function setAddon(
     const offer = (
       await db.query(
         `SELECT a.unit_amount_minor,a.max_total,e.int_value AS base,e.value_type FROM plan_addons a
-       LEFT JOIN plan_entitlements e ON e.plan_id=a.plan_id AND e.key=CASE a.key WHEN 'extra_branch' THEN 'max_branches' ELSE 'max_staff' END
+       LEFT JOIN plan_entitlements e ON e.plan_id=a.plan_id AND e.key=CASE a.key WHEN 'extra_branch' THEN 'max_branches' WHEN 'extra_staff' THEN 'max_staff' END
        WHERE a.plan_id=$1 AND a.key=$2 AND a.currency=$3 AND a.is_active`,
         [s.plan_id, key, s.currency],
       )
     ).rows[0];
     requireCondition(offer, 'ADDON_NOT_IN_PLAN', 409);
+    // The menu is one add-on, on or off; choosing one level of it replaces the other.
+    const menu = key === 'menu_display' || key === 'menu_orders';
+    requireCondition(!menu || quantity === 1, 'VALIDATION_FAILED', 422);
+    if (menu)
+      await db.query(
+        "DELETE FROM subscription_addons WHERE merchant_id=$1 AND key IN ('menu_display','menu_orders') AND key<>$2",
+        [m, key],
+      );
     requireCondition(
       offer.max_total === null ||
         offer.value_type !== 'int' ||
@@ -260,7 +269,7 @@ export function billingModule(app: FastifyInstance, pools: Pools) {
     addonInput,
     'billing.addon',
     async (db, actor, m, b, s, req) => {
-      const { key } = z.object({ key: z.enum(['extra_branch', 'extra_staff']) }).parse(req.params);
+      const { key } = z.object({ key: z.enum(addonKeys) }).parse(req.params);
       const result = await setAddon(db, actor, m, s, key, b.quantity, b.reason);
       return { result };
     },
@@ -314,7 +323,9 @@ export function billingModule(app: FastifyInstance, pools: Pools) {
           m,
           s,
           r.addon_key,
-          (current?.quantity ?? 0) + r.quantity,
+          r.addon_key === 'menu_display' || r.addon_key === 'menu_orders'
+            ? 1
+            : (current?.quantity ?? 0) + r.quantity,
           b.reason,
         );
       }

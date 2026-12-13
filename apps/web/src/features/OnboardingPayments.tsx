@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import { api, errorText } from '../api.js';
+import { Skeleton } from '../controls/Skeleton.js';
 
 const endpoint = '/platform/onboarding-payments';
 type Payment = {
@@ -119,7 +120,7 @@ export function OnboardingPayments({ lang }: { lang: Language }) {
         {ar ? 'حدّث القائمة' : 'Refresh list'}
       </button>
       {!orders && error == null && (
-        <p role="status">{ar ? 'بنحمّل التحويلات…' : 'Loading transfers…'}</p>
+        <Skeleton label={ar ? 'بنحمّل التحويلات…' : 'Loading transfers…'} lines={4} />
       )}
       {orders?.length === 0 && (
         <p>

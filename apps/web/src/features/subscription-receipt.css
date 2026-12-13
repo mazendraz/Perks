@@ -1,6 +1,6 @@
 /* ---- Subscription receipt: the printer moment when a shop subscribes ----
-   Motion here is marked !important so it plays even under the site-wide reduced-motion reset:
-   this moment is the show. */
+   Motion here is marked !important so it plays over the site-wide reset; people who ask their phone
+   for less motion get the same screens without it (end of file). */
 .sub-receipt {
   --sr-ink: #181b38;
   --sr-lime: #cbff64;
@@ -500,4 +500,15 @@
 .sub-receipt-done:disabled {
   opacity: 0;
   transform: translateY(8px);
+}
+
+/* Reduce Motion: every step jumps to its end state (no printer hum, blinking light, glow, confetti).
+   The repeated class outranks the stage selectors above, which are also !important. */
+@media (prefers-reduced-motion: reduce) {
+  .sub-receipt.sub-receipt.sub-receipt.sub-receipt.sub-receipt,
+  .sub-receipt.sub-receipt.sub-receipt.sub-receipt.sub-receipt * {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
 }

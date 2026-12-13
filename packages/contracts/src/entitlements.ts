@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+/** What a shop can add to its plan: more branches or staff, or the digital menu. */
+export const addonKeys = ['extra_branch', 'extra_staff', 'menu_display', 'menu_orders'] as const;
+export type AddonKey = (typeof addonKeys)[number];
+
 /** Limits counted against a number (null in an effective set = unlimited). */
 export const limitKeys = [
   'max_branches',
@@ -19,6 +23,7 @@ export const booleanFeatureKeys = [
   'data_export_csv',
   'customer_segments',
   'custom_card_template',
+  'loyalty_card',
 ] as const;
 export type BooleanFeatureKey = (typeof booleanFeatureKeys)[number];
 
@@ -26,6 +31,7 @@ export const enumFeatures = {
   reminders: ['reward_near', 'all'],
   analytics_level: ['basic', 'branches', 'advanced'],
   support_level: ['standard', 'priority', 'account_manager', 'sla'],
+  digital_menu: ['none', 'display', 'orders'],
 } as const;
 export type EnumFeatureKey = keyof typeof enumFeatures;
 export type EntitlementKey = LimitKey | BooleanFeatureKey | EnumFeatureKey;
@@ -65,7 +71,7 @@ export const entitlementOption = z.discriminatedUnion('type', [
   z
     .object({
       type: z.literal('addon'),
-      key: z.enum(['extra_branch', 'extra_staff']),
+      key: z.enum(addonKeys),
       price: z.number().nonnegative().optional(),
       currency: z.string().optional(),
     })

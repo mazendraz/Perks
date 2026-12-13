@@ -11,6 +11,8 @@ const plans = {
   scale: { ar: 'توسّع', en: 'Scale' },
   enterprise: { ar: 'مؤسسات', en: 'Enterprise' },
   legacy: { ar: 'الباقة التجريبية', en: 'Pilot' },
+  menu: { ar: 'المنيو', en: 'Menu' },
+  menu_orders: { ar: 'المنيو بالطلبات', en: 'Menu with ordering' },
 } as const;
 const staffRoles = {
   owner: { ar: 'مالك', en: 'Owner' },

@@ -64,7 +64,7 @@ export const provisioningInput = z
       )
       .min(1)
       .max(40),
-    plan: z.enum(['starter', 'growth', 'pro']).default('growth'),
+    plan: z.enum(['starter', 'growth', 'pro', 'menu', 'menu_orders']).default('growth'),
     services: z.enum(shopServices).optional(),
     /** A prepared menu with items goes live with the shop unless this is off. */
     publishMenu: z.boolean().optional(),
@@ -105,4 +105,9 @@ export const planLimits = {
   starter: { branches: 1, staff: 3, programs: 1, customers: 500 },
   growth: { branches: 3, staff: 10, programs: 3, customers: 3000 },
   pro: { branches: 10, staff: 40, programs: 10, customers: 10000 },
+  // Menu-only plans: the old limits table still wants a loyalty plan and positive numbers.
+  menu: { branches: 1, staff: 3, programs: 1, customers: 500 },
+  menu_orders: { branches: 1, staff: 3, programs: 1, customers: 500 },
 } as const;
+/** Plans that sell the menu without the loyalty card. */
+export const menuOnlyPlans = ['menu', 'menu_orders'] as const;

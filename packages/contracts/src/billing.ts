@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { limitKeys, booleanFeatureKeys, enumFeatures } from './entitlements.js';
+import { limitKeys, booleanFeatureKeys, enumFeatures, addonKeys } from './entitlements.js';
 
 const reason = z.string().trim().min(4).max(500);
 const money = z.number().int().min(0).max(1000000000);
@@ -66,7 +66,7 @@ export const planUpdateInput = z
       .array(
         z
           .object({
-            key: z.enum(['extra_branch', 'extra_staff']),
+            key: z.enum(addonKeys),
             currency: z.enum(currencies),
             unitAmountMinor: money,
             maxTotal: z.number().int().min(1).max(100000).nullable(),

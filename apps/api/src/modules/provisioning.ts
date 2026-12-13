@@ -327,7 +327,8 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
               'INSERT INTO feature_entitlements(merchant_id,plan,max_branches,max_staff,max_programs,max_customers,billing_required) VALUES($1,$2,$3,$4,$5,$6,$7)',
               [
                 m.id,
-                d.plan,
+                // The old limits table only knows the loyalty plans.
+                d.plan === 'menu' || d.plan === 'menu_orders' ? 'starter' : d.plan,
                 limits.branches,
                 limits.staff,
                 limits.programs,
@@ -347,6 +348,13 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
                FROM plans p WHERE p.key=$2 AND s.merchant_id=$1`,
               [m.id, d.plan],
             );
+            // What the shop bought (card, menu or both) is kept even where its plan differs,
+            // as overrides the Perks team can see on the billing page.
+            await db.query('SELECT set_merchant_services($1,$2,$3)', [
+              m.id,
+              services,
+              'Chosen when the shop was set up',
+            ]);
             await db.query(
               'INSERT INTO subscription_events(merchant_id,actor_id,event_type,after,reason) VALUES($1,$2,$3,$4,$5)',
               [
@@ -825,13 +833,23 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
     return transaction(
       pools.pool,
       async (db) => {
+        requireCondition(
+          (await db.query('SELECT 1 FROM merchants WHERE id=$1', [m])).rowCount,
+          'NOT_FOUND',
+          404,
+        );
+        // Kept in step with billing: a service the plan does not include becomes an override.
+        await db.query('SELECT set_merchant_services($1,$2,$3)', [
+          m,
+          body.services,
+          'Changed by the Perks team from the shop workspace',
+        ]);
         const row = (
           await db.query(
-            'UPDATE merchants SET services=$1,revision=revision+1 WHERE id=$2 RETURNING id,services,revision',
-            [body.services, m],
+            'UPDATE merchants SET revision=revision+1 WHERE id=$1 RETURNING id,services,revision',
+            [m],
           )
         ).rows[0];
-        requireCondition(row, 'NOT_FOUND', 404);
         await audit(db, actor, 'merchant.services', m, m, body);
         return { merchant: row };
       },

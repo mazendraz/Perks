@@ -74,6 +74,13 @@ export async function seed(client: pg.Client) {
         "INSERT INTO feature_entitlements(merchant_id,plan,max_branches,max_staff,max_programs,max_customers) VALUES($1,'growth',3,10,3,3000) ON CONFLICT DO NOTHING",
         [mid],
       );
+    // The demo shops sell both the card and the menu (the pilot plan has no menu of its own).
+    if ((await client.query("SELECT to_regprocedure('merchant_menu_level(uuid)') AS f")).rows[0].f)
+      for (const mid of [ids.merchantA, ids.merchantB])
+        await client.query(
+          "INSERT INTO entitlement_overrides(merchant_id,key,value_type,enum_value,reason) SELECT $1,'digital_menu','enum','orders','Demo shop sells the menu too' WHERE NOT EXISTS (SELECT 1 FROM entitlement_overrides WHERE merchant_id=$1 AND key='digital_menu' AND revoked_at IS NULL)",
+          [mid],
+        );
     for (const [pid, vid, mid, name, reward, threshold] of [
       [
         '40000000-0000-4000-8000-000000000001',

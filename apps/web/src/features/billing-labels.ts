@@ -25,6 +25,8 @@ const features: Record<string, Pair> = {
   data_export_csv: ['تنزيل العملاء CSV', 'Customer CSV export'],
   customer_segments: ['تقسيم العملاء', 'Customer segments'],
   custom_card_template: ['تصميم كارت خاص', 'Custom card template'],
+  loyalty_card: ['كارت الولاء', 'Loyalty card'],
+  digital_menu: ['المنيو الرقمي', 'Digital menu'],
   reminders: ['التذكيرات', 'Reminders'],
   analytics_level: ['التقارير', 'Analytics'],
   support_level: ['الدعم', 'Support'],
@@ -39,6 +41,9 @@ const levels: Record<string, Pair> = {
   priority: ['أولوية', 'Priority'],
   account_manager: ['مسؤول حساب', 'Account manager'],
   sla: ['اتفاقية خدمة SLA', 'SLA'],
+  none: ['مش موجود', 'Not included'],
+  display: ['منيو عرض', 'Display menu'],
+  orders: ['منيو بالطلبات', 'Menu with ordering'],
 };
 const statuses: Record<SubscriptionStatus, Pair> = {
   trialing: ['تجربة مجانية', 'Free trial'],
@@ -82,6 +87,8 @@ const methods: Record<string, Pair> = {
 const addons: Record<string, Pair> = {
   extra_branch: ['فرع زيادة', 'Extra branch'],
   extra_staff: ['موظف زيادة', 'Extra staff'],
+  menu_display: ['المنيو الرقمي (عرض)', 'Digital menu (display)'],
+  menu_orders: ['المنيو الرقمي بالطلبات', 'Digital menu with ordering'],
 };
 
 export const limitLabel = (k: string, lang: Language) => pick(limits[k as LimitKey], lang, k);

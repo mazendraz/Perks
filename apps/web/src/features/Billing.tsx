@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import {
+  addonKeys,
   booleanFeatureKeys,
   enumFeatures,
   limitKeys,
@@ -18,6 +19,7 @@ import {
   money,
   statusLabel,
 } from './billing-labels.js';
+import { arCount } from '../locale.js';
 
 interface Overview {
   byStatus: { status: string; merchants: number }[];
@@ -266,7 +268,7 @@ function toDraft(p: CatalogPlan): Draft {
       ]),
     ]),
     addons: Object.fromEntries(
-      (['extra_branch', 'extra_staff'] as const).map((k) => {
+      addonKeys.map((k) => {
         const a = p.addons.find((x) => x.key === k && x.currency === 'EGP');
         return [
           k,
@@ -348,7 +350,7 @@ function PlansCatalog({ lang }: { lang: Language }) {
     for (const k of Object.keys(enumFeatures))
       entitlements.push({ key: k, type: 'enum', value: draft.features[k] });
     const addons: Record<string, unknown>[] = [];
-    for (const k of ['extra_branch', 'extra_staff'] as const) {
+    for (const k of addonKeys) {
       const a = draft.addons[k]!;
       if (!a.isActive && a.price.trim() === '') continue;
       const unit = minor(a.price || '0');
@@ -410,7 +412,7 @@ function PlansCatalog({ lang }: { lang: Language }) {
       setConfirm(null);
       setSuccess(
         ar
-          ? `اتحفظت الباقة. ${r.affectedMerchants} محل عليها${r.repriced ? `، و${r.repriced} اتغيّر سعرهم` : ''}.`
+          ? `اتحفظت الباقة. ${arCount(r.affectedMerchants, 'shop')} عليها${r.repriced ? `، و${r.repriced} اتغيّر سعرهم` : ''}.`
           : `Plan saved. ${r.affectedMerchants} shops on it${r.repriced ? `, ${r.repriced} repriced` : ''}.`,
       );
       await load();
@@ -580,7 +582,7 @@ function PlansCatalog({ lang }: { lang: Language }) {
 
         <h3>{ar ? 'الإضافات' : 'Add-ons'}</h3>
         <div className="form-grid">
-          {(['extra_branch', 'extra_staff'] as const).map((k) => {
+          {addonKeys.map((k) => {
             const a = draft.addons[k]!;
             const put = (patch: Partial<typeof a>) =>
               set({ addons: { ...draft.addons, [k]: { ...a, ...patch } } });
@@ -677,7 +679,7 @@ function PlansCatalog({ lang }: { lang: Language }) {
               <h2 id="plan-confirm-title">{ar ? 'قبل ما تحفظ' : 'Before you save'}</h2>
               <p>
                 {ar
-                  ? `الباقة دي عليها ${confirm.merchants} محل (${confirm.paying_or_trial} منهم شغالين أو في تجربة).`
+                  ? `الباقة دي عليها ${arCount(confirm.merchants, 'shop')} (${confirm.paying_or_trial} منهم شغالين أو في تجربة).`
                   : `${confirm.merchants} shops are on this plan (${confirm.paying_or_trial} active or on trial).`}
               </p>
               <ul className="confirm-list">
@@ -761,7 +763,7 @@ function PlansCatalog({ lang }: { lang: Language }) {
               </ul>
               <div className="plan-card-foot">
                 <small className="muted">
-                  {ar ? `${p.merchants} محل عليها` : `${p.merchants} shops`}
+                  {ar ? `${arCount(p.merchants, 'shop')} عليها` : `${p.merchants} shops`}
                 </small>
                 <button className="secondary small" onClick={() => edit(p)}>
                   {ar ? 'عدّل' : 'Edit'}

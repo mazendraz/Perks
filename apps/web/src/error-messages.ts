@@ -697,6 +697,8 @@ const LIMIT_WORDS: Record<string, [ar: string, en: string]> = {
 const ADDON_WORDS: Record<string, [string, string]> = {
   extra_branch: ['فرع زيادة', 'an extra branch'],
   extra_staff: ['موظف زيادة', 'an extra staff seat'],
+  menu_display: ['المنيو الرقمي', 'the digital menu'],
+  menu_orders: ['المنيو بالطلبات', 'the menu with ordering'],
 };
 const FEATURE_WORDS: Record<string, [string, string]> = {
   customer_segments: ['تقسيم الزباين', 'Customer segments'],

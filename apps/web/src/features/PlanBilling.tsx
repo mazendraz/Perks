@@ -5,6 +5,7 @@ import {
   booleanFeatureKeys,
   enumFeatures,
   limitKeys,
+  type AddonKey,
   type EffectiveEntitlements,
 } from '../../../../packages/contracts/src/entitlements.js';
 import { moneyMinor } from '../../../../packages/domain/src/subscriptions.js';
@@ -20,6 +21,7 @@ import {
   money,
   statusLabel,
 } from './billing-labels.js';
+import { arCount } from '../locale.js';
 
 export interface CatalogPlan {
   key: string;
@@ -39,7 +41,7 @@ export interface CatalogPlan {
   }[];
   entitlements: { key: string; type: string; value: number | boolean | string | null }[];
   addons: {
-    key: 'extra_branch' | 'extra_staff';
+    key: AddonKey;
     currency: string;
     unitAmountMinor: number;
     maxTotal: number | null;
@@ -101,7 +103,7 @@ interface BillingState {
 }
 type Action =
   | { kind: 'plan' }
-  | { kind: 'addon'; key: 'extra_branch' | 'extra_staff' }
+  | { kind: 'addon'; key: AddonKey }
   | { kind: 'override' }
   | { kind: 'revoke'; id: string; label: string }
   | { kind: 'trial' }
@@ -805,10 +807,15 @@ export function PlanBilling({ merchantId, lang }: { merchantId: string; lang: La
                     type="number"
                     dir="ltr"
                     min={0}
-                    max={1000}
+                    max={action.key.startsWith('menu_') ? 1 : 1000}
                     value={quantity}
                     onChange={(x) =>
-                      setQuantity(Math.max(0, Math.floor(Number(x.target.value) || 0)))
+                      setQuantity(
+                        Math.min(
+                          action.key.startsWith('menu_') ? 1 : 1000,
+                          Math.max(0, Math.floor(Number(x.target.value) || 0)),
+                        ),
+                      )
                     }
                   />
                 </label>
@@ -913,7 +920,7 @@ export function PlanBilling({ merchantId, lang }: { merchantId: string; lang: La
                               : ar
                                 ? d === 30
                                   ? 'شهر'
-                                  : d / 30 + ' شهور'
+                                  : arCount(d / 30, 'month')
                                 : d / 30 + (d === 30 ? ' month' : ' months')}
                       </option>
                     ))}

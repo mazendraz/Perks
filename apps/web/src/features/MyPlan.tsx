@@ -5,11 +5,13 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import {
   limitKeys,
+  type AddonKey,
   type EffectiveEntitlements,
 } from '../../../../packages/contracts/src/entitlements.js';
 import { annualPaidMonths } from '../../../../packages/contracts/src/plan-catalog.js';
 import { api, ApiError, errorText } from '../api.js';
 import { addonLabel, day, featureLabel, levelLabel, limitLabel, money } from './billing-labels.js';
+import { arCount } from '../locale.js';
 
 export interface PlanState {
   entitlements: EffectiveEntitlements;
@@ -35,7 +37,7 @@ export interface PlanState {
     prices: { billingPeriod: 'monthly' | 'annual'; amountMinor: number }[];
     entitlements: Record<string, number | boolean | string | null>;
     addons: {
-      key: 'extra_branch' | 'extra_staff';
+      key: AddonKey;
       unitAmountMinor: number;
       maxTotal: number | null;
     }[];
@@ -63,7 +65,7 @@ export interface PlanState {
 }
 type Ask =
   | { kind: 'change_plan'; plan: string; billingPeriod: 'monthly' | 'annual' }
-  | { kind: 'addon'; addonKey: 'extra_branch' | 'extra_staff'; quantity: number };
+  | { kind: 'addon'; addonKey: AddonKey; quantity: number };
 
 const PHONE = '01006111380';
 const taglines: Record<string, [string, string]> = {
@@ -72,7 +74,12 @@ const taglines: Record<string, [string, string]> = {
   pro: ['لسلسلة صغيرة لحد 4 فروع', 'For a small chain, up to 4 branches'],
   scale: ['لسلسلة كبيرة لحد 10 فروع', 'For a larger chain, up to 10 branches'],
   enterprise: ['أكتر من 10 فروع أو احتياج خاص', 'Over 10 branches or special needs'],
+  menu: ['منيو رقمي بس، الزبون بيتفرج عليه', 'A digital menu customers browse'],
+  menu_orders: ['منيو رقمي الزبون بيختار منه طلبه', 'A digital menu customers order from'],
 };
+const menuRank = { none: 0, display: 1, orders: 2 } as const;
+const menuLevelOf = (value: unknown) =>
+  value === 'display' || value === 'orders' ? value : 'none';
 const kindWords = {
   branch: ['الفروع', 'Branches'],
   program: ['برامج الأختام', 'Stamp programs'],
@@ -159,7 +166,7 @@ export function PlanBanners({
     lines.push({
       tone: 'info',
       text: ar
-        ? `أنت في التجربة المجانية لباقة ${name(state.entitlements.plan.key)}. فاضل ${days} يوم.`
+        ? `أنت في التجربة المجانية لباقة ${name(state.entitlements.plan.key)}. فاضل ${arCount(days, 'day')}.`
         : `You are on a free trial of ${name(state.entitlements.plan.key)}. ${days} days left.`,
     });
   }
@@ -491,7 +498,7 @@ export function MyPlan({
               state.request.kind === 'addon'
                 ? {
                     kind: 'addon',
-                    addonKey: state.request.addon_key as 'extra_branch',
+                    addonKey: state.request.addon_key as AddonKey,
                     quantity: state.request.quantity ?? 1,
                   }
                 : {
@@ -619,32 +626,45 @@ export function MyPlan({
         <div className="panel">
           <h3>{ar ? 'محتاج حاجة زيادة بس؟' : 'Need just a little more?'}</h3>
           <div className="addon-offers">
-            {current.addons.map((a) => {
-              const base =
-                current.entitlements[a.key === 'extra_branch' ? 'max_branches' : 'max_staff'];
-              const room =
-                a.maxTotal === null || typeof base !== 'number' ? null : a.maxTotal - base;
-              const have = state.addons.find((x) => x.key === a.key)?.quantity ?? 0;
-              const full = room !== null && have >= room;
-              return (
-                <div key={a.key} className="addon-offer">
-                  <div>
-                    <strong>{addonLabel(a.key, lang)}</strong>
-                    <small className="muted">
-                      <bdi>{money(a.unitAmountMinor, s.currency, lang)}</bdi>{' '}
-                      {ar ? 'في الشهر' : 'a month'}
-                    </small>
+            {current.addons
+              // A menu level the shop already has (from its plan or a better add-on) is not offered.
+              .filter(
+                (a) =>
+                  !(a.key === 'menu_display' || a.key === 'menu_orders') ||
+                  menuRank[a.key === 'menu_orders' ? 'orders' : 'display'] >
+                    menuRank[menuLevelOf(e.features.digital_menu)],
+              )
+              .map((a) => {
+                const menu = a.key === 'menu_display' || a.key === 'menu_orders';
+                const base = menu
+                  ? 0
+                  : current.entitlements[a.key === 'extra_branch' ? 'max_branches' : 'max_staff'];
+                const room = menu
+                  ? 1
+                  : a.maxTotal === null || typeof base !== 'number'
+                    ? null
+                    : a.maxTotal - base;
+                const have = state.addons.find((x) => x.key === a.key)?.quantity ?? 0;
+                const full = room !== null && have >= room;
+                return (
+                  <div key={a.key} className="addon-offer">
+                    <div>
+                      <strong>{addonLabel(a.key, lang)}</strong>
+                      <small className="muted">
+                        <bdi>{money(a.unitAmountMinor, s.currency, lang)}</bdi>{' '}
+                        {ar ? 'في الشهر' : 'a month'}
+                      </small>
+                    </div>
+                    <button
+                      className="secondary small"
+                      disabled={busy || !!open || full}
+                      onClick={() => startAsk({ kind: 'addon', addonKey: a.key, quantity: 1 })}
+                    >
+                      {full ? (ar ? 'وصلت للحد' : 'At the limit') : ar ? 'اطلب' : 'Request'}
+                    </button>
                   </div>
-                  <button
-                    className="secondary small"
-                    disabled={busy || !!open || full}
-                    onClick={() => startAsk({ kind: 'addon', addonKey: a.key, quantity: 1 })}
-                  >
-                    {full ? (ar ? 'وصلت للحد' : 'At the limit') : ar ? 'اطلب' : 'Request'}
-                  </button>
-                </div>
-              );
-            })}
+                );
+              })}
           </div>
         </div>
       )}
@@ -670,7 +690,7 @@ export function MyPlan({
                     ? 'شهري'
                     : 'Monthly'
                   : ar
-                    ? `سنوي · ادفع ${annualPaidMonths} شهور`
+                    ? `سنوي · ادفع ${arCount(annualPaidMonths, 'month')}`
                     : `Annual · pay ${annualPaidMonths} months`}
               </button>
             ))}
@@ -679,7 +699,14 @@ export function MyPlan({
         <div className="compare-plans">
           {state.catalog
             .filter((p) => !p.is_custom)
-            .map((p) => {
+            // The shop's own kind of plan first: card plans for a card shop, menu plans for a menu shop.
+            .map((p, index) => ({
+              p,
+              index,
+              own: (p.entitlements.loyalty_card !== false) === (e.features.loyalty_card !== false),
+            }))
+            .sort((a, b) => Number(b.own) - Number(a.own) || a.index - b.index)
+            .map(({ p }) => {
               const amount = priceOf(p, period);
               const isCurrent = p.key === e.plan.key && period === s.billingPeriod;
               const lower = current ? p.sort_order < current.sort_order : false;
@@ -736,6 +763,24 @@ export function MyPlan({
                         <span>{p.entitlements[k] ? '✓' : '—'}</span>
                       </li>
                     ))}
+                    <li>
+                      <span>{featureLabel('loyalty_card', lang)}</span>
+                      <span>{p.entitlements.loyalty_card === false ? '—' : '✓'}</span>
+                    </li>
+                    <li>
+                      <span>{featureLabel('digital_menu', lang)}</span>
+                      <span>
+                        {menuLevelOf(p.entitlements.digital_menu) === 'none'
+                          ? p.addons.some(
+                              (a) => a.key === 'menu_display' || a.key === 'menu_orders',
+                            )
+                            ? ar
+                              ? 'إضافة'
+                              : 'Add-on'
+                            : '—'
+                          : levelLabel(menuLevelOf(p.entitlements.digital_menu), lang)}
+                      </span>
+                    </li>
                     {typeof p.entitlements.analytics_level === 'string' && (
                       <li>
                         <span>{featureLabel('analytics_level', lang)}</span>
@@ -954,7 +999,7 @@ export function MyPlan({
                   ? 'فرع واحد'
                   : b === 2
                     ? 'فرعين'
-                    : `${b} فروع`
+                    : arCount(b, 'branch')
                 : String(b);
           const staff = st === null ? (ar ? 'من غير حد' : 'Unlimited') : String(st);
           return (

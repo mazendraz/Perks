@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { addonKeys } from './entitlements.js';
 
 const note = z.string().trim().max(500).optional();
 export const planRequestInput = z.discriminatedUnion('kind', [
@@ -13,7 +14,7 @@ export const planRequestInput = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('addon'),
-      addonKey: z.enum(['extra_branch', 'extra_staff']),
+      addonKey: z.enum(addonKeys),
       quantity: z.number().int().min(1).max(100),
       note,
     })

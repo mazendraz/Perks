@@ -205,6 +205,7 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
         .catch(showError);
   }, [draft?.id]);
   const [conflict, setConflict] = useState<Draft | null>(null);
+  const [leaving, setLeaving] = useState(false);
   useEffect(() => {
     if (editing)
       sessionStorage.setItem(
@@ -615,54 +616,94 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
             </section>
           </div>
         )}
+        {leaving && (
+          <div className="modal-backdrop">
+            <section
+              className="dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="draft-leave-title"
+            >
+              <h2 id="draft-leave-title">{ar ? 'تحفظ قبل ما تخرج؟' : 'Save before you exit?'}</h2>
+              <p>
+                {ar
+                  ? 'لو حفظت، تقدر ترجع تكمّل التاجر ده بعدين من نفس المكان.'
+                  : 'If you save, you can come back and finish this merchant later.'}
+              </p>
+              <div className="form-actions">
+                <button
+                  className="secondary"
+                  data-dialog-close
+                  disabled={busy}
+                  onClick={() => setLeaving(false)}
+                >
+                  {ar ? 'رجوع' : 'Back'}
+                </button>
+                <button
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => {
+                    // Leave without saving. A brand-new, never-saved draft leaves nothing behind.
+                    setLeaving(false);
+                    setEditing(false);
+                    setDraft(null);
+                    setAttempt(null);
+                    setError('');
+                    void load();
+                  }}
+                >
+                  {ar ? 'خروج من غير حفظ' : 'Exit without saving'}
+                </button>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  aria-busy={busy}
+                  autoFocus
+                  onClick={() => {
+                    setLeaving(false);
+                    if (step === 3) {
+                      void leaveMenu(async () => {
+                        setEditing(false);
+                        await load();
+                      });
+                      return;
+                    }
+                    setBusy(true);
+                    void save()
+                      .then(async (current) => {
+                        if (step === 4) await saveCredentials(current);
+                        setEditing(false);
+                        return load();
+                      })
+                      .catch((e) => showError(e))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  {ar ? 'احفظ واخرج' : 'Save and exit'}
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
         <div className="page-heading">
           <div>
             <span className="eyebrow">{ar ? 'تاجر جديد' : 'New merchant'}</span>
             <h1>{stepName(step)}</h1>
           </div>
           <button
-            className="text-button"
-            disabled={busy || !!activation}
-            onClick={() => {
-              // Leave without saving. A brand-new, never-saved draft leaves nothing behind.
-              setEditing(false);
-              setDraft(null);
-              setAttempt(null);
-              setError('');
-              void load();
-            }}
-          >
-            {ar ? 'خروج من غير حفظ' : 'Exit without saving'}
-          </button>
-          <button
             className="secondary"
             onClick={() => {
-              // Nothing typed yet: leave without creating an empty draft.
+              // Nothing typed yet: leave without creating an empty draft or asking.
               if (!draft && !data.name.trim()) {
                 setEditing(false);
                 return;
               }
-              if (step === 3) {
-                void leaveMenu(async () => {
-                  setEditing(false);
-                  await load();
-                });
-                return;
-              }
-              setBusy(true);
-              void save()
-                .then(async (current) => {
-                  if (step === 4) await saveCredentials(current);
-                  setEditing(false);
-                  return load();
-                })
-                .catch((e) => showError(e))
-                .finally(() => setBusy(false));
+              setLeaving(true);
             }}
             disabled={busy || !!activation}
             aria-busy={busy}
           >
-            {ar ? 'احفظ واخرج' : 'Save and exit'}
+            {ar ? 'خروج' : 'Exit'}
           </button>
         </div>
         <div className="wizard-steps" aria-label={ar ? 'خطوات التجهيز' : 'Provisioning steps'}>

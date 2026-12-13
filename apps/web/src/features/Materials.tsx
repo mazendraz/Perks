@@ -124,7 +124,9 @@ export function Materials({ grant, lang }: { grant: Grant; lang: Language }) {
       type: 'replace' | 'revoked' | 'installed' | 'verified';
     } | null>(null),
     [reason, setReason] = useState(''),
-    [device, setDevice] = useState('');
+    [device, setDevice] = useState(''),
+    // One download button per QR; the format is picked in a small dialog.
+    [download, setDownload] = useState<Placement | null>(null);
   const load = async () => {
     try {
       setRows((await api<{ placements: Placement[] }>(base + '/placements')).placements);
@@ -180,6 +182,53 @@ export function Materials({ grant, lang }: { grant: Grant; lang: Language }) {
   };
   return (
     <section className="panel">
+      {download && (
+        <div className="modal-backdrop">
+          <section
+            className="dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="qr-download-title"
+          >
+            <h2 id="qr-download-title">
+              {ar ? 'تنزّل الـQR بأنهي شكل؟' : 'Which QR file do you need?'}
+            </h2>
+            <p className="muted">
+              {ar
+                ? 'الصورة العادية تنفع للموبايل والطباعة في البيت. ملف SVG للمطبعة، بيفضل واضح مهما كبّرته.'
+                : 'The image works for phones and home printing. The SVG is for a print shop and stays sharp at any size.'}
+            </p>
+            <div className="form-actions">
+              <button
+                type="button"
+                className="secondary"
+                data-dialog-close
+                onClick={() => setDownload(null)}
+              >
+                {ar ? 'رجوع' : 'Back'}
+              </button>
+              <a
+                className="secondary"
+                href={portalAssetUrl(
+                  '/api/v1' + base + '/placements/' + download.id + '/qr?format=svg',
+                )}
+                download
+                onClick={() => setDownload(null)}
+              >
+                {ar ? 'ملف SVG للمطبعة' : 'SVG for a print shop'}
+              </a>
+              <a
+                className="primary"
+                href={portalAssetUrl('/api/v1' + base + '/placements/' + download.id + '/qr')}
+                download
+                onClick={() => setDownload(null)}
+              >
+                {ar ? 'صورة عادية' : 'Regular image'}
+              </a>
+            </div>
+          </section>
+        </div>
+      )}
       <div className="section-heading">
         <h2>{ar ? 'مواد QR وNFC' : 'QR and NFC materials'}</h2>
         {grant.role === 'owner' && (
@@ -222,15 +271,6 @@ export function Materials({ grant, lang }: { grant: Grant; lang: Language }) {
                 src={portalAssetUrl('/api/v1' + base + '/placements/' + p.id + '/qr?preview=1')}
                 alt={(ar ? 'QR تسجيل ' : 'Enrollment QR for ') + p.branch_name}
               />
-              <a
-                className="secondary small"
-                href={portalAssetUrl('/api/v1' + base + '/placements/' + p.id + '/qr?format=svg')}
-                download
-              >
-                <ActionLabel icon="download">
-                  {ar ? 'تحميل SVG للطباعة' : 'Download SVG for print'}
-                </ActionLabel>
-              </a>
               <a className="url-box" dir="ltr" href={p.qrUrl}>
                 {p.qrUrl}
               </a>
@@ -238,14 +278,11 @@ export function Materials({ grant, lang }: { grant: Grant; lang: Language }) {
                 NFC ·<bdi>{p.nfcUrl}</bdi>
               </small>
               <div className="form-actions">
-                <a
-                  className="secondary small"
-                  href={portalAssetUrl('/api/v1' + base + '/placements/' + p.id + '/qr')}
-                >
+                <button type="button" className="secondary small" onClick={() => setDownload(p)}>
                   <ActionLabel icon="download">
                     {ar ? 'تنزيل QR للطباعة' : 'Download print QR'}
                   </ActionLabel>
-                </a>
+                </button>
                 {grant.role === 'owner' &&
                   (
                     [

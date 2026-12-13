@@ -120,3 +120,16 @@
     padding-top: calc(8px + env(safe-area-inset-top, 0px));
   }
 }
+
+/* A heading's actions stay together at the end of the row, never spread across it. The title
+   takes the free space, so a second or third button sits right next to the first one. */
+.page-heading,
+.section-heading {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  column-gap: 10px;
+}
+.page-heading > :first-child,
+.section-heading > :first-child {
+  margin-inline-end: auto;
+}

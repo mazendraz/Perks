@@ -15,8 +15,18 @@ import {
 import { suggestedStamps } from '../../../../packages/contracts/src/branding.js';
 import { SubscriptionReceipt } from './SubscriptionReceipt.js';
 import { publicPlanCatalog } from '../../../../packages/contracts/src/plan-catalog.js';
-import type { MerchantOnboardingSetup } from '../../../../packages/contracts/src/merchant-onboarding.js';
-import { SIGNUP_PLAN_KEY } from './MerchantSignup.js';
+import type {
+  MerchantOnboardingSetup,
+  OnboardingMenuAddon,
+  OnboardingServices,
+  ShopType,
+} from '../../../../packages/contracts/src/merchant-onboarding.js';
+import { shopTypes } from '../../../../packages/contracts/src/merchant-onboarding.js';
+import type { MerchantMenu } from '../../../../packages/contracts/src/merchant-menu.js';
+import { menuOrdersLive } from '../../../../packages/contracts/src/menu-pricing.js';
+import { SIGNUP_MENU_KEY, SIGNUP_PLAN_KEY, SIGNUP_PRODUCT_KEY } from './MerchantSignup.js';
+import { OnboardingMenuStep } from './OnboardingMenuStep.js';
+import { shopSuggestions } from './onboarding-suggestions.js';
 import { GuideSays } from '../guide/GuideSays.js';
 import { ONBOARDING } from '../guide/guides.js';
 import { arCount } from '../locale.js';
@@ -27,21 +37,54 @@ type Draft = {
   publication?: Publication | null;
   rejection_reason?: string | null;
   id: string;
-  details: { name?: string; setup?: MerchantOnboardingSetup };
+  details: {
+    name?: string;
+    setup?: MerchantOnboardingSetup;
+    services?: OnboardingServices;
+    shopType?: ShopType;
+    menu?: MerchantMenu;
+  };
   revision: number;
 };
-type Publication = { merchantId: string; placementId: string; code: string };
+/** code is the card's join code (none for a menu-only shop); menuCode comes with the first publish. */
+type Publication = {
+  merchantId: string;
+  placementId?: string | null;
+  code?: string | null;
+  services?: OnboardingServices;
+  menuCode?: string | null;
+};
 type Plan = { plan_key: string; name_ar: string; name_en: string; amount_minor: number };
+type MenuAddon = { plan_key: string; addon_key: OnboardingMenuAddon; amount_minor: number };
 export type Order = {
   id: string;
   plan_key?: string;
+  menu_addon?: OnboardingMenuAddon | null;
   amount_minor: number;
   recipient_account: string;
   submitted_reference?: string;
   confirmed_at?: string;
   rejection_reason?: string;
 };
-type StepId = 'name' | 'card' | 'payment' | 'publish';
+type StepId = 'name' | 'card' | 'menu' | 'payment' | 'publish';
+const MENU_PLANS = ['menu', 'menu_orders'];
+const isMenuPlan = (key?: string) => MENU_PLANS.includes(key ?? '');
+/** Whether a chosen plan still matches what the shop takes (it can change on the first step). */
+const orderFits = (services: OnboardingServices, order: Order | null) =>
+  !!order &&
+  (services === 'menu'
+    ? isMenuPlan(order.plan_key)
+    : !isMenuPlan(order.plan_key) && (services === 'both' || !order.menu_addon));
+/** What the landing page sold, kept by the sign-up page. */
+function rememberedServices(): OnboardingServices {
+  try {
+    const saved = localStorage.getItem(SIGNUP_PRODUCT_KEY);
+    if (saved === 'loyalty' || saved === 'menu' || saved === 'both') return saved;
+  } catch {
+    /* Storage blocked: the card, as before. */
+  }
+  return 'loyalty';
+}
 const endpoint = '/merchant-onboarding/draft';
 function readImage(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -63,6 +106,14 @@ const planName = (ar: boolean, plans: Plan[] | null, key?: string) => {
 };
 /** One line of what a plan includes, from the same catalog as the landing page. */
 function planLimits(ar: boolean, key: string) {
+  if (key === 'menu')
+    return ar
+      ? 'منيو إلكتروني بـQR · فرع واحد · تعدّل الأصناف والأسعار في أي وقت'
+      : 'Digital menu by QR · one branch · change items and prices any time';
+  if (key === 'menu_orders')
+    return ar
+      ? 'المنيو + الزبون يجهّز طلبه من موبايله ويوريه للكاشير · فرع واحد'
+      : 'The menu, plus customers build their order on their phone and show it at the till · one branch';
   const plan = publicPlanCatalog.find((p) => p.key === key);
   if (!plan) return '';
   const branches = ar
@@ -100,6 +151,7 @@ export function MerchantOnboarding({
   const ar = lang === 'ar';
   const [draft, setDraft] = useState<Draft | null>(null);
   const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [menuAddons, setMenuAddons] = useState<MenuAddon[]>([]);
   // Days of free trial this owner gets (0: pays before going live).
   const [trialDays, setTrialDays] = useState(0);
   const [order, setOrder] = useState<Order | null>(null);
@@ -119,13 +171,16 @@ export function MerchantOnboarding({
       : endpoint;
     void Promise.all([
       api<{ draft: Draft | null }>(draftPath),
-      api<{ plans: Plan[]; trialDays?: number }>('/merchant-onboarding/plans'),
+      api<{ plans: Plan[]; menuAddons?: MenuAddon[]; trialDays?: number }>(
+        '/merchant-onboarding/plans',
+      ),
       api<{ order: Order | null }>('/merchant-onboarding/order'),
     ])
       .then(([saved, catalog, payment]) => {
         if (!active) return;
         setDraft(addShop && !merchantId && saved.draft?.publication ? null : saved.draft);
         setPlans(catalog.plans);
+        setMenuAddons(catalog.menuAddons ?? []);
         setTrialDays(catalog.trialDays ?? 0);
         setOrder(payment.order);
         setLoaded(true);
@@ -210,13 +265,21 @@ export function MerchantOnboarding({
   // A first shop goes live on a free trial: picking the plan is enough. A draft whose transfer
   // was already sent keeps the paid path.
   const trial = trialDays > 0 && !order?.submitted_reference;
+  // Drafts from before the choice was asked are card shops.
+  const services: OnboardingServices = draft?.details.services ?? 'loyalty';
+  const hasCard = services !== 'menu';
+  const hasMenu = services !== 'loyalty';
+  const fits = orderFits(services, order);
   const done: Record<StepId, boolean> = {
-    name: !!draft?.details.name,
-    card: !!draft?.details.setup,
-    payment: trial ? !!order && !order.rejection_reason : receiptSent,
+    name: !!draft?.details.name && !!draft.details.services,
+    card: !!draft?.details.setup && (!hasCard || !!draft.details.setup.rewardTitle),
+    menu: !!draft?.details.menu,
+    payment: fits && (trial ? !!order && !order.rejection_reason : receiptSent),
     publish: false,
   };
-  const order_: StepId[] = ['name', 'card', 'payment', 'publish'];
+  const order_: StepId[] = hasMenu
+    ? ['name', 'card', 'menu', 'payment', 'publish']
+    : ['name', 'card', 'payment', 'publish'];
   const current = order_.find((id) => !done[id])!;
   const open = reopened && done[reopened] ? reopened : current;
   const advance = () => {
@@ -224,13 +287,44 @@ export function MerchantOnboarding({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const setup = draft?.details.setup;
-  const steps: { id: StepId; label: string; summary?: string }[] = [
-    { id: 'name', label: ar ? 'اسم المحل' : 'Shop name', summary: draft?.details.name },
+  const menuItems = draft?.details.menu?.categories.reduce((n, c) => n + c.items.length, 0) ?? 0;
+  const serviceName = {
+    loyalty: ar ? 'كارت ولاء' : 'Loyalty card',
+    menu: ar ? 'منيو إلكتروني' : 'Digital menu',
+    both: ar ? 'كارت ولاء ومنيو' : 'Card and menu',
+  }[services];
+  const allSteps: { id: StepId; label: string; summary?: string }[] = [
+    {
+      id: 'name',
+      label: ar ? 'المحل' : 'Your shop',
+      summary: draft?.details.name ? `${draft.details.name} · ${serviceName}` : undefined,
+    },
     {
       id: 'card',
-      label: ar ? 'الفرع وكارت الولاء' : 'Branch and loyalty card',
+      label: hasCard
+        ? ar
+          ? 'الفرع وكارت الولاء'
+          : 'Branch and loyalty card'
+        : ar
+          ? 'الفرع وشكل المحل'
+          : 'Branch and look',
       summary: setup
-        ? `${setup.branchName} · ${setup.rewardTitle} ${ar ? 'بعد' : 'after'} ${setup.threshold} ${ar ? 'أختام' : 'stamps'}`
+        ? hasCard && setup.rewardTitle
+          ? `${setup.branchName} · ${setup.rewardTitle} ${ar ? 'بعد' : 'after'} ${setup.threshold} ${ar ? 'أختام' : 'stamps'}`
+          : setup.branchName
+        : undefined,
+    },
+    {
+      id: 'menu',
+      label: ar ? 'المنيو' : 'Menu',
+      summary: done.menu
+        ? menuItems
+          ? ar
+            ? arCount(menuItems, 'item')
+            : `${menuItems} item${menuItems === 1 ? '' : 's'}`
+          : ar
+            ? 'الأصناف بعدين'
+            : 'Items later'
         : undefined,
     },
     {
@@ -243,8 +337,25 @@ export function MerchantOnboarding({
     },
     { id: 'publish', label: ar ? 'تفعيل المحل' : 'Shop goes live' },
   ];
+  const steps = allSteps.filter((step) => order_.includes(step.id));
   // Payment cannot be reopened once a receipt is with the reviewer.
-  const editable = (id: StepId) => done[id] && id !== open && (id === 'name' || id === 'card');
+  const editable = (id: StepId) =>
+    done[id] && id !== open && (id === 'name' || id === 'card' || id === 'menu');
+  const guideLine =
+    open === 'payment' && trial
+      ? 'trial'
+      : open === 'name' && services === 'menu'
+        ? 'nameMenu'
+        : open === 'card' && !hasCard
+          ? 'branch'
+          : open;
+  const firstUse = hasCard
+    ? ar
+      ? 'خطوات قليلة وتبدأ تدّي أختام لزباينك.'
+      : 'A few steps and you can start stamping.'
+    : ar
+      ? 'خطوات قليلة والمنيو بتاعك يبقى على موبايل زباينك.'
+      : 'A few steps and your menu is on your customers’ phones.';
 
   return (
     <main id="main" className="join-page onboarding-page">
@@ -262,13 +373,14 @@ export function MerchantOnboarding({
           <p>{ar ? 'حسابك عليه محل بالفعل.' : 'Your account already has a shop on Perks.'}</p>
         )}
         <p className="muted">
+          {firstUse}{' '}
           {trial
             ? ar
-              ? `خطوات قليلة وتبدأ تدّي أختام لزباينك. أول ${arCount(trialDays, 'day')} مجانًا، ومش محتاج تدفع حاجة دلوقتي. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.`
-              : `A few steps and you can start stamping. The first ${trialDays} days are free, with nothing to pay now. Everything is saved as you go.`
+              ? `أول ${arCount(trialDays, 'day')} مجانًا، ومش محتاج تدفع حاجة دلوقتي. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.`
+              : `The first ${trialDays} days are free, with nothing to pay now. Everything is saved as you go.`
             : ar
-              ? 'خطوات قليلة وتبدأ تدّي أختام لزباينك. أول ما تبعت إيصال التحويل محلك بيشتغل على طول. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.'
-              : 'A few steps and you can start stamping. Your shop goes live as soon as you send the transfer receipt. Everything is saved as you go.'}
+              ? 'أول ما تبعت إيصال التحويل محلك بيشتغل على طول. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.'
+              : 'Your shop goes live as soon as you send the transfer receipt. Everything is saved as you go.'}
         </p>
       </header>
       <ol className="onboarding-steps" aria-label={ar ? 'خطوات التجهيز' : 'Setup steps'}>
@@ -295,11 +407,7 @@ export function MerchantOnboarding({
           </li>
         ))}
       </ol>
-      <GuideSays
-        key={open}
-        line={ONBOARDING[open === 'payment' && trial ? 'trial' : open]}
-        lang={lang}
-      />
+      <GuideSays key={guideLine} line={ONBOARDING[guideLine]} lang={lang} />
       <section className="panel onboarding-step" aria-labelledby={'onboarding-step-' + open}>
         {open === 'name' && (
           <NameStep
@@ -314,9 +422,10 @@ export function MerchantOnboarding({
         )}
         {open === 'card' && draft && (
           <ShopSetup
-            key={draft.id + ':' + attempt}
+            key={draft.id + ':' + attempt + ':' + services}
             draft={draft}
             lang={lang}
+            hasCard={hasCard}
             onChange={setDraft}
             onSaved={(next) => {
               setDraft(next);
@@ -324,11 +433,27 @@ export function MerchantOnboarding({
             }}
           />
         )}
+        {open === 'menu' && draft && (
+          <OnboardingMenuStep
+            key={draft.id + ':' + attempt}
+            draft={draft}
+            lang={lang}
+            endpoint={endpoint}
+            onSaved={(next: Draft) => {
+              setDraft(next);
+              advance();
+            }}
+          />
+        )}
         {open === 'payment' && draft && (
           <PaymentStep
+            key={services}
             lang={lang}
+            services={services}
             plans={plans ?? []}
-            order={order}
+            menuAddons={menuAddons}
+            order={fits ? order : null}
+            previous={order}
             trialDays={trial ? trialDays : 0}
             onOrder={(next) => {
               setOrder(next);
@@ -383,19 +508,46 @@ function NameStep({
 }) {
   const ar = lang === 'ar';
   const [name, setName] = useState(draft?.details.name ?? '');
+  const [services, setServices] = useState<OnboardingServices>(
+    () => draft?.details.services ?? rememberedServices(),
+  );
+  const [shopType, setShopType] = useState<ShopType | null>(draft?.details.shopType ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const choices: { key: OnboardingServices; title: string; line: string }[] = [
+    {
+      key: 'loyalty',
+      title: ar ? 'كارت ولاء' : 'Loyalty card',
+      line: ar
+        ? 'الزبون ياخد ختم مع كل زيارة وهدية لما يكمّل.'
+        : 'Customers collect a stamp each visit and a reward when they fill it.',
+    },
+    {
+      key: 'menu',
+      title: ar ? 'منيو إلكتروني' : 'Digital menu',
+      line: ar
+        ? 'الزبون يفتح المنيو بالـQR، وتغيّر الأسعار في ثانية.'
+        : 'Customers open the menu by QR; you change prices in a second.',
+    },
+    {
+      key: 'both',
+      title: ar ? 'الاتنين' : 'Both',
+      line: ar
+        ? 'المنيو والكارت في نفس الصفحة: الزبون يشوف أختامه وهو بيختار.'
+        : 'Menu and card together: customers see their stamps while they choose.',
+    },
+  ];
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !name.trim()) return;
+    if (busy || !name.trim() || !shopType) return;
     setBusy(true);
     setError(null);
     try {
       const current = draft ?? (await api<{ draft: Draft }>(endpoint, { method: 'POST' })).draft;
       const result = await api<{ draft: Draft }>(endpoint, {
         method: 'PATCH',
-        body: { name, revision: current.revision },
+        body: { name, revision: current.revision, services, shopType },
       });
       onSaved(result.draft);
     } catch (failure) {
@@ -407,10 +559,10 @@ function NameStep({
 
   return (
     <form onSubmit={save} aria-busy={busy}>
-      <StepHeading id="name" title={ar ? 'اسم محلك إيه؟' : 'What is your shop called?'}>
+      <StepHeading id="name" title={ar ? 'عرّفنا بمحلك' : 'Tell us about your shop'}>
         {ar
-          ? 'الاسم ده هيظهر لزباينك على الكارت وفي صفحة الانضمام.'
-          : 'Your customers see this name on their card and on the join page.'}
+          ? 'الاسم ده هيظهر لزباينك على الكارت والمنيو.'
+          : 'Your customers see this name on their card and menu.'}
       </StepHeading>
       <label htmlFor="merchant-onboarding-name">{ar ? 'اسم المحل' : 'Shop name'}</label>
       <input
@@ -423,13 +575,52 @@ function NameStep({
         required
         autoFocus
       />
+      <fieldset className="onboarding-choice" disabled={busy}>
+        <legend>{ar ? 'محلك بيبيع إيه؟' : 'What does your shop sell?'}</legend>
+        <div className="chip-row" role="group">
+          {shopTypes.map((type) => (
+            <button
+              key={type}
+              type="button"
+              className={'chip' + (shopType === type ? ' active' : '')}
+              aria-pressed={shopType === type}
+              onClick={() => setShopType(type)}
+            >
+              {shopSuggestions[type].label[ar ? 'ar' : 'en']}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="onboarding-choice plan-choices" disabled={busy}>
+        <legend>{ar ? 'عايز تبدأ بإيه؟' : 'What do you want to start with?'}</legend>
+        {choices.map((choice) => (
+          <label key={choice.key} className="plan-choice">
+            <input
+              type="radio"
+              name="onboarding-services"
+              value={choice.key}
+              checked={services === choice.key}
+              onChange={() => setServices(choice.key)}
+            />
+            <span className="plan-choice-body">
+              <strong>{choice.title}</strong>
+              <small className="muted">{choice.line}</small>
+            </span>
+          </label>
+        ))}
+        <small className="field-hint">
+          {ar
+            ? 'تقدر تضيف الخدمة التانية بعدين من «باقتي» في لوحة المحل.'
+            : 'You can add the other service later from My plan in the dashboard.'}
+        </small>
+      </fieldset>
       {error != null && (
         <p role="alert" className="notice error">
           {errorText(error, lang)}
         </p>
       )}
       <div className="form-actions">
-        <button className="primary" disabled={busy || !name.trim()}>
+        <button className="primary" disabled={busy || !name.trim() || !shopType}>
           {busy ? (ar ? 'بنحفظ…' : 'Saving…') : ar ? 'احفظ وكمّل' : 'Save and continue'}
         </button>
         {error instanceof ApiError && error.status === 409 && (
@@ -445,24 +636,32 @@ function NameStep({
 function ShopSetup({
   draft,
   lang,
+  hasCard,
   onChange,
   onSaved,
 }: {
   draft: Draft;
   lang: Language;
+  /** A menu-only shop sets its branch and colours, with no reward. */
+  hasCard: boolean;
   onChange: (draft: Draft) => void;
   onSaved: (draft: Draft) => void;
 }) {
   const ar = lang === 'ar';
-  const [setup, setSetup] = useState<MerchantOnboardingSetup>(
-    draft.details.setup ?? {
+  const suggestion = shopSuggestions[draft.details.shopType ?? 'other'];
+  const [setup, setSetup] = useState<MerchantOnboardingSetup>(() => {
+    const saved = draft.details.setup ?? {
       branchName: '',
       branchAddress: '',
-      rewardTitle: '',
-      threshold: 6,
       cardColor: '#173d37',
-    },
-  );
+    };
+    // The reward the kind of shop usually gives, ready to change.
+    return {
+      ...saved,
+      rewardTitle: saved.rewardTitle ?? (ar ? suggestion.reward.ar : suggestion.reward.en),
+      threshold: saved.threshold ?? suggestion.threshold,
+    };
+  });
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
@@ -481,13 +680,13 @@ function ShopSetup({
     stamp_style: setup.stampStyle,
     alias: ar ? 'معاينة' : 'Preview',
     program_name: ar ? 'كارت الولاء' : 'Loyalty card',
-    threshold: setup.threshold,
+    threshold: setup.threshold ?? suggestion.threshold,
     balance: 0,
     primary_color: setup.cardColor,
     accent_color: setup.accentColor ?? '#ddd3a7',
     surface_color: setup.surfaceColor ?? '#f5f1e7',
     template: setup.template ?? 'classic',
-    reward_title: setup.rewardTitle,
+    reward_title: setup.rewardTitle ?? '',
     revision: draft.revision,
     cycle_number: 1,
   };
@@ -500,7 +699,12 @@ function ShopSetup({
     try {
       const result = await api<{ draft: Draft }>(endpoint, {
         method: 'PATCH',
-        body: { name: draft.details.name, revision: draft.revision, setup },
+        body: {
+          name: draft.details.name,
+          revision: draft.revision,
+          // A menu-only shop has no reward to keep.
+          setup: hasCard ? setup : { ...setup, rewardTitle: undefined, threshold: undefined },
+        },
       });
       onSaved(result.draft);
     } catch (failure) {
@@ -530,14 +734,24 @@ function ShopSetup({
 
   return (
     <form onSubmit={save} aria-busy={busy}>
-      <StepHeading id="card" title={ar ? 'الفرع وكارت الولاء' : 'Branch and loyalty card'}>
-        {ar
-          ? 'دي المعاينة اللي زباينك هيشوفوها. كل تعديل بيظهر عليها على طول.'
-          : 'This is the card your customers will see. Every change shows on it right away.'}
-      </StepHeading>
-      <div className="onboarding-card-preview">
-        <LoyaltyCard lang={lang} motion="quiet" card={preview} />
-      </div>
+      {hasCard ? (
+        <>
+          <StepHeading id="card" title={ar ? 'الفرع وكارت الولاء' : 'Branch and loyalty card'}>
+            {ar
+              ? 'دي المعاينة اللي زباينك هيشوفوها. كل تعديل بيظهر عليها على طول.'
+              : 'This is the card your customers will see. Every change shows on it right away.'}
+          </StepHeading>
+          <div className="onboarding-card-preview">
+            <LoyaltyCard lang={lang} motion="quiet" card={preview} />
+          </div>
+        </>
+      ) : (
+        <StepHeading id="card" title={ar ? 'الفرع وشكل المحل' : 'Branch and look'}>
+          {ar
+            ? 'اللوجو والألوان دي هي اللي هتظهر في المنيو. هتشوف المنيو بيها في الخطوة الجاية.'
+            : 'The menu uses this logo and these colours. You will see it in the next step.'}
+        </StepHeading>
+      )}
       <fieldset disabled={busy}>
         <label>
           {ar ? 'اسم أول فرع' : 'First branch name'}
@@ -560,31 +774,33 @@ function ShopSetup({
             onChange={(e) => setSetup({ ...setup, branchAddress: e.target.value })}
           />
         </label>
-        <div className="form-grid">
-          <label>
-            {ar ? 'المكافأة' : 'Reward'}
-            <input
-              required
-              minLength={2}
-              maxLength={240}
-              placeholder={ar ? 'مثلًا: مشروب مجاني' : 'e.g. A free drink'}
-              value={setup.rewardTitle}
-              onChange={(e) => setSetup({ ...setup, rewardTitle: e.target.value })}
-            />
-          </label>
-          <label>
-            {ar ? 'عدد الأختام للمكافأة' : 'Stamps for the reward'}
-            <input
-              type="number"
-              inputMode="numeric"
-              min={2}
-              max={50}
-              required
-              value={setup.threshold || ''}
-              onChange={(e) => setSetup({ ...setup, threshold: Number(e.target.value) })}
-            />
-          </label>
-        </div>
+        {hasCard && (
+          <div className="form-grid">
+            <label>
+              {ar ? 'المكافأة' : 'Reward'}
+              <input
+                required
+                minLength={2}
+                maxLength={240}
+                placeholder={ar ? 'مثلًا: مشروب مجاني' : 'e.g. A free drink'}
+                value={setup.rewardTitle}
+                onChange={(e) => setSetup({ ...setup, rewardTitle: e.target.value })}
+              />
+            </label>
+            <label>
+              {ar ? 'عدد الأختام للمكافأة' : 'Stamps for the reward'}
+              <input
+                type="number"
+                inputMode="numeric"
+                min={2}
+                max={50}
+                required
+                value={setup.threshold || ''}
+                onChange={(e) => setSetup({ ...setup, threshold: Number(e.target.value) })}
+              />
+            </label>
+          </div>
+        )}
         <label htmlFor="onboarding-shop-logo">
           {ar ? 'لوجو المحل (اختياري)' : 'Shop logo (optional)'}
         </label>
@@ -609,18 +825,26 @@ function ShopSetup({
         </small>
         <details className="onboarding-design">
           <summary>
-            {ar ? 'خصّص ألوان وشكل الكارت (اختياري)' : 'Customize card colors and style (optional)'}
+            {hasCard
+              ? ar
+                ? 'خصّص ألوان وشكل الكارت (اختياري)'
+                : 'Customize card colors and style (optional)'
+              : ar
+                ? 'اختار ألوان محلك (اختياري)'
+                : 'Choose your shop colours (optional)'}
           </summary>
-          <LogoStyleControl
-            lang={lang}
-            logoUrl={logoUrl}
-            businessName={preview.merchant_name}
-            surfaceColor={preview.surface_color}
-            value={setup.logoStyle ?? 'framed'}
-            size={setup.logoSize ?? 43}
-            onSizeChange={(logoSize) => setSetup((value) => ({ ...value, logoSize }))}
-            onChange={(logoStyle) => setSetup((value) => ({ ...value, logoStyle }))}
-          />
+          {hasCard && (
+            <LogoStyleControl
+              lang={lang}
+              logoUrl={logoUrl}
+              businessName={preview.merchant_name}
+              surfaceColor={preview.surface_color}
+              value={setup.logoStyle ?? 'framed'}
+              size={setup.logoSize ?? 43}
+              onSizeChange={(logoSize) => setSetup((value) => ({ ...value, logoSize }))}
+              onChange={(logoStyle) => setSetup((value) => ({ ...value, logoStyle }))}
+            />
+          )}
           <div className="form-grid">
             <ColorField
               name="cardColor"
@@ -652,18 +876,22 @@ function ShopSetup({
               }))
             }
           />
-          <TemplatePicker
-            lang={lang}
-            card={preview}
-            onChange={(template) =>
-              setSetup((value) => ({ ...value, template, ...suggestedStamps(template) }))
-            }
-          />
-          <StampControls
-            lang={lang}
-            card={preview}
-            onChange={(stamps) => setSetup((value) => ({ ...value, ...stamps }))}
-          />
+          {hasCard && (
+            <>
+              <TemplatePicker
+                lang={lang}
+                card={preview}
+                onChange={(template) =>
+                  setSetup((value) => ({ ...value, template, ...suggestedStamps(template) }))
+                }
+              />
+              <StampControls
+                lang={lang}
+                card={preview}
+                onChange={(stamps) => setSetup((value) => ({ ...value, ...stamps }))}
+              />
+            </>
+          )}
         </details>
       </fieldset>
       {error != null && (
@@ -682,19 +910,34 @@ function ShopSetup({
 
 function PaymentStep({
   lang,
-  plans,
+  services,
+  plans: allPlans,
+  menuAddons,
   order,
+  previous,
   trialDays,
   onOrder,
 }: {
   lang: Language;
+  services: OnboardingServices;
   plans: Plan[];
+  menuAddons: MenuAddon[];
+  /** The chosen plan, when it still fits what the shop takes. */
   order: Order | null;
+  /** The last order, even one for other services: a rejected transfer is still explained. */
+  previous: Order | null;
   /** Days of free trial; 0 asks for the transfer here. */
   trialDays: number;
   onOrder: (order: Order) => void;
 }) {
   const ar = lang === 'ar';
+  // Only the plans that sell what the shop chose on the first step.
+  // Ordering is sold once it is announced (menuOrdersLive), as on the landing page.
+  const plans = allPlans.filter(
+    (plan) =>
+      (services === 'menu' ? isMenuPlan(plan.plan_key) : !isMenuPlan(plan.plan_key)) &&
+      (menuOrdersLive || plan.plan_key !== 'menu_orders'),
+  );
   const [selected, setSelected] = useState(() => {
     if (order?.plan_key) return order.plan_key;
     let picked: string | null = null;
@@ -705,9 +948,30 @@ function PaymentStep({
     }
     return plans.find((plan) => plan.plan_key === picked)?.plan_key ?? plans[0]?.plan_key ?? '';
   });
+  // With both, which menu: just the menu, or the menu with ordering.
+  const [menuKind, setMenuKind] = useState<'show' | 'order'>(() => {
+    if (!menuOrdersLive) return 'show';
+    if (order?.menu_addon === 'menu_orders') return 'order';
+    if (order) return 'show';
+    try {
+      return localStorage.getItem(SIGNUP_MENU_KEY) === 'order' ? 'order' : 'show';
+    } catch {
+      return 'show';
+    }
+  });
   const [choosing, setChoosing] = useState(!order || !!order.rejection_reason);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  /** The add-on a card plan needs for the chosen menu; none when the plan already includes it. */
+  const addonFor = (planKey: string) =>
+    services === 'both'
+      ? (menuAddons.find(
+          (addon) =>
+            addon.plan_key === planKey &&
+            addon.addon_key === (menuKind === 'order' ? 'menu_orders' : 'menu_display'),
+        ) ?? null)
+      : null;
+  const monthly = (plan: Plan) => plan.amount_minor + (addonFor(plan.plan_key)?.amount_minor ?? 0);
 
   async function choose(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -717,7 +981,7 @@ function PaymentStep({
     try {
       const result = await api<{ order: Order }>('/merchant-onboarding/order', {
         method: 'POST',
-        body: { planKey: selected },
+        body: { planKey: selected, menuAddon: addonFor(selected)?.addon_key },
       });
       onOrder(result.order);
       setChoosing(false);
@@ -752,11 +1016,43 @@ function PaymentStep({
               ? 'الدفع شهري بـ InstaPay، ومن غير رسوم تجهيز. تقدر تغيّر الباقة بعدين من لوحة المحل.'
               : 'Paid monthly by InstaPay, with no setup fee. You can change plans later from the dashboard.'}
         </StepHeading>
-        {order?.rejection_reason && (
+        {previous?.rejection_reason && (
           <p role="alert" className="notice error">
             {ar ? 'مقدرناش نأكد التحويل اللي فات: ' : 'We could not confirm your last transfer: '}
-            {order.rejection_reason}
+            {previous.rejection_reason}
           </p>
+        )}
+        {services === 'both' && menuOrdersLive && (
+          <fieldset className="onboarding-choice" disabled={busy}>
+            <legend>{ar ? 'المنيو هيبقى إزاي؟' : 'Which menu?'}</legend>
+            <div className="chip-row" role="group">
+              <button
+                type="button"
+                className={'chip' + (menuKind === 'show' ? ' active' : '')}
+                aria-pressed={menuKind === 'show'}
+                onClick={() => setMenuKind('show')}
+              >
+                {ar ? 'منيو للعرض' : 'Menu to browse'}
+              </button>
+              <button
+                type="button"
+                className={'chip' + (menuKind === 'order' ? ' active' : '')}
+                aria-pressed={menuKind === 'order'}
+                onClick={() => setMenuKind('order')}
+              >
+                {ar ? 'منيو بالطلبات' : 'Menu with ordering'}
+              </button>
+            </div>
+            <small className="field-hint">
+              {menuKind === 'order'
+                ? ar
+                  ? 'الزبون يختار أصنافه ويجهّز طلبه من موبايله، ويوريه للكاشير.'
+                  : 'Customers pick their items and build the order on their phone, then show it at the till.'
+                : ar
+                  ? 'الزبون يتفرّج على الأصناف والأسعار من موبايله بالـQR.'
+                  : 'Customers browse items and prices on their phone by QR.'}
+            </small>
+          </fieldset>
         )}
         <fieldset className="plan-choices" disabled={busy}>
           <legend className="sr-only">{ar ? 'الباقة' : 'Plan'}</legend>
@@ -773,18 +1069,29 @@ function PaymentStep({
                 <span className="plan-choice-head">
                   <strong>{ar ? plan.name_ar : plan.name_en}</strong>
                   <span className="plan-choice-price">
-                    {money(ar, plan.amount_minor)}
+                    {money(ar, monthly(plan))}
                     <small>{ar ? ' / شهريًا' : ' / month'}</small>
                   </span>
                 </span>
                 {trialDays > 0 && (
                   <small className="plan-choice-trial">
                     {ar
-                      ? `أول ${arCount(trialDays, 'day')} مجانًا، وبعدها ${money(ar, plan.amount_minor)} في الشهر`
-                      : `${trialDays} days free, then ${money(ar, plan.amount_minor)} a month`}
+                      ? `أول ${arCount(trialDays, 'day')} مجانًا، وبعدها ${money(ar, monthly(plan))} في الشهر`
+                      : `${trialDays} days free, then ${money(ar, monthly(plan))} a month`}
                   </small>
                 )}
                 <small className="muted">{planLimits(ar, plan.plan_key)}</small>
+                {services === 'both' && (
+                  <small className="plan-choice-menu">
+                    {addonFor(plan.plan_key)
+                      ? ar
+                        ? `الكارت ${money(ar, plan.amount_minor)} + ${menuKind === 'order' ? 'المنيو بالطلبات' : 'المنيو'} ${money(ar, addonFor(plan.plan_key)!.amount_minor)}`
+                        : `Card ${money(ar, plan.amount_minor)} + ${menuKind === 'order' ? 'menu with ordering' : 'menu'} ${money(ar, addonFor(plan.plan_key)!.amount_minor)}`
+                      : ar
+                        ? `${menuKind === 'order' ? 'المنيو بالطلبات' : 'المنيو'} داخل في الباقة`
+                        : `${menuKind === 'order' ? 'Menu with ordering' : 'The menu'} is included`}
+                  </small>
+                )}
               </span>
             </label>
           ))}
@@ -1002,11 +1309,15 @@ function PublishStep({
             <dd>
               <bdi>{setup.branchName}</bdi>
             </dd>
-            <dt>{ar ? 'المكافأة' : 'Reward'}</dt>
-            <dd>
-              <bdi>{setup.rewardTitle}</bdi> ({ar ? 'بعد' : 'after'} {setup.threshold}{' '}
-              {ar ? 'أختام' : 'stamps'})
-            </dd>
+            {setup.rewardTitle && draft.details.services !== 'menu' && (
+              <>
+                <dt>{ar ? 'المكافأة' : 'Reward'}</dt>
+                <dd>
+                  <bdi>{setup.rewardTitle}</bdi> ({ar ? 'بعد' : 'after'} {setup.threshold}{' '}
+                  {ar ? 'أختام' : 'stamps'})
+                </dd>
+              </>
+            )}
           </>
         )}
         <dt>{ar ? 'الباقة' : 'Plan'}</dt>
@@ -1053,7 +1364,48 @@ function PublishStep({
 
 function Published({ draft, lang }: { draft: Draft; lang: Language }) {
   const ar = lang === 'ar';
-  const { merchantId, placementId, code } = draft.publication!;
+  const { merchantId, placementId, code, menuCode } = draft.publication!;
+  const services = draft.publication!.services ?? draft.details.services ?? 'loyalty';
+  const hasCard = services !== 'menu' && !!code && !!placementId;
+  const hasMenu = services !== 'loyalty';
+  const menuLink = menuCode ? '/menu/' + menuCode : null;
+  const menuQr = menuCode ? `/api/v1/public/menus/${menuCode}/qr` : null;
+  const cardQr = hasCard
+    ? `/api/v1/merchants/${merchantId}/placements/${placementId}/qr?__portal=merchant`
+    : null;
+  const joinLink = hasCard ? '/p/' + code : null;
+  const both = hasCard && !!menuLink;
+  const [pick, setPick] = useState<'qr' | 'open' | null>(null);
+  const todo = [
+    hasCard &&
+      (ar
+        ? 'نزّل QR الكارت واطبعه وحطّه جنب الكاشير.'
+        : 'Download the card QR, print it and place it by the till.'),
+    hasMenu &&
+      (menuLink
+        ? ar
+          ? 'نزّل QR المنيو وحطّه على الترابيزات أو الكاونتر.'
+          : 'Download the menu QR and put it on the tables or the counter.'
+        : ar
+          ? 'من «المنيو» في لوحة المحل ضيف أصنافك وانشر المنيو.'
+          : 'In Menu in the dashboard, add your items and publish the menu.'),
+    hasCard &&
+      (ar
+        ? 'جرّب لينك الانضمام بنفسك عشان تشوف اللي زبونك هيشوفه.'
+        : 'Try the join link yourself to see what customers see.'),
+    hasMenu &&
+      menuLink &&
+      (ar
+        ? 'افتح المنيو من موبايلك وشوفه زي الزبون.'
+        : 'Open the menu on your phone and see it as a customer does.'),
+    ar
+      ? hasCard
+        ? 'من لوحة المحل ضيف الكاشير بتاعك عشان يبدأ يدّي أختام.'
+        : 'من لوحة المحل ضيف صور الأصناف والأحجام والإضافات.'
+      : hasCard
+        ? 'In the dashboard, add your cashier so they can start stamping.'
+        : 'In the dashboard, add item photos, sizes and extras.',
+  ].filter((line): line is string => !!line);
   return (
     <main id="main" className="join-page onboarding-page">
       <section className="panel onboarding-published">
@@ -1085,43 +1437,83 @@ function Published({ draft, lang }: { draft: Draft; lang: Language }) {
             <p className="muted">
               <bdi>{draft.details.name}</bdi>{' '}
               {ar
-                ? 'جاهز يستقبل زباين. فاضل 3 حاجات صغيرة:'
-                : 'is ready for customers. Three small things left:'}
+                ? 'جاهز يستقبل زباين. فاضل كام حاجة صغيرة:'
+                : 'is ready for customers. A few small things left:'}
             </p>
             <ol className="transfer-steps">
-              <li>
-                {ar
-                  ? 'نزّل الـQR واطبعه وحطّه جنب الكاشير.'
-                  : 'Download the QR, print it and place it by the till.'}
-              </li>
-              <li>
-                {ar
-                  ? 'جرّب لينك الانضمام بنفسك عشان تشوف اللي زبونك هيشوفه.'
-                  : 'Try the join link yourself to see what customers see.'}
-              </li>
-              <li>
-                {ar
-                  ? 'من لوحة المحل ضيف الكاشير بتاعك عشان يبدأ يدّي أختام.'
-                  : 'In the dashboard, add your cashier so they can start stamping.'}
-              </li>
+              {todo.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
             </ol>
           </>
         )}
         <div className="form-actions">
-          {!draft.rejection_reason && (
+          {!draft.rejection_reason && (hasCard || menuLink) && (
             <>
-              <a
+              {/* Card and menu: one button per action, which then asks which one. */}
+              <button
+                type="button"
                 className="primary"
-                href={`/api/v1/merchants/${merchantId}/placements/${placementId}/qr?__portal=merchant`}
+                aria-expanded={both ? pick === 'qr' : undefined}
+                onClick={() =>
+                  both ? setPick(pick === 'qr' ? null : 'qr') : location.assign(cardQr ?? menuQr!)
+                }
               >
                 <Icon name="download" size={18} />
                 {ar ? 'نزّل الـQR' : 'Download QR'}
-              </a>
-              <a className="secondary" href={'/p/' + code}>
-                {ar ? 'افتح لينك الانضمام' : 'Open join link'}
-              </a>
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                aria-expanded={both ? pick === 'open' : undefined}
+                onClick={() =>
+                  both
+                    ? setPick(pick === 'open' ? null : 'open')
+                    : location.assign(joinLink ?? menuLink!)
+                }
+              >
+                {hasCard && !both
+                  ? ar
+                    ? 'افتح لينك الانضمام'
+                    : 'Open join link'
+                  : both
+                    ? ar
+                      ? 'جرّب زي الزبون'
+                      : 'Try it as a customer'
+                    : ar
+                      ? 'افتح المنيو'
+                      : 'Open the menu'}
+              </button>
             </>
           )}
+        </div>
+        {both && pick && (
+          <div className="form-actions onboarding-pick" role="group">
+            <a className="secondary" href={pick === 'qr' ? cardQr! : joinLink!}>
+              {pick === 'qr'
+                ? ar
+                  ? 'QR الكارت (جنب الكاشير)'
+                  : 'Card QR (by the till)'
+                : ar
+                  ? 'لينك الانضمام للكارت'
+                  : 'Card join link'}
+            </a>
+            <a
+              className="secondary"
+              href={pick === 'qr' ? menuQr! : menuLink!}
+              download={pick === 'qr' ? true : undefined}
+            >
+              {pick === 'qr'
+                ? ar
+                  ? 'QR المنيو (على الترابيزات)'
+                  : 'Menu QR (on the tables)'
+                : ar
+                  ? 'المنيو'
+                  : 'The menu'}
+            </a>
+          </div>
+        )}
+        <div className="form-actions">
           <a className="secondary" href="/merchant">
             {ar ? 'ادخل لوحة المحل' : 'Open shop dashboard'}
           </a>

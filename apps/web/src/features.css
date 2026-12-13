@@ -3186,3 +3186,89 @@ input[inputmode='numeric'] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Sign-up: what the shop sells, which services, and the first menu (MerchantOnboarding). */
+.onboarding-choice {
+  border: 0;
+  padding: 0;
+  margin-block: 18px 4px;
+  min-width: 0;
+}
+.onboarding-choice > legend {
+  font-weight: 700;
+  margin-block-end: 8px;
+}
+.onboarding-page .chip {
+  min-height: 40px;
+  border-radius: 999px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.onboarding-page .chip.active {
+  color: #fff;
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.plan-choice-menu {
+  color: var(--brand);
+  font-weight: 600;
+}
+.onboarding-menu-grid {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+}
+.onboarding-menu-grid fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.onboarding-menu-items-title {
+  font-weight: 700;
+  margin-block: 14px 8px;
+}
+.onboarding-menu-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.onboarding-menu-items li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px auto auto;
+  gap: 8px;
+  align-items: center;
+}
+.onboarding-menu-items input {
+  margin: 0;
+  min-width: 0;
+}
+.onboarding-menu-phone {
+  max-width: 360px;
+  margin-inline: auto;
+  height: 560px;
+  overflow: auto;
+  border: 8px solid #1d1f24;
+  border-radius: 34px;
+  background: #fff;
+  overscroll-behavior: contain;
+}
+.onboarding-menu-empty {
+  padding: 40px 24px;
+  text-align: center;
+}
+@media (max-width: 600px) {
+  .onboarding-menu-phone {
+    height: 460px;
+  }
+}
+.onboarding-pick {
+  margin-block-start: 8px;
+}

@@ -9,12 +9,22 @@ import { createFileStore } from '../storage/file-store.js';
 import { tokenHash } from '../crypto.js';
 import { platform } from '../policy.js';
 import { transferMatchesOrder } from '../../../../packages/domain/src/onboarding-payment.js';
-import { merchantOnboardingSetup } from '../../../../packages/contracts/src/merchant-onboarding.js';
+import {
+  merchantOnboardingSetup,
+  onboardingMenu,
+  onboardingMenuAddons,
+  onboardingServices,
+  shopTypes,
+} from '../../../../packages/contracts/src/merchant-onboarding.js';
+import { randomBytes } from 'node:crypto';
 
 const draftInput = z.object({
   revision: z.number().int().positive(),
   name: z.string().trim().max(120),
   setup: merchantOnboardingSetup.optional(),
+  services: z.enum(onboardingServices).optional(),
+  shopType: z.enum(shopTypes).optional(),
+  menu: onboardingMenu.optional(),
 });
 
 const draftFields = 'id, details, revision, publication, logo_id';
@@ -26,7 +36,7 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
   const files = createFileStore(c);
   const orderPath = '/api/v1/merchant-onboarding/order';
   const orderFields =
-    'id, plan_id, onboarding_plan_key(plan_id) AS plan_key, amount_minor, currency, duration_days, recipient_account';
+    'id, plan_id, onboarding_plan_key(plan_id) AS plan_key, menu_addon, amount_minor, currency, duration_days, recipient_account';
   const reviewPath = '/api/v1/platform/onboarding-payments';
 
   app.get(path + '/:id/logo', async (req, reply) => {
@@ -124,7 +134,38 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
             tokenHash(logo.logo_image.toString('base64')),
           ]);
         }
-        return { publication };
+        // The sign-up's first menu: a shop with the menu gets it, live once it has an item.
+        const menu = (
+          await db.query(
+            "SELECT details->'menu' AS menu FROM merchant_onboarding_drafts WHERE id=$1 AND owner_id=$2",
+            [id, actor.id],
+          )
+        ).rows[0]?.menu;
+        const parsed = menu ? onboardingMenu.safeParse(menu) : null;
+        let menuCode: string | null = null;
+        if (parsed?.success && publication.services !== 'loyalty') {
+          const live = parsed.data.categories.some((category) => category.items.length);
+          await db.query(
+            `INSERT INTO merchant_menus(merchant_id, public_code, draft, published, revision)
+             VALUES($1,$2,$3::jsonb,CASE WHEN $4 THEN $3::jsonb ELSE NULL END,2)
+             ON CONFLICT (merchant_id) DO NOTHING`,
+            [
+              publication.merchantId,
+              randomBytes(16).toString('hex'),
+              JSON.stringify(parsed.data),
+              live,
+            ],
+          );
+          menuCode =
+            (
+              await db.query(
+                // Only a menu with items is published, so only then is there a link to share.
+                'SELECT public_code FROM merchant_menus WHERE merchant_id=$1 AND published IS NOT NULL',
+                [publication.merchantId],
+              )
+            ).rows[0]?.public_code ?? null;
+        }
+        return { publication: menuCode ? { ...publication, menuCode } : publication };
       },
       actor,
     );
@@ -295,6 +336,7 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
     const row = (
       await db.query(
         `SELECT d.id AS draft_id, s.current_period_end, s.price_minor, s.status AS subscription_status,
+                subscription_addons_minor(d.merchant_id) AS addons_minor,
                 s.trial_ends_at,
                 m.status AS merchant_status, onboarding_owner_needs_review(d.owner_id) AS needs_review,
                 o.id AS order_id, o.purpose, onboarding_payment_status(o) AS payment_status,
@@ -344,7 +386,8 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
       currentPeriodEnd: row.current_period_end,
       renewal,
       renewalOpensAt: opensAt,
-      renewalPriceMinor: row.price_minor,
+      // The plan and its add-ons, as the renewal charges them.
+      renewalPriceMinor: row.price_minor ? row.price_minor + row.addons_minor : row.price_minor,
       openRenewal: row.open_renewal,
       recipient: c.ONBOARDING_INSTAPAY_ADDRESS,
     };
@@ -386,9 +429,12 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
         const result = await db.query(
           'SELECT plan_key, name_ar, name_en, amount_minor FROM merchant_onboarding_monthly_plans()',
         );
+        const addons = await db.query(
+          'SELECT plan_key, addon_key, amount_minor FROM merchant_onboarding_menu_addons()',
+        );
         // A first shop goes live on a free trial; anyone else pays before going live.
         const trial = (await db.query('SELECT onboarding_trial_available() AS ok')).rows[0].ok;
-        return { plans: result.rows, trialDays: trial ? TRIAL_DAYS : 0 };
+        return { plans: result.rows, menuAddons: addons.rows, trialDays: trial ? TRIAL_DAYS : 0 };
       },
       actor,
     );
@@ -401,7 +447,7 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
       pools.pool,
       async (db) => {
         const result = await db.query(
-          `SELECT o.id, onboarding_plan_key(o.plan_id) AS plan_key, o.amount_minor,
+          `SELECT o.id, onboarding_plan_key(o.plan_id) AS plan_key, o.menu_addon, o.amount_minor,
                   o.recipient_account, o.submitted_reference, o.confirmed_at, o.rejection_reason
            FROM merchant_onboarding_orders o JOIN merchant_onboarding_drafts d ON d.id=o.draft_id
            WHERE d.owner_id=$1 AND d.merchant_id IS NULL
@@ -459,10 +505,14 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
     requireCondition(actor.authMethod !== 'device', 'FORBIDDEN', 403);
     const recipient = c.ONBOARDING_INSTAPAY_ADDRESS;
     requireCondition(recipient, 'ONBOARDING_PAYMENT_UNAVAILABLE', 503);
-    const { planKey } = z
-      .object({ planKey: z.string().min(2).max(32) })
+    const { planKey, menuAddon } = z
+      .object({
+        planKey: z.string().min(2).max(32),
+        menuAddon: z.enum(onboardingMenuAddons).nullable().optional(),
+      })
       .strict()
       .parse(req.body);
+    const addon = menuAddon ?? null;
     return transaction(
       pools.pool,
       async (db) => {
@@ -489,16 +539,31 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
               [planKey],
             )
           ).rows[0];
-        if (previous && (previous.confirmed_at || previous.plan_id === existingPlan?.plan_id))
+        if (
+          previous &&
+          (previous.confirmed_at ||
+            (previous.plan_id === existingPlan?.plan_id && (previous.menu_addon ?? null) === addon))
+        )
           return { order: previous };
+        // A menu add-on only on a plan that sells it.
+        const addonPrice = addon
+          ? (
+              await db.query(
+                'SELECT amount_minor FROM merchant_onboarding_menu_addons() WHERE plan_key=$1 AND addon_key=$2',
+                [planKey, addon],
+              )
+            ).rows[0]?.amount_minor
+          : null;
+        requireCondition(!addon || addonPrice, 'VALIDATION_FAILED', 422);
         const order = (
           await db.query(
             `INSERT INTO merchant_onboarding_orders
-             (draft_id, plan_id, amount_minor, currency, duration_days, recipient_account)
-           SELECT $1, plan_id, amount_minor, 'EGP', 30, $2
+             (draft_id, plan_id, amount_minor, currency, duration_days, recipient_account,
+              menu_addon, menu_addon_minor)
+           SELECT $1, plan_id, amount_minor + coalesce($5::integer, 0), 'EGP', 30, $2, $4, $5
            FROM merchant_onboarding_monthly_plans() WHERE plan_key=$3
            RETURNING ${orderFields}, confirmed_at`,
-            [draft.id, recipient, planKey],
+            [draft.id, recipient, planKey, addon, addonPrice],
           )
         ).rows[0];
         requireCondition(order, 'NOT_FOUND', 404);

@@ -915,7 +915,16 @@ export const TAB_HINTS: Record<string, GuideLine> = {
 
 /** The mascot on the new-shop sign-up and setup screens. */
 export const ONBOARDING: Record<
-  'signup' | 'name' | 'card' | 'payment' | 'trial' | 'publish' | 'checklist',
+  | 'signup'
+  | 'name'
+  | 'nameMenu'
+  | 'card'
+  | 'branch'
+  | 'menu'
+  | 'payment'
+  | 'trial'
+  | 'publish'
+  | 'checklist',
   GuideLine
 > = {
   signup: {
@@ -935,6 +944,26 @@ export const ONBOARDING: Record<
     mood: 'think',
     ar: 'حدد فرعك، واختار الهدية اللي الزبون هياخدها، وبعد كام ختم.',
     en: 'Set your branch, choose the reward and how many stamps it takes.',
+  },
+  // The name step of a shop that takes the menu only: no card to name.
+  nameMenu: {
+    voice: 'onboarding-name-menu',
+    mood: 'present',
+    ar: 'اكتب اسم محلك زي ما زباينك عارفينه، وقولّي محلك بيبيع إيه عشان أقترح عليك.',
+    en: 'Type your shop’s name as customers know it, and tell me what you sell so I can suggest a start.',
+  },
+  // The branch step of a menu-only shop.
+  branch: {
+    voice: 'onboarding-branch',
+    mood: 'think',
+    ar: 'حدد فرعك وارفع اللوجو واختار ألوانك. نفس الألوان دي هتظهر في المنيو.',
+    en: 'Set your branch, add your logo and pick your colours. The menu uses the same colours.',
+  },
+  menu: {
+    voice: 'onboarding-menu',
+    mood: 'present',
+    ar: 'اختار شكل المنيو وضيف أول أصنافك بالسعر. الصور والإضافات تقدر تكمّلها بعدين.',
+    en: 'Pick the menu style and add your first items with prices. Photos and extras can come later.',
   },
   payment: {
     voice: 'onboarding-payment',

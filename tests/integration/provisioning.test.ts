@@ -242,11 +242,18 @@ test('onboarding orders quote the server catalog and reuse a quote on retry', as
   assert.equal(catalog.statusCode, 200, catalog.body);
   // Self-service plans are the landing page monthly prices, and only the plans publishing accepts.
   const { publicPlanCatalog } = await import('../../packages/contracts/src/plan-catalog.js');
-  const plans = catalog.json().plans as { plan_key: string; amount_minor: number }[];
+  const { menuOnlyPrice } = await import('../../packages/contracts/src/menu-pricing.js');
+  const all = catalog.json().plans as { plan_key: string; amount_minor: number }[];
   assert.deepEqual(
-    plans.map((plan) => plan.plan_key),
-    ['starter', 'growth', 'pro'],
+    all.map((plan) => plan.plan_key),
+    ['menu', 'menu_orders', 'starter', 'growth', 'pro'],
   );
+  // The menu on its own, at the landing page's menu prices.
+  assert.deepEqual(
+    all.filter((plan) => plan.plan_key.startsWith('menu')).map((plan) => plan.amount_minor),
+    [menuOnlyPrice.show * 100, menuOnlyPrice.order * 100],
+  );
+  const plans = all.filter((plan) => !plan.plan_key.startsWith('menu'));
   for (const plan of plans) {
     const listed = publicPlanCatalog.find((entry) => entry.key === plan.plan_key);
     assert.equal(plan.amount_minor, (listed?.monthlyPrice ?? 0) * 100, plan.plan_key);

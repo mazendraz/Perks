@@ -124,10 +124,13 @@ export function renderMenuPlans(box: HTMLElement, view: MenuPlanView) {
         ])
       lines.append(el('li', undefined, line));
     const foot = el('div', 'plan-foot');
+    // One branch, monthly: the owner signs up and builds the menu himself, with no setup fee.
+    // More branches, annual billing or a menu we build for him is a chat.
+    const selfServe = !soon && !view.annual && view.branches === 1;
     const detail = el(
       'p',
       'plan-detail',
-      'تجهيز المنيو ' +
+      (selfServe ? 'ولو عايزنا نجهّزهولك: ' : 'تجهيز المنيو ') +
         view.money(menuSetupFee[kind]) +
         ' ' +
         view.unit +
@@ -138,21 +141,25 @@ export function renderMenuPlans(box: HTMLElement, view: MenuPlanView) {
     const cta = el(
       'a',
       'btn wide ' + (picked ? 'lime' : 'navy'),
-      soon ? 'عرّفني أول ما ينزل' : 'عايز المنيو',
+      soon ? 'عرّفني أول ما ينزل' : selfServe ? 'جرّب 14 يوم مجانًا' : 'عايز المنيو',
     );
-    cta.href = view.chat(
-      soon
-        ? 'أهلًا Perks، عايز أعرف أول ما المنيو بالطلبات ينزل.'
-        : 'أهلًا Perks، عايز ' +
-            kindName(kind) +
-            ' لوحده. عندي ' +
-            view.branchesText +
-            '، والدفع ' +
-            (view.annual ? 'سنوي' : 'شهري') +
-            '.',
-    );
-    cta.target = '_blank';
-    cta.rel = 'noopener noreferrer';
+    if (selfServe) {
+      cta.href = '/onboarding/signup?plan=menu&product=menu&menu=show';
+    } else {
+      cta.href = view.chat(
+        soon
+          ? 'أهلًا Perks، عايز أعرف أول ما المنيو بالطلبات ينزل.'
+          : 'أهلًا Perks، عايز ' +
+              kindName(kind) +
+              ' لوحده. عندي ' +
+              view.branchesText +
+              '، والدفع ' +
+              (view.annual ? 'سنوي' : 'شهري') +
+              '.',
+      );
+      cta.target = '_blank';
+      cta.rel = 'noopener noreferrer';
+    }
     foot.append(detail, cta);
     card.append(head, price, sub, lines, foot);
     box.append(card);

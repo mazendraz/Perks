@@ -9,7 +9,30 @@ const RESEND_AFTER_SECONDS = 60;
 export const ADD_SHOP_PATH = '/merchant/onboarding';
 /** The plan picked on the landing page, preselected later in the setup's payment step. */
 export const SIGNUP_PLAN_KEY = 'perks-signup-plan';
-const PLAN_NAMES: Record<string, string> = { starter: 'Starter', growth: 'Growth', pro: 'Pro' };
+const PLAN_NAMES: Record<string, string> = {
+  starter: 'Starter',
+  growth: 'Growth',
+  pro: 'Pro',
+  menu: 'Menu',
+  menu_orders: 'Menu with ordering',
+};
+/** What the landing page sold: the card, the menu or both, and which menu. */
+export const SIGNUP_PRODUCT_KEY = 'perks-signup-product';
+export const SIGNUP_MENU_KEY = 'perks-signup-menu';
+const PRODUCTS = ['loyalty', 'menu', 'both'];
+
+function rememberProduct() {
+  const query = new URLSearchParams(location.search);
+  const product = query.get('product') ?? '';
+  const menu = query.get('menu') ?? '';
+  try {
+    if (PRODUCTS.includes(product)) localStorage.setItem(SIGNUP_PRODUCT_KEY, product);
+    if (menu === 'show' || menu === 'order') localStorage.setItem(SIGNUP_MENU_KEY, menu);
+  } catch {
+    /* Storage blocked: the owner picks again while setting up. */
+  }
+  return PRODUCTS.includes(product) ? product : null;
+}
 
 function rememberPlan(): string | null {
   const plan = new URLSearchParams(location.search).get('plan') ?? '';
@@ -39,6 +62,7 @@ type Step = 'details' | 'code' | 'password';
 export function MerchantSignup({ lang }: { lang: Language }) {
   const ar = lang === 'ar';
   const [plan] = useState(rememberPlan);
+  const [product] = useState(rememberProduct);
   const [step, setStep] = useState<Step>('details');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -161,6 +185,7 @@ export function MerchantSignup({ lang }: { lang: Language }) {
                 <bdi>
                   <strong>{PLAN_NAMES[plan]}</strong>
                 </bdi>
+                {product === 'both' && (ar ? ' مع المنيو' : ' with the menu')}
                 {ar
                   ? '. تقدر تغيّرها وانت بتجهّز محلك.'
                   : ' plan. You can change it while setting up your shop.'}

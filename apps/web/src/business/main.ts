@@ -700,9 +700,12 @@ function renderPlans() {
     // price charged.
     const extras =
       isRec && r.kind === 'plan' && (r.quote.extraBranches > 0 || r.quote.extraStaff > 0);
-    // The menu isn't billed on the site yet, so card and menu together is a chat too.
+    // Card and menu together signs up on the site too, while ordering is still coming.
     const selfServe =
-      !state.annual && !extras && SELF_SERVE_PLANS.has(p.key) && menuOffer.product === 'card';
+      !state.annual &&
+      !extras &&
+      SELF_SERVE_PLANS.has(p.key) &&
+      (menuOffer.product === 'card' || (menuOffer.product === 'both' && menuOffer.kind === 'show'));
     c.cta.textContent = selfServe
       ? 'جرّب ' + p.name + ' ' + arCount(TRIAL_DAYS, 'day') + ' مجانًا'
       : 'عايز ' + p.name;
@@ -711,11 +714,15 @@ function renderPlans() {
         'أول ' +
         TRIAL_DAYS +
         ' يوم مجانًا، وبعدها ' +
-        money(p.monthlyPrice) +
+        money(p.monthlyPrice + planMenuAddOn(p.key)) +
         ' ' +
         currency.unit +
         ' في الشهر';
-    c.cta.href = selfServe ? '/onboarding/signup?plan=' + p.key : chat;
+    c.cta.href = selfServe
+      ? '/onboarding/signup?plan=' +
+        p.key +
+        (menuOffer.product === 'both' ? '&product=both&menu=show' : '&product=loyalty')
+      : chat;
     if (selfServe) {
       c.cta.removeAttribute('target');
       c.cta.removeAttribute('rel');

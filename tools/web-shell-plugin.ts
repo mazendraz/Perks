@@ -58,9 +58,13 @@ export function webShellPlugin(): Plugin {
         .sort();
       const shell = allowed.filter(
         (path) =>
-          !path.endsWith('.js') ||
-          !path.startsWith('/assets/') ||
-          /\/(?:index|api|Select|polyfills)-legacy-/.test(path),
+          // Menu typefaces and the original TTFs (served as woff2) are cached on first use, so
+          // installing the app does not download ~2 MB of fonts a customer may never see.
+          !path.startsWith('/fonts/menu/') &&
+          !(path.endsWith('.ttf') && files.includes(path.replace(/\.ttf$/, '.woff2'))) &&
+          (!path.endsWith('.js') ||
+            !path.startsWith('/assets/') ||
+            /\/(?:index|api|Select|polyfills)-legacy-/.test(path)),
       );
       const digest = createHash('sha256');
       for (const path of allowed)

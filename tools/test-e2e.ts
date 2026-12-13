@@ -282,7 +282,8 @@ try {
   ok(
     'Draft creation survives pre-commit interruption and a lost committed response across reloads without duplicates',
   );
-  await ap.getByRole('button', { name: 'Save and exit', exact: true }).click();
+  await ap.getByRole('button', { name: 'Exit', exact: true }).click();
+  await ap.getByRole('dialog').getByRole('button', { name: 'Save and exit', exact: true }).click();
   await ap.getByRole('button', { name: 'New merchant', exact: true }).waitFor();
   await reloadPage(ap);
   await ap
@@ -917,7 +918,7 @@ try {
   await op
     .getByLabel('Business logo', { exact: true })
     .setInputFiles({ name: 'updated-logo.png', mimeType: 'image/png', buffer: logo });
-  await op.getByRole('status').filter({ hasText: 'Logo saved to your card.' }).waitFor();
+  await op.getByRole('status').filter({ hasText: 'Logo saved to your card and menu.' }).waitFor();
   const savedLogo = (await (await owner.request.get('/api/v1/merchants/' + mid)).json()).merchant
     .logo_asset_id;
   assert.ok(savedLogo);
@@ -1483,7 +1484,7 @@ try {
   const piece = op
     .locator('.subpanel')
     .filter({ has: op.getByRole('heading', { name: 'Browser counter', exact: true }) });
-  await piece.getByRole('link', { name: 'Download print QR', exact: true }).waitFor();
+  await piece.getByRole('button', { name: 'Download print QR', exact: true }).waitFor();
   const qrUrl = (await piece.locator('.url-box').getAttribute('href'))!;
   const anonymous = await context(),
     pp = await anonymous.newPage();

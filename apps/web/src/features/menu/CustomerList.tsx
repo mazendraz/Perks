@@ -63,11 +63,14 @@ export function CustomerList({
   lang,
   change,
   done,
+  onConfirm,
 }: {
   lines: ListLine[];
   items: Map<string, MenuItem>;
   lang: Language;
   change: (lines: ListLine[]) => void;
+  /** The order was confirmed into the summary for the cashier. */
+  onConfirm?: () => void;
   /** Close the order; `clear` after the customer finished at the counter. */
   done: (clear: boolean) => void;
 }) {
@@ -170,7 +173,14 @@ export function CustomerList({
         <bdi>{formatPrice(sum, lang)}</bdi>
       </p>
       <div className="mv-add">
-        <button type="button" className="mv-main-button" onClick={() => setConfirmed(new Date())}>
+        <button
+          type="button"
+          className="mv-main-button"
+          onClick={() => {
+            setConfirmed(new Date());
+            onConfirm?.();
+          }}
+        >
           <span>{ar ? 'أكّد الطلب' : 'Confirm order'}</span>
           <span className="mv-list-sum">
             <b>{count}</b>

@@ -1300,3 +1300,11 @@
     color-mix(in srgb, var(--m-tint) 70%, var(--m-card))
   );
 }
+
+/* A display-only menu: the items, their prices and choices, but nothing to add to an order. */
+.menu-view.view-only .mv-plus,
+.menu-view.view-only .mv-add,
+.menu-view.view-only .mv-feature-row .mv-main-button,
+.menu-view.view-only .mv-spin-copy .mv-main-button {
+  display: none;
+}

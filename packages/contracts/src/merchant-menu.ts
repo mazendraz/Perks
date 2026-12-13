@@ -262,8 +262,37 @@ export type MerchantMenuState = {
 };
 /** The shop's running loyalty program, so the menu can invite customers to its card. */
 export type MenuLoyalty = { slug: string; reward: string };
+/** The menu's numbers for a period; a visitor is one phone, an order is one confirmed list. */
+export type MenuStats = {
+  days: number;
+  period: {
+    visitors: number;
+    opens: number;
+    itemViews: number;
+    orders: number;
+    orderedItems: number;
+  };
+  previous: { visitors: number; orders: number };
+  today: { visitors: number; orders: number };
+  top: { id: string; name: { ar: string; en: string }; views: number; ordered: number }[];
+};
+/** The menu at a glance for anyone on the shop's team. The link appears only once it is live. */
+export type MenuSummary = {
+  publicUrl: string | null;
+  code: string | null;
+  created: boolean;
+  published: boolean;
+  hasUnpublishedChanges: boolean;
+  /** Customers can build an order; false on a display-only menu. */
+  ordering: boolean;
+  /** Sections that have at least one item. */
+  categories: number;
+  items: number;
+};
 export type PublicMerchantMenu = {
   merchant: { id: string } & MenuBrand;
   loyalty: MenuLoyalty | null;
+  /** False on a display-only menu (no order list). Missing on older payloads = ordering. */
+  ordering?: boolean;
   menu: MerchantMenu;
 };

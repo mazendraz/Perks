@@ -34,6 +34,7 @@ import { api, errorText, ApiError, setCsrf } from '../api.js';
 import { DeviceNotices, JoinWithCode } from './CustomerRecovery.js';
 import { navigate } from '../useRoute.js';
 import { intlLocale } from '../locale.js';
+import { Skeleton } from '../controls/Skeleton.js';
 /** Card reveal (720ms) plus a short pause so the new card is seen before the code. */
 export const FIRST_CARD_MOMENT_MS = 1600;
 
@@ -912,6 +913,17 @@ export function CustomerPage({
                   onAwarded={load}
                   onNotice={setVisitNotice}
                 />
+                {card.menu_code && (
+                  <a
+                    className="secondary customer-menu-link"
+                    href={'/menu/' + card.menu_code + (ar ? '' : '?lang=en')}
+                  >
+                    <ActionLabel icon="receipt">
+                      {ar ? 'منيو ' : 'Menu of '}
+                      <bdi>{card.merchant_name}</bdi>
+                    </ActionLabel>
+                  </a>
+                )}
                 <details className="customer-history">
                   <summary>{ar ? 'سجل النشاط' : 'Activity history'}</summary>
                   <RedeemRewards
@@ -924,9 +936,7 @@ export function CustomerPage({
                     lang={lang}
                   />
                   {activity === undefined && !detailsError ? (
-                    <p className="muted" role="status">
-                      {ar ? 'بنحمّل السجل…' : 'Loading activity…'}
-                    </p>
+                    <Skeleton label={ar ? 'بنحمّل السجل…' : 'Loading activity…'} />
                   ) : activity?.length ? (
                     activity.map((a) => (
                       <div className="activity-row" key={a.id}>

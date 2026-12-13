@@ -1029,7 +1029,7 @@ function StoriesBody({
       <div className="mv-story-stage" key={slide.key}>
         {offer ? (
           <span className="mv-frame mv-story-photo offer">
-            <img src={imageUrl(offer.image)} alt="" />
+            <img src={imageUrl(offer.image)} alt="" loading="lazy" decoding="async" />
           </span>
         ) : item && pictured(item) ? (
           <ProductImage

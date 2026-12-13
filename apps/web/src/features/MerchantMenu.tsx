@@ -4,6 +4,7 @@ import type { PublicMerchantMenu as PublicMenuPayload } from '../../../../packag
 import { api, ApiError } from '../api.js';
 import { MenuEditor } from './menu/MenuEditor.js';
 import { MenuView, type MenuCard } from './menu/MenuView.js';
+import { trackMenu } from './menu/menu-track.js';
 
 type SavedCard = {
   id: string;
@@ -31,7 +32,9 @@ export function PublicMerchantMenu({ code }: { code: string }) {
       false,
     )
       .then((result) => {
-        if (active) setData(result);
+        if (!active) return;
+        setData(result);
+        trackMenu(code, { kind: 'open' });
       })
       .catch((error: unknown) => {
         if (active) setFailure(error instanceof ApiError ? error.status : 500);
@@ -94,6 +97,8 @@ export function PublicMerchantMenu({ code }: { code: string }) {
           card={card}
           listKey={'perks.menu-list.' + code}
           live
+          onEvent={(event) => trackMenu(code, event)}
+          ordering={data.ordering !== false}
           logoUrl={
             data.merchant.logoAssetId
               ? '/api/v1/public/merchants/' +

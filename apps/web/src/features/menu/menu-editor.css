@@ -486,7 +486,8 @@
     align-items: center;
   }
   .me-category-actions {
-    flex-wrap: nowrap;
+    /* One row when it fits (Arabic); the longer English labels drop to a second row. */
+    flex-wrap: wrap;
     gap: 0.4rem;
     padding: 0.2rem 0.5rem;
   }

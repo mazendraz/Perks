@@ -8,6 +8,8 @@ import {
   merchantMenuSchema,
   type MenuBrand,
   type MenuLoyalty,
+  type MenuStats,
+  type MenuSummary,
   type MerchantMenu,
   type MerchantMenuState,
   type PublicMerchantMenu,
@@ -107,6 +109,73 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
             )
           ).rows[0],
         );
+      },
+      actor,
+    );
+  });
+
+  // The menu at a glance for the whole team: the overview, the cashier and the manager.
+  app.get('/api/v1/merchants/:m/menu/summary', async (req) => {
+    const actor = authenticated(req);
+    const { m } = merchantParams.parse(req.params);
+    return transaction(
+      pools.pool,
+      async (db) => {
+        await merchantGrant(db, actor, m);
+        const value = (
+          await db.query<{
+            value: {
+              code: string | null;
+              created: boolean;
+              published: boolean;
+              changes: boolean;
+              ordering: boolean;
+              categories: number;
+              items: number;
+            } | null;
+          }>('SELECT staff_menu_summary($1) AS value', [m])
+        ).rows[0]?.value;
+        requireCondition(value, 'NOT_FOUND', 404);
+        return {
+          publicUrl: value.code ? config.PUBLIC_APP_ORIGIN + '/menu/' + value.code : null,
+          code: value.code,
+          created: value.created,
+          published: value.published,
+          hasUnpublishedChanges: value.changes,
+          ordering: value.ordering,
+          categories: value.categories,
+          items: value.items,
+        } satisfies MenuSummary;
+      },
+      actor,
+    );
+  });
+
+  // The menu's numbers for the owner and managers (the cashier does not need them).
+  app.get('/api/v1/merchants/:m/menu/stats', async (req) => {
+    const actor = authenticated(req);
+    const { m } = merchantParams.parse(req.params);
+    const { days } = z
+      .object({
+        days: z.coerce
+          .number()
+          .int()
+          .refine((n) => [7, 30, 90].includes(n))
+          .default(7),
+      })
+      .parse(req.query);
+    return transaction(
+      pools.pool,
+      async (db) => {
+        await merchantGrant(db, actor, m, ['owner', 'manager']);
+        const value = (
+          await db.query<{ value: MenuStats | null }>('SELECT menu_stats($1, $2) AS value', [
+            m,
+            days,
+          ])
+        ).rows[0]?.value;
+        requireCondition(value, 'NOT_FOUND', 404);
+        return value;
       },
       actor,
     );
@@ -281,6 +350,37 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
         .header('Cache-Control', 'public, max-age=86400')
         .header('X-Content-Type-Options', 'nosniff')
         .send(image);
+    },
+  );
+
+  // Counts from the live menu, with no person behind them (see menu_events). Anything that
+  // does not match the live menu is dropped quietly, so a stale page never shows an error.
+  const menuEvent = z
+    .object({
+      kind: z.enum(['open', 'item', 'order']),
+      visitor: z.uuid(),
+      itemId: z.uuid().optional(),
+      lines: z
+        .array(z.object({ id: z.uuid(), count: z.number().int().min(1).max(99) }).strict())
+        .min(1)
+        .max(60)
+        .optional(),
+    })
+    .strict();
+  app.post(
+    '/api/v1/public/menus/:code/events',
+    { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { code } = publicParams.parse(req.params);
+      const body = menuEvent.parse(req.body);
+      await pools.pool.query('SELECT record_menu_event($1, $2, $3, $4, $5)', [
+        code,
+        body.kind,
+        body.visitor,
+        body.kind === 'item' ? (body.itemId ?? null) : null,
+        body.kind === 'order' && body.lines ? JSON.stringify(body.lines) : null,
+      ]);
+      return reply.code(204).send();
     },
   );
 

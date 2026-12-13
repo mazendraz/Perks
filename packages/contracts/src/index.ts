@@ -92,6 +92,8 @@ export interface SavedCard extends CardData {
   merchant_status: string;
   earning_active: boolean;
   joined_at: string;
+  /** The shop's live digital menu, when it has one. */
+  menu_code?: string | null;
 }
 export interface Reward {
   id: string;

@@ -20,6 +20,7 @@ import {
   type ListLine,
 } from '../merchant-menu-format.js';
 import { CustomerList } from './CustomerList.js';
+import type { MenuEvent } from './menu-track.js';
 import { ItemDetails, ItemSteps } from './ItemDetails.js';
 import { MenuIcon } from './menu-art.js';
 import { categoryIcon, Marks, pictured, Price, ProductImage, type ImageUrl } from './menu-bits.js';
@@ -60,6 +61,8 @@ export function MenuView({
   card,
   listKey,
   live = false,
+  onEvent,
+  ordering = true,
 }: {
   menu: MerchantMenu;
   lang: Language;
@@ -75,6 +78,10 @@ export function MenuView({
   listKey?: string;
   /** The customers' page: links work. The owner's preview only shows them. */
   live?: boolean;
+  /** The customers' page counts item views and confirmed orders; the preview counts nothing. */
+  onEvent?: (event: MenuEvent) => void;
+  /** False on a display-only menu: customers look and choose at the counter, with no order list. */
+  ordering?: boolean;
 }) {
   const ar = lang === 'ar';
   const style = menuStyle(menu.layout);
@@ -137,13 +144,16 @@ export function MenuView({
   const showTitle = !!titleKey && !titleKey.includes(brandKey) && !brandKey.includes(titleKey);
 
   const open = (item: MenuItem) => {
+    onEvent?.({ kind: 'item', itemId: item.id });
     setOpenedId(item.id);
     itemDialog.current?.showModal();
   };
   const opened = openedId ? items.get(openedId) : undefined;
   const add = (line: ListLine) => setLines(addLine(lines, line));
   const quick = (item: MenuItem) =>
-    hasChoices(item) ? open(item) : add({ item: item.id, size: 0, extras: [], count: 1 });
+    !ordering || hasChoices(item)
+      ? open(item)
+      : add({ item: item.id, size: 0, extras: [], count: 1 });
   const page = () => scroller(root.current) ?? document.scrollingElement;
   const goCategory = (id: string) => {
     homeScroll.current = page()?.scrollTop ?? 0;
@@ -213,16 +223,18 @@ export function MenuView({
         <MenuIcon name={searching ? 'close' : 'search'} />
       </button>
       {actions}
-      <button
-        type="button"
-        className="mv-cart"
-        aria-label={(ar ? 'طلبك' : 'Your order') + (count ? ` (${count})` : '')}
-        disabled={!count}
-        onClick={() => listDialog.current?.showModal()}
-      >
-        <MenuIcon name="bag" />
-        {count > 0 && <b>{count}</b>}
-      </button>
+      {ordering && (
+        <button
+          type="button"
+          className="mv-cart"
+          aria-label={(ar ? 'طلبك' : 'Your order') + (count ? ` (${count})` : '')}
+          disabled={!count}
+          onClick={() => listDialog.current?.showModal()}
+        >
+          <MenuIcon name="bag" />
+          {count > 0 && <b>{count}</b>}
+        </button>
+      )}
     </>
   );
   const results = needle && (
@@ -264,7 +276,8 @@ export function MenuView({
       )}
     </section>
   );
-  const steps = style === 'build' || settings.customize === 'steps';
+  // Steps lead to "add to order"; a display-only menu shows the item on one page.
+  const steps = ordering && (style === 'build' || settings.customize === 'steps');
   return (
     <article
       ref={root}
@@ -274,7 +287,8 @@ export function MenuView({
         (logoUrl ? ' has-logo' : '') +
         (readableOn(look.surface) === '#ffffff' ? ' dark-page' : '') +
         (settings.density === 'compact' ? ' compact' : '') +
-        (home ? ' at-home' : '')
+        (home ? ' at-home' : '') +
+        (ordering ? '' : ' view-only')
       }
       style={{
         ...menuThemeStyle(look, menu.lettering === 'shop' ? undefined : style),
@@ -380,7 +394,7 @@ export function MenuView({
           </div>
         </>
       )}
-      {count > 0 && (
+      {ordering && count > 0 && (
         <div className="mv-list-bar">
           <button
             type="button"
@@ -452,6 +466,12 @@ export function MenuView({
               items={items}
               lang={lang}
               change={setLines}
+              onConfirm={() =>
+                onEvent?.({
+                  kind: 'order',
+                  lines: lines.map((line) => ({ id: line.item, count: line.count })),
+                })
+              }
               done={(clear) => {
                 if (clear) setLines([]);
                 listDialog.current?.close();

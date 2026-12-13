@@ -37,6 +37,8 @@ import {
 import { sampleImages, sampleKinds, withSampleItems, type SampleKind } from './menu-sample.js';
 import { LookSettings } from './LookSettings.js';
 import './menu-editor.css';
+import { HoldButton } from '../../controls/HoldButton.js';
+import { arCount } from '../../locale.js';
 
 type Copy = MerchantMenu['title'];
 type Category = MerchantMenu['categories'][number];
@@ -911,7 +913,13 @@ export function MenuEditor({
                       onClick={() => setSheet({ mode: 'edit', itemId: item.id })}
                     >
                       {thumb ? (
-                        <img src={thumb} alt="" className={item.cutout ? 'cutout' : undefined} />
+                        <img
+                          src={thumb}
+                          alt=""
+                          className={item.cutout ? 'cutout' : undefined}
+                          loading="lazy"
+                          decoding="async"
+                        />
                       ) : (
                         <span aria-hidden="true">{Array.from(name)[0] ?? '+'}</span>
                       )}
@@ -1029,16 +1037,16 @@ export function MenuEditor({
               <span className="me-confirm" role="group">
                 <span>
                   {ar
-                    ? `هيتحذف القسم ومعاه ${category.items.length} ${category.items.length === 1 ? 'صنف' : 'أصناف'}.`
+                    ? `هيتحذف القسم ومعاه ${arCount(category.items.length, 'item')}.`
                     : `This deletes the category and its ${category.items.length} item${category.items.length === 1 ? '' : 's'}.`}
                 </span>
-                <button
-                  type="button"
+                <HoldButton
                   className="danger small"
-                  onClick={() => removeCategory(category, index)}
+                  onConfirm={() => removeCategory(category, index)}
+                  holdLabel={ar ? 'استمر في الضغط…' : 'Keep holding…'}
                 >
-                  {ar ? 'احذف القسم' : 'Delete category'}
-                </button>
+                  {ar ? 'اضغط مطوّلًا: احذف القسم' : 'Hold to delete category'}
+                </HoldButton>
                 <button
                   type="button"
                   className="text-button"

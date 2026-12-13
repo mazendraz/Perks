@@ -62,19 +62,25 @@
 }
 @font-face {
   font-family: 'Menu Plex';
-  src: url('/fonts/ibm-regular.ttf') format('truetype');
+  src:
+    url('/fonts/ibm-regular.woff2') format('woff2'),
+    url('/fonts/ibm-regular.ttf') format('truetype');
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: 'Menu Plex';
-  src: url('/fonts/ibm-medium.ttf') format('truetype');
+  src:
+    url('/fonts/ibm-medium.woff2') format('woff2'),
+    url('/fonts/ibm-medium.ttf') format('truetype');
   font-weight: 500;
   font-display: swap;
 }
 @font-face {
   font-family: 'Menu Plex';
-  src: url('/fonts/ibm-semibold.ttf') format('truetype');
+  src:
+    url('/fonts/ibm-semibold.woff2') format('woff2'),
+    url('/fonts/ibm-semibold.ttf') format('truetype');
   font-weight: 600 800;
   font-display: swap;
 }

@@ -104,7 +104,7 @@ export function enrollmentModule(app: FastifyInstance, pools: Pools, c: Config) 
       async (db) => ({
         cards: (
           await db.query(
-            "SELECT card || jsonb_build_object('logo_asset_id',b.logo_asset_id,'stamp_ink',customer_stamp_artwork((card->>'id')::uuid),'earning_active',(card->>'earning_active')::boolean AND merchant_earning_allowed((card->>'merchant_id')::uuid)) AS card FROM my_cards() card LEFT JOIN public_merchant_brands b ON b.id=(card->>'merchant_id')::uuid",
+            "SELECT card || jsonb_build_object('logo_asset_id',b.logo_asset_id,'stamp_ink',customer_stamp_artwork((card->>'id')::uuid),'earning_active',(card->>'earning_active')::boolean AND merchant_earning_allowed((card->>'merchant_id')::uuid),'menu_code',public_menu_code((card->>'merchant_id')::uuid)) AS card FROM my_cards() card LEFT JOIN public_merchant_brands b ON b.id=(card->>'merchant_id')::uuid",
           )
         ).rows.map((r) => r.card),
       }),
@@ -119,7 +119,7 @@ export function enrollmentModule(app: FastifyInstance, pools: Pools, c: Config) 
       async (db) => {
         const card = (
           await db.query(
-            "SELECT card || jsonb_build_object('logo_asset_id',b.logo_asset_id,'stamp_ink',customer_stamp_artwork((card->>'id')::uuid),'earning_active',(card->>'earning_active')::boolean AND merchant_earning_allowed((card->>'merchant_id')::uuid)) AS card FROM my_cards() card LEFT JOIN public_merchant_brands b ON b.id=(card->>'merchant_id')::uuid WHERE card->>'id'=$1",
+            "SELECT card || jsonb_build_object('logo_asset_id',b.logo_asset_id,'stamp_ink',customer_stamp_artwork((card->>'id')::uuid),'earning_active',(card->>'earning_active')::boolean AND merchant_earning_allowed((card->>'merchant_id')::uuid),'menu_code',public_menu_code((card->>'merchant_id')::uuid)) AS card FROM my_cards() card LEFT JOIN public_merchant_brands b ON b.id=(card->>'merchant_id')::uuid WHERE card->>'id'=$1",
             [id],
           )
         ).rows[0]?.card;

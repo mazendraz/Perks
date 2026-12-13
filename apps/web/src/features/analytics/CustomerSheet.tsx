@@ -64,6 +64,7 @@ export function CustomerSheet({
         aria-labelledby="an-customer-title"
         onClick={(e) => e.stopPropagation()}
       >
+        <span className="sheet-handle" aria-hidden="true" />
         <header className="an-sheet-head">
           <div className="an-customer-head">
             <span className="an-avatar big" aria-hidden="true">

@@ -7,7 +7,7 @@ import {
 } from '../../../../packages/contracts/src/customer-reminders.js';
 import { api, errorText } from '../api.js';
 import { Select } from '../controls/Select.js';
-import { intlLocale } from '../locale.js';
+import { intlLocale, arCount } from '../locale.js';
 
 export interface ReminderConfig {
   settings: ReminderSettings;
@@ -305,7 +305,7 @@ export function CustomerReminders({
           <h3>{ar ? 'آخر 30 يوم' : 'Last 30 days'}</h3>
           <p>
             {ar
-              ? `${stats.customers} عميل قبلت الخدمة تذكيره · ${stats.returned} عميل رجع بعدها · ${stats.queued} في الانتظار · ${stats.failed} تعذر إرسالهم · ${stats.uncertain} محتاجين تأكيد`
+              ? `${arCount(stats.customers, 'customer')} قبلت الخدمة تذكيره · ${arCount(stats.returned, 'customer')} رجع بعدها · ${stats.queued} في الانتظار · ${stats.failed} تعذر إرسالهم · ${stats.uncertain} محتاجين تأكيد`
               : `${stats.customers} customers with accepted reminders · ${stats.returned} returned afterwards · ${stats.queued} queued · ${stats.failed} failed · ${stats.uncertain} unconfirmed`}
           </p>
           <p className="muted">

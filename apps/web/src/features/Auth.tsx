@@ -436,11 +436,7 @@ export function ResetPassword({ token, lang }: { token: string; lang: Language }
               minLength={10}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              hint={
-                <small className="field-hint">
-                  {ar ? '10 حروف على الأقل.' : 'At least 10 characters.'}
-                </small>
-              }
+              rule="new"
             />
             <PasswordField
               label={ar ? 'تأكيد كلمة المرور' : 'Confirm password'}
@@ -449,6 +445,7 @@ export function ResetPassword({ token, lang }: { token: string; lang: Language }
               autoComplete="new-password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
+              rule={{ matches: password }}
             />
             {error && (
               <p role="alert" className="error-text">
@@ -551,6 +548,7 @@ export function PasswordSettings({
           minLength={10}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          rule="new"
         />
         {error && (
           <p role="alert" className="error-text">

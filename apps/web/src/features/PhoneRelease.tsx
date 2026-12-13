@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import { api, errorText } from '../api.js';
 import { PhoneInput } from '../controls/PhoneInput.js';
+import { arCount } from '../locale.js';
 
 // Platform admin: someone registered with a number that is not theirs, and its owner cannot get
 // a card anywhere. Once the owner has messaged support on WhatsApp FROM that number, free it here.
@@ -29,7 +30,7 @@ export function PhoneRelease({ lang }: { lang: Language }) {
       setResult(
         r.released
           ? ar
-            ? `الرقم اتفك. صاحبه يقدر يسجّل دلوقتي. اتشال من ${r.shops ?? 0} محل كرقم تواصل.`
+            ? `الرقم اتفك. صاحبه يقدر يسجّل دلوقتي. اتشال من ${arCount(r.shops ?? 0, 'shop')} كرقم تواصل.`
             : `Number released. Its owner can register now. Removed as contact at ${r.shops ?? 0} shops.`
           : ar
             ? 'مفيش حساب على الرقم ده. صاحبه يقدر يسجّل عادي.'

@@ -28,7 +28,7 @@ const t = {
     en: '{name} = customer name · {business} = your shop',
   },
   preview: { ar: 'كده هتبان على موبايل الزبون', en: 'How it shows on the customer’s phone' },
-  left: { ar: 'فاضلك {n} رسالة الشهر ده', en: '{n} messages left this month' },
+  left: { ar: 'فاضلك {n:message} الشهر ده', en: '{n} messages left this month' },
   noneLeft: { ar: 'الرسايل خلصت الشهر ده', en: 'No messages left this month' },
   send: { ar: 'ابعت', en: 'Send' },
   sending: { ar: 'بنبعت…', en: 'Sending…' },
@@ -128,6 +128,7 @@ export function SendSheet({
         aria-labelledby="an-send-title"
         onClick={(e) => e.stopPropagation()}
       >
+        <span className="sheet-handle" aria-hidden="true" />
         <header className="an-sheet-head">
           <div>
             <h2 id="an-send-title">{pick(t.title, lang)}</h2>

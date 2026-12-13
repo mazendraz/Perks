@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import { api, errorText } from '../api.js';
-import { intlLocale } from '../locale.js';
+import { intlLocale, arCount } from '../locale.js';
 import { Select } from '../controls/Select.js';
 
 type Row = {
@@ -86,7 +86,7 @@ export function StaffActivity({ merchantId, lang }: { merchantId: string; lang: 
                       {burst && (
                         <small className="flag-note" role="note">
                           {ar
-                            ? `${r.peak_ten_minutes} ختم في 10 دقايق، راجع العمليات دي.`
+                            ? `${arCount(r.peak_ten_minutes, 'stamp')} في 10 دقايق، راجع العمليات دي.`
                             : `${r.peak_ten_minutes} stamps within 10 minutes. Worth a look.`}
                         </small>
                       )}

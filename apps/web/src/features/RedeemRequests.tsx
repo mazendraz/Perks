@@ -6,6 +6,7 @@ import { api, ApiError, errorText } from '../api.js';
 import { useLiveRefresh } from '../live-events.js';
 import { useAutoClear } from '../useAutoClear.js';
 import { intlLocale } from '../locale.js';
+import { Skeleton } from '../controls/Skeleton.js';
 
 // A customer tapped Redeem on their phone. The cashier sees their name, the reward and the 2-digit
 // match number the customer's phone shows, and confirms (the reward is handed over, a new card
@@ -277,7 +278,7 @@ export function CashierRedeemScreen({
   }, [requestId, grant.merchant_id]);
   const back = (
     <a className="text-button" href="/cashier">
-      {ar ? '← رجوع لشاشة الكاشير' : '← Back to the cashier screen'}
+      {ar ? '→ رجوع لشاشة الكاشير' : '← Back to the cashier screen'}
     </a>
   );
   if (!request)
@@ -289,7 +290,7 @@ export function CashierRedeemScreen({
             {error}
           </p>
         ) : (
-          <p className="muted">{ar ? 'بيحمّل…' : 'Loading…'}</p>
+          <Skeleton label={ar ? 'بنحمّل…' : 'Loading…'} />
         )}
       </section>
     );

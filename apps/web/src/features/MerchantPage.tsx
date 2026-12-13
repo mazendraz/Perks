@@ -49,11 +49,12 @@ import type { Grant, Language, CardData } from '../../../../packages/contracts/s
 import { LoyaltyCard } from '../../../../packages/ui/src/LoyaltyCard.js';
 import { api, errorText } from '../api.js';
 import { EmailTypoHint } from './EmailTypoHint.js';
-import { intlLocale } from '../locale.js';
+import { intlLocale, arCount } from '../locale.js';
 import { MerchantMenuEditor } from './MerchantMenu.js';
 import { useUrlTab } from '../url-tab.js';
 import { StaffActivity } from './StaffActivity.js';
 import { OwnerToday } from './TodayStrip.js';
+import { AddServiceCard, MenuGlance, useMenuSummary } from './MenuGlance.js';
 import { SetupChecklist } from './SetupChecklist.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
 // The analytics page is the owner's first screen but heavy; it loads on its own.
@@ -136,6 +137,7 @@ const ownerTabs = [
   'customers',
   'outreach',
   'messages',
+  'identity',
   'brand',
   'programs',
   'materials',
@@ -223,20 +225,19 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     } | null>(null),
     [programBranches, setProgramBranches] = useState<string[]>([]),
     [planState, setPlanState] = useState<PlanState | null>(null);
+  const hasMenu = grant.services !== 'loyalty';
+  // Everything about the card stays hidden in a menu-only shop, and the menu in a card-only one.
+  // Section names never change between shops; a section a shop does not have is simply absent.
   const hidden = menuOnly
-    ? ['overview', 'customers', 'outreach', 'messages', 'materials', 'programs', 'operations']
-    : grant.services === 'loyalty'
-      ? ['menu']
-      : [];
-  const tab = !hidden.includes(urlTab)
-    ? urlTab
-    : menuOnly
-      ? grant.role === 'owner'
-        ? 'menu'
-        : 'branches'
-      : 'overview';
+    ? ['customers', 'outreach', 'messages', 'materials', 'programs', 'brand', 'operations']
+    : hasMenu
+      ? []
+      : ['menu'];
+  const tab = !hidden.includes(urlTab) ? urlTab : 'overview';
   const base = '/merchants/' + grant.merchant_id;
   const owner = grant.role === 'owner';
+  // Read once for the checklist and the menu panel on the overview.
+  const menuSummary = useMenuSummary(grant.merchant_id, hasMenu && tab === 'overview');
   const loadPlan = () => {
     if (owner)
       api<PlanState>(base + '/plan')
@@ -246,19 +247,28 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
   useEffect(loadPlan, [grant.merchant_id, owner]);
   const load = async () => {
     try {
-      const [m, p, t, cs] = await Promise.all([
+      const none = <T,>(value: T) => Promise.resolve(value);
+      const [m, p, t, cs, s] = await Promise.all([
         api<{ merchant: Merchant }>(base),
-        api<{ programs: Program[] }>(base + '/programs'),
-        api<{ transactions: typeof recent }>(base + '/transactions'),
-        api<{ corrections: Correction[] }>(base + '/corrections'),
+        menuOnly
+          ? none({ programs: [] as Program[] })
+          : api<{ programs: Program[] }>(base + '/programs'),
+        menuOnly
+          ? none({ transactions: [] as typeof recent })
+          : api<{ transactions: typeof recent }>(base + '/transactions'),
+        menuOnly
+          ? none({ corrections: [] as Correction[] })
+          : api<{ corrections: Correction[] }>(base + '/corrections'),
+        grant.role === 'owner'
+          ? api<{ staff: Staff[]; invitations: typeof invitations }>(base + '/staff')
+          : Promise.resolve(null),
       ]);
       setMerchant(m.merchant);
       setBrand((b) => b || m.merchant);
       setPrograms(p.programs);
       setRecent(t.transactions);
       setCorrections(cs.corrections);
-      if (grant.role === 'owner') {
-        const s = await api<{ staff: Staff[]; invitations: typeof invitations }>(base + '/staff');
+      if (s) {
         setStaff(s.staff);
         setInvitations(s.invitations);
       }
@@ -267,6 +277,28 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
       setError(errorText(e, lang));
     }
   };
+  // What changes minute to minute at the counter; the shop, programs and team reload in full
+  // when the page comes back into view.
+  const loadLive = async () => {
+    if (menuOnly) return;
+    try {
+      const [t, cs] = await Promise.all([
+        api<{ transactions: typeof recent }>(base + '/transactions'),
+        api<{ corrections: Correction[] }>(base + '/corrections'),
+      ]);
+      setRecent(t.transactions);
+      setCorrections(cs.corrections);
+    } catch (e) {
+      setError(errorText(e, lang));
+    }
+  };
+  useEffect(() => {
+    const visible = () => {
+      if (!document.hidden) void load();
+    };
+    document.addEventListener('visibilitychange', visible);
+    return () => document.removeEventListener('visibilitychange', visible);
+  }, [grant.id]);
   const loadMetrics = async () => {
     try {
       setOverview(
@@ -285,7 +317,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     const iv = setInterval(() => {
       if (!document.hidden) {
         if (metricsShown) void loadMetrics();
-        void load();
+        void loadLive();
       }
     }, 6000);
     return () => clearInterval(iv);
@@ -320,7 +352,15 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
       });
       setMerchant(r.merchant);
       setBrand(r.merchant);
-      setNotice(ar ? 'الهوية اتنشرت.' : 'Branding published.');
+      setNotice(
+        tab === 'brand'
+          ? ar
+            ? 'شكل الكارت اتحفظ، وهيظهر للزباين على كروتهم.'
+            : 'Card design saved. Customers will see it on their cards.'
+          : ar
+            ? 'هوية المحل اتحفظت.'
+            : 'Shop identity saved.',
+      );
     } catch (e) {
       setError(errorText(e, lang));
     } finally {
@@ -494,8 +534,9 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     ...(grant.role === 'owner'
       ? [
           ['menu', ar ? 'المنيو الرقمي' : 'Digital menu'],
+          ['identity', ar ? 'هوية المحل' : 'Shop identity'],
+          ['brand', ar ? 'تصميم الكارت' : 'Card design'],
           ['team', ar ? 'الفريق' : 'Team'],
-          ['brand', ar ? 'الهوية' : 'Branding'],
           ['subscription', ar ? 'باقتي' : 'My plan'],
           ['support', ar ? 'الدعم' : 'Support'],
         ]
@@ -512,7 +553,8 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     programs: 'gift',
     branches: 'branch',
     team: 'people',
-    brand: 'shop',
+    identity: 'shop',
+    brand: 'cards',
     subscription: 'receipt',
     support: 'support',
     operations: 'clock',
@@ -527,7 +569,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     },
     {
       id: 'loyalty',
-      label: menuOnly ? (ar ? 'الهوية' : 'Branding') : ar ? 'كارت الولاء' : 'Loyalty card',
+      label: ar ? 'كارت الولاء' : 'Loyalty card',
       icon: 'cards',
       tabs: ['brand', 'programs', 'materials'],
     },
@@ -541,11 +583,11 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
       id: 'business',
       label: ar ? 'إدارة المحل' : 'Business',
       icon: 'shop',
-      tabs: ['branches', 'team', 'subscription'],
+      tabs: ['identity', 'branches', 'team', 'subscription'],
     },
     {
       id: 'activity',
-      label: menuOnly ? (ar ? 'الدعم' : 'Support') : ar ? 'المتابعة' : 'Activity',
+      label: ar ? 'المتابعة' : 'Activity',
       icon: 'clock',
       tabs: ['operations', 'support'],
     },
@@ -600,8 +642,8 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
       </nav>
       {section.tabs.length > 1 && (
         <div className="tabbar owner-subtabs">
-          {tabs
-            .filter(([k]) => section.tabs.includes(k!))
+          {section.tabs
+            .map((key) => tabs.find(([k]) => k === key)!)
             .map(([k, l]) => (
               <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k!)}>
                 <ActionLabel icon={tabIcons[k!] || 'cards'}>{l}</ActionLabel>
@@ -633,9 +675,11 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
             {owner && merchant && (
               <SetupChecklist
                 lang={lang}
+                services={grant.services ?? 'both'}
                 done={{
                   logo: !!merchant.logo_asset_id,
                   program: programs.some((p) => p.status === 'active'),
+                  menu: !hasMenu || !!menuSummary?.published,
                   cashier: staff.some((s) => s.role !== 'owner' && s.status === 'active'),
                   stamp: recent.some((t) => t.type === 'award' && t.source !== 'welcome'),
                 }}
@@ -679,12 +723,23 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                   ))}
               </section>
             )}
-            <OwnerToday
-              merchantId={grant.merchant_id}
-              lang={lang}
-              onOpenOperations={() => setTab('operations')}
-            />
-            {(grant.role === 'owner' || grant.role === 'manager') && (
+            {!menuOnly && (
+              <OwnerToday
+                merchantId={grant.merchant_id}
+                lang={lang}
+                onOpenOperations={() => setTab('operations')}
+              />
+            )}
+            {hasMenu && (
+              <MenuGlance
+                merchantId={grant.merchant_id}
+                lang={lang}
+                view={owner ? 'owner' : 'team'}
+                summary={menuSummary}
+                onEdit={owner ? () => setTab('menu') : undefined}
+              />
+            )}
+            {!menuOnly && (grant.role === 'owner' || grant.role === 'manager') && (
               <ErrorBoundary inline>
                 <Suspense fallback={<div className="an-loading" role="status" aria-busy="true" />}>
                   <AnalyticsPage
@@ -696,138 +751,154 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                 </Suspense>
               </ErrorBoundary>
             )}
-            <details className="an-details" onToggle={(e) => setDetailsOpen(e.currentTarget.open)}>
-              <summary>{ar ? 'أرقام التشغيل التفصيلية' : 'Detailed operating numbers'}</summary>
-              <div className="filter-row">
-                <label>
-                  {ar ? 'الفترة' : 'Period'}
-                  <Select value={days} onChange={(e) => setDays(Number(e.target.value))}>
-                    {[7, 30, 90].map((n) => (
-                      <option key={n} value={n}>
-                        {ar ? 'آخر ' + n + ' يوم' : 'Last ' + n + ' days'}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-                <label>
-                  {ar ? 'الفرع' : 'Branch'}
-                  <Select value={branch} onChange={(e) => setBranch(e.target.value)}>
-                    <option value="">{ar ? 'الفروع المصرح بها' : 'Authorized branches'}</option>
-                    {grant.branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-              </div>
-              {overview && (
-                <>
-                  <small className="muted">
-                    {ar ? 'آخر تحديث ' : 'Updated '}
-                    {new Date(overview.updatedAt).toLocaleTimeString(intlLocale(lang))} ·
-                    {ar ? 'النشاط حسب فروعك المسموحة' : 'Activity follows your allowed branches'}
-                  </small>
-                  <div className="kpi-grid merchant-metrics">
-                    {(
-                      [
-                        ['registered', ar ? 'العملاء المسجلين' : 'Registered customers'],
-                        ['visits', ar ? 'الزيارات' : 'Visits'],
-                        ['rewardsOpen', ar ? 'مكافآت متاحة' : 'Open rewards'],
-                        ['rewardsRedeemed', ar ? 'مكافآت مستبدلة' : 'Redeemed rewards'],
-                        ['active', ar ? 'نشطين آخر 30 يوم' : 'Active in 30 days'],
-                        ['inactive', ar ? 'خاملين' : 'Inactive'],
-                        ['neverActive', ar ? 'لسه مازاروش' : 'Never active'],
-                        ['newSignups', ar ? 'تسجيلات جديدة' : 'New signups'],
-                        ['stamps', ar ? 'أختام ممنوحة' : 'Stamps awarded'],
-                        [
-                          'purchasingCustomers',
-                          ar ? 'عملاء اشتروا في الفترة' : 'Purchasing customers',
-                        ],
-                        [
-                          'returningCustomers',
-                          ar ? 'عملاء رجعوا من قبل الفترة' : 'Returning customers',
-                        ],
-                        [
-                          'returnRate',
-                          ar ? 'نسبة العملاء الراجعين ٪' : 'Returning customer rate %',
-                        ],
-                      ] as const
-                    )
-                      .filter((_, index) => showAllMetrics || index < 4)
-                      .map(([k, l]) => (
-                        <div className="kpi" key={k}>
-                          <span className="metric-icon">
-                            <Icon
-                              name={
-                                k.includes('rewards') ? 'gift' : k === 'visits' ? 'chart' : 'people'
-                              }
-                              size={19}
-                            />
-                          </span>
-                          <small>{l}</small>
-                          <strong>{overview.metrics[k]}</strong>
-                        </div>
+            {!menuOnly && (
+              <details
+                className="an-details"
+                onToggle={(e) => setDetailsOpen(e.currentTarget.open)}
+              >
+                <summary>{ar ? 'أرقام التشغيل التفصيلية' : 'Detailed operating numbers'}</summary>
+                <div className="filter-row">
+                  <label>
+                    {ar ? 'الفترة' : 'Period'}
+                    <Select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                      {[7, 30, 90].map((n) => (
+                        <option key={n} value={n}>
+                          {ar ? 'آخر ' + arCount(n, 'day') : 'Last ' + n + ' days'}
+                        </option>
                       ))}
-                  </div>
-                  <button
-                    className="text-button metrics-disclosure"
-                    aria-expanded={showAllMetrics}
-                    onClick={() => setShowAllMetrics(!showAllMetrics)}
-                  >
-                    {showAllMetrics
-                      ? ar
-                        ? 'إظهار الأرقام الأساسية'
-                        : 'Show key metrics'
-                      : ar
-                        ? 'تفاصيل الأداء'
-                        : 'More performance details'}
-                  </button>
-                  <p className="muted">
-                    {ar
-                      ? 'الزيارة = عميل جه في يوم وأخد ختم (من الكاشير أو أوتوماتيك)، حتى لو أخد أكتر من ختم. فتح الكارت أو مسحه مش زيارة.'
-                      : 'A visit is one customer on one day with at least one stamp (cashier or automatic), even with multiple stamps. Card views and scans do not count. Returning rate: purchasers in this period with an earlier purchase before its start, divided by all purchasers in the period.'}
-                  </p>
-                  <section className="panel">
-                    <h2>{ar ? 'أداء الفروع' : 'Branch performance'}</h2>
-                    <div className="table-wrap">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>{ar ? 'الفرع' : 'Branch'}</th>
-                            <th>{ar ? 'الزيارات' : 'Visits'}</th>
-                            <th>{ar ? 'الأختام' : 'Stamps'}</th>
-                            <th>{ar ? 'الاستبدال' : 'Redeemed'}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {overview.branches.map((b) => (
-                            <tr key={b.id}>
-                              <td>{b.name}</td>
-                              <td>{b.visits}</td>
-                              <td>{b.stamps}</td>
-                              <td>{b.redeemed}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                    </Select>
+                  </label>
+                  <label>
+                    {ar ? 'الفرع' : 'Branch'}
+                    <Select value={branch} onChange={(e) => setBranch(e.target.value)}>
+                      <option value="">{ar ? 'الفروع المصرح بها' : 'Authorized branches'}</option>
+                      {grant.branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                </div>
+                {overview && (
+                  <>
+                    <small className="muted">
+                      {ar ? 'آخر تحديث ' : 'Updated '}
+                      {new Date(overview.updatedAt).toLocaleTimeString(intlLocale(lang))} ·
+                      {ar ? 'النشاط حسب فروعك المسموحة' : 'Activity follows your allowed branches'}
+                    </small>
+                    <div className="kpi-grid merchant-metrics">
+                      {(
+                        [
+                          ['registered', ar ? 'العملاء المسجلين' : 'Registered customers'],
+                          ['visits', ar ? 'الزيارات' : 'Visits'],
+                          ['rewardsOpen', ar ? 'مكافآت متاحة' : 'Open rewards'],
+                          ['rewardsRedeemed', ar ? 'مكافآت مستبدلة' : 'Redeemed rewards'],
+                          ['active', ar ? 'نشطين آخر 30 يوم' : 'Active in 30 days'],
+                          ['inactive', ar ? 'خاملين' : 'Inactive'],
+                          ['neverActive', ar ? 'لسه مازاروش' : 'Never active'],
+                          ['newSignups', ar ? 'تسجيلات جديدة' : 'New signups'],
+                          ['stamps', ar ? 'أختام ممنوحة' : 'Stamps awarded'],
+                          [
+                            'purchasingCustomers',
+                            ar ? 'عملاء اشتروا في الفترة' : 'Purchasing customers',
+                          ],
+                          [
+                            'returningCustomers',
+                            ar ? 'عملاء رجعوا من قبل الفترة' : 'Returning customers',
+                          ],
+                          [
+                            'returnRate',
+                            ar ? 'نسبة العملاء الراجعين ٪' : 'Returning customer rate %',
+                          ],
+                        ] as const
+                      )
+                        .filter((_, index) => showAllMetrics || index < 4)
+                        .map(([k, l]) => (
+                          <div className="kpi" key={k}>
+                            <span className="metric-icon">
+                              <Icon
+                                name={
+                                  k.includes('rewards')
+                                    ? 'gift'
+                                    : k === 'visits'
+                                      ? 'chart'
+                                      : 'people'
+                                }
+                                size={19}
+                              />
+                            </span>
+                            <small>{l}</small>
+                            <strong>{overview.metrics[k]}</strong>
+                          </div>
+                        ))}
                     </div>
-                  </section>
-                  <PurchaseTrend data={overview} lang={lang} />
-                  {(grant.role === 'owner' || grant.role === 'manager') && (
-                    <StaffActivity merchantId={grant.merchant_id} lang={lang} />
-                  )}
-                </>
-              )}
-              {detailsOpen && (
-                <ExperienceStats
-                  merchantId={grant.merchant_id}
-                  branch={branch}
-                  days={days}
-                  lang={lang}
-                />
-              )}
-            </details>
+                    <button
+                      className="text-button metrics-disclosure"
+                      aria-expanded={showAllMetrics}
+                      onClick={() => setShowAllMetrics(!showAllMetrics)}
+                    >
+                      {showAllMetrics
+                        ? ar
+                          ? 'إظهار الأرقام الأساسية'
+                          : 'Show key metrics'
+                        : ar
+                          ? 'تفاصيل الأداء'
+                          : 'More performance details'}
+                    </button>
+                    <p className="muted">
+                      {ar
+                        ? 'الزيارة = عميل جه في يوم وأخد ختم (من الكاشير أو أوتوماتيك)، حتى لو أخد أكتر من ختم. فتح الكارت أو مسحه مش زيارة.'
+                        : 'A visit is one customer on one day with at least one stamp (cashier or automatic), even with multiple stamps. Card views and scans do not count. Returning rate: purchasers in this period with an earlier purchase before its start, divided by all purchasers in the period.'}
+                    </p>
+                    <section className="panel">
+                      <h2>{ar ? 'أداء الفروع' : 'Branch performance'}</h2>
+                      <div className="table-wrap">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>{ar ? 'الفرع' : 'Branch'}</th>
+                              <th>{ar ? 'الزيارات' : 'Visits'}</th>
+                              <th>{ar ? 'الأختام' : 'Stamps'}</th>
+                              <th>{ar ? 'الاستبدال' : 'Redeemed'}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {overview.branches.map((b) => (
+                              <tr key={b.id}>
+                                <td>{b.name}</td>
+                                <td>{b.visits}</td>
+                                <td>{b.stamps}</td>
+                                <td>{b.redeemed}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                    <PurchaseTrend data={overview} lang={lang} />
+                    {(grant.role === 'owner' || grant.role === 'manager') && (
+                      <StaffActivity merchantId={grant.merchant_id} lang={lang} />
+                    )}
+                  </>
+                )}
+                {detailsOpen && (
+                  <ExperienceStats
+                    merchantId={grant.merchant_id}
+                    branch={branch}
+                    days={days}
+                    lang={lang}
+                  />
+                )}
+              </details>
+            )}
+            {owner && grant.services && grant.services !== 'both' && (
+              <AddServiceCard
+                lang={lang}
+                missing={menuOnly ? 'loyalty' : 'menu'}
+                onAsk={() => setTab('subscription')}
+              />
+            )}
           </>
         )}
         {tab === 'support' && <Support lang={lang} merchantId={grant.merchant_id} />}
@@ -836,7 +907,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
             key={grant.merchant_id}
             merchantId={grant.merchant_id}
             lang={lang}
-            onOpenBrand={() => setTab('brand')}
+            onOpenBrand={() => setTab('identity')}
           />
         )}
         {tab === 'materials' && <Materials grant={grant} lang={lang} />}
@@ -905,7 +976,9 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                   )}
                   <h2>{p.name}</h2>
                   <p className="program-rule">
-                    {ar ? `اجمع ${p.threshold} أختام = ` : `Collect ${p.threshold} stamps = `}
+                    {ar
+                      ? `اجمع ${arCount(p.threshold, 'stamp')} = `
+                      : `Collect ${p.threshold} stamps = `}
                     <bdi>{p.reward_title}</bdi>
                   </p>
                   <p className="muted">{p.reward_terms}</p>
@@ -1034,12 +1107,12 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
           </section>
         )}
         {tab === 'outreach' && <CustomerOutreach merchantId={grant.merchant_id} lang={lang} />}
-        {tab === 'brand' && brand && (
+        {(tab === 'brand' || tab === 'identity') && brand && (
           <div className="wizard-layout">
             <form className="panel" onSubmit={(e) => void saveBrand(e)}>
               <div className="brand-savebar">
                 <strong>
-                  {menuOnly
+                  {tab === 'identity'
                     ? ar
                       ? 'هوية المحل'
                       : 'Shop identity'
@@ -1056,42 +1129,70 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                   <ActionLabel icon="save">{ar ? 'حفظ التغييرات' : 'Save changes'}</ActionLabel>
                 </button>
               </div>
-              <label>
-                {ar ? 'اسم النشاط' : 'Business name'}
-                <input
-                  required
-                  value={brand.name}
-                  onChange={(e) => setBrand({ ...brand, name: e.target.value })}
-                />
-              </label>
-              <label>
-                {ar ? 'اللوجو' : 'Logo'}
-                <FileUpload
-                  key={logoInput}
-                  aria-label={ar ? 'لوجو المحل' : 'Business logo'}
-                  accept="image/*,.svg"
-                  hint={
-                    ar
-                      ? 'أي صورة: PNG أو JPG أو SVG، وإحنا بنصغّرها'
-                      : 'Any picture: PNG, JPG or SVG; we resize it'
-                  }
-                  onChange={(e) => void uploadLogo(e.target.files?.[0])}
-                />
-              </label>
-              {brand.logo_asset_id && (
-                <img
-                  width={80}
-                  height={80}
-                  style={{ objectFit: 'contain' }}
-                  src={portalAssetUrl(
-                    base.replace('/merchants/', '/api/v1/merchants/') +
-                      '/assets/' +
-                      brand.logo_asset_id,
-                  )}
-                  alt={ar ? 'لوجو النشاط' : 'Business logo'}
-                />
+              {tab === 'identity' ? (
+                <p className="muted brand-scope">
+                  {menuOnly
+                    ? ar
+                      ? 'اللوجو والألوان والخط دول هما شكل المنيو بتاعك.'
+                      : 'Your logo, colors and font are what your menu looks like.'
+                    : hasMenu
+                      ? ar
+                        ? 'اللوجو والألوان والخط بتتحط مرة واحدة هنا، وبتطلع على كارت الولاء والمنيو مع بعض.'
+                        : 'Set your logo, colors and font once here; the loyalty card and the menu both use them.'
+                      : ar
+                        ? 'اللوجو والألوان دول بيطلعوا على كارت الولاء بتاعك.'
+                        : 'Your logo and colors appear on your loyalty card.'}
+                </p>
+              ) : (
+                <p className="muted brand-scope">
+                  {ar
+                    ? 'اللوجو والألوان جايين من هوية المحل. هنا بتختار شكل الكارت والأختام.'
+                    : 'The logo and colors come from your shop identity. Here you choose the card style and stamps.'}{' '}
+                  <button type="button" className="text-button" onClick={() => setTab('identity')}>
+                    {ar ? 'غيّر اللوجو أو الألوان' : 'Change logo or colors'}
+                  </button>
+                </p>
               )}
-              {!menuOnly && (
+              {tab === 'identity' && (
+                <>
+                  <label>
+                    {ar ? 'اسم النشاط' : 'Business name'}
+                    <input
+                      required
+                      value={brand.name}
+                      onChange={(e) => setBrand({ ...brand, name: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {ar ? 'اللوجو' : 'Logo'}
+                    <FileUpload
+                      key={logoInput}
+                      aria-label={ar ? 'لوجو المحل' : 'Business logo'}
+                      accept="image/*,.svg"
+                      hint={
+                        ar
+                          ? 'أي صورة: PNG أو JPG أو SVG، وإحنا بنصغّرها'
+                          : 'Any picture: PNG, JPG or SVG; we resize it'
+                      }
+                      onChange={(e) => void uploadLogo(e.target.files?.[0])}
+                    />
+                  </label>
+                  {brand.logo_asset_id && (
+                    <img
+                      width={80}
+                      height={80}
+                      style={{ objectFit: 'contain' }}
+                      src={portalAssetUrl(
+                        base.replace('/merchants/', '/api/v1/merchants/') +
+                          '/assets/' +
+                          brand.logo_asset_id,
+                      )}
+                      alt={ar ? 'لوجو النشاط' : 'Business logo'}
+                    />
+                  )}
+                </>
+              )}
+              {tab === 'brand' && (
                 <>
                   <LogoStyleControl
                     lang={lang}
@@ -1113,65 +1214,69 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                   )}
                 </>
               )}
-              <div className="form-grid">
-                {(
-                  [
-                    ['primary_color', ar ? 'الأساسي' : 'Primary'],
-                    ['accent_color', ar ? 'الثانوي' : 'Accent'],
-                    ['surface_color', ar ? 'الخلفية' : 'Surface'],
-                  ] as const
-                ).map(([k, label]) => (
-                  <ColorField
-                    key={k}
-                    name={k}
-                    label={label}
-                    value={brand[k]}
-                    onChange={(value) => setBrand({ ...brand, [k]: value })}
-                  />
-                ))}
-              </div>
-              <PalettePaste
-                lang={lang}
-                onApply={([primary_color, accent_color, surface_color]) =>
-                  setBrand({
-                    ...brand,
-                    primary_color: primary_color!,
-                    accent_color: accent_color!,
-                    surface_color: surface_color!,
-                  })
-                }
-              />
-              {suggested && (
-                <SuggestedColors
-                  colors={suggested}
-                  ar={ar}
-                  onDismiss={() => setSuggested(null)}
-                  onUse={([primary_color, accent_color, surface_color]) => {
-                    setBrand({ ...brand, primary_color, accent_color, surface_color });
-                    setSuggested(null);
-                  }}
-                />
-              )}
-              {grant.services !== 'loyalty' && (
+              {tab === 'identity' && (
                 <>
-                  <FontPicker
-                    ar={ar}
-                    sample={brand.name}
-                    value={brand.brand_font ?? 'cairo'}
-                    onChange={(brand_font) => setBrand({ ...brand, brand_font })}
+                  <div className="form-grid">
+                    {(
+                      [
+                        ['primary_color', ar ? 'الأساسي' : 'Primary'],
+                        ['accent_color', ar ? 'الثانوي' : 'Accent'],
+                        ['surface_color', ar ? 'الخلفية' : 'Surface'],
+                      ] as const
+                    ).map(([k, label]) => (
+                      <ColorField
+                        key={k}
+                        name={k}
+                        label={label}
+                        value={brand[k]}
+                        onChange={(value) => setBrand({ ...brand, [k]: value })}
+                      />
+                    ))}
+                  </div>
+                  <PalettePaste
+                    lang={lang}
+                    onApply={([primary_color, accent_color, surface_color]) =>
+                      setBrand({
+                        ...brand,
+                        primary_color: primary_color!,
+                        accent_color: accent_color!,
+                        surface_color: surface_color!,
+                      })
+                    }
                   />
-                  <BrandMenuSample
-                    ar={ar}
-                    name={brand.name}
-                    logoUrl={preview?.logo_url}
-                    primary={brand.primary_color}
-                    accent={brand.accent_color}
-                    surface={brand.surface_color}
-                    font={brand.brand_font ?? 'cairo'}
-                  />
+                  {suggested && (
+                    <SuggestedColors
+                      colors={suggested}
+                      ar={ar}
+                      onDismiss={() => setSuggested(null)}
+                      onUse={([primary_color, accent_color, surface_color]) => {
+                        setBrand({ ...brand, primary_color, accent_color, surface_color });
+                        setSuggested(null);
+                      }}
+                    />
+                  )}
+                  {hasMenu && (
+                    <>
+                      <FontPicker
+                        ar={ar}
+                        sample={brand.name}
+                        value={brand.brand_font ?? 'cairo'}
+                        onChange={(brand_font) => setBrand({ ...brand, brand_font })}
+                      />
+                      <BrandMenuSample
+                        ar={ar}
+                        name={brand.name}
+                        logoUrl={preview?.logo_url}
+                        primary={brand.primary_color}
+                        accent={brand.accent_color}
+                        surface={brand.surface_color}
+                        font={brand.brand_font ?? 'cairo'}
+                      />
+                    </>
+                  )}
                 </>
               )}
-              {preview && !menuOnly && (
+              {preview && tab === 'brand' && (
                 <TemplatePicker
                   lang={lang}
                   card={preview}
@@ -1191,7 +1296,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                   }}
                 />
               )}
-              {programs.length > 1 && (
+              {programs.length > 1 && tab === 'brand' && (
                 <label>
                   {ar ? 'البرنامج اللي بتصمّم له المعاينة' : 'Preview program'}
                   <Select
@@ -1210,7 +1315,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                   </Select>
                 </label>
               )}
-              {preview && !menuOnly && (
+              {preview && tab === 'brand' && (
                 <StampControls
                   lang={lang}
                   card={preview}
@@ -1220,8 +1325,8 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                       <div className="count-publish">
                         <p>
                           {ar
-                            ? 'نشر الهوية بيحفظ شكل الكارت. تغيير العدد بيتنشر كنسخة برنامج جديدة من الزر ده، والكروت الحالية تكمّل بعددها القديم.'
-                            : 'Publish branding saves the card artwork. Publish a count change separately as a new program version; existing cards keep their original count.'}
+                            ? '«حفظ التغييرات» بيحفظ شكل الكارت. تغيير عدد الأختام بيتنشر كنسخة برنامج جديدة من الزر ده، والكروت الحالية تكمّل بعددها القديم.'
+                            : '“Save changes” saves the card artwork. Publish a count change separately as a new program version; existing cards keep their original count.'}
                         </p>
                         <button
                           type="button"
@@ -1267,26 +1372,27 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                   }
                 />
               )}
-              <label>
-                {ar ? 'واتساب صاحب المحل' : 'Owner WhatsApp number'}
-                <PhoneInput
-                  lang={lang}
-                  aria-label={ar ? 'واتساب صاحب المحل' : 'Owner WhatsApp number'}
-                  value={brand.contact_phone || ''}
-                  onChange={(e) => setBrand({ ...brand, contact_phone: e.target.value })}
-                />
-              </label>
-              <label>
-                {ar ? 'شروط النشاط' : 'Business terms'}
-                <textarea
-                  required
-                  value={brand.terms}
-                  onChange={(e) => setBrand({ ...brand, terms: e.target.value })}
-                />
-              </label>
-              <button className="primary" disabled={busy}>
-                <ActionLabel icon="check">{ar ? 'نشر الهوية' : 'Publish branding'}</ActionLabel>
-              </button>
+              {tab === 'identity' && (
+                <>
+                  <label>
+                    {ar ? 'واتساب صاحب المحل' : 'Owner WhatsApp number'}
+                    <PhoneInput
+                      lang={lang}
+                      aria-label={ar ? 'واتساب صاحب المحل' : 'Owner WhatsApp number'}
+                      value={brand.contact_phone || ''}
+                      onChange={(e) => setBrand({ ...brand, contact_phone: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {ar ? 'شروط النشاط' : 'Business terms'}
+                    <textarea
+                      required
+                      value={brand.terms}
+                      onChange={(e) => setBrand({ ...brand, terms: e.target.value })}
+                    />
+                  </label>
+                </>
+              )}
             </form>
             <aside>{preview && !menuOnly && <LoyaltyCard card={preview} lang={lang} />}</aside>
           </div>

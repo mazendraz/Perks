@@ -74,6 +74,7 @@ export function SegmentSheet({
         aria-labelledby="an-sheet-title"
         onClick={(e) => e.stopPropagation()}
       >
+        <span className="sheet-handle" aria-hidden="true" />
         <header className="an-sheet-head">
           <div>
             <h2 id="an-sheet-title">{title}</h2>

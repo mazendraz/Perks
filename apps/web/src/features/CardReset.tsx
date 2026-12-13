@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import type { Grant, Language } from '../../../../packages/contracts/src/index.js';
 import { api, ApiError, errorText } from '../api.js';
 import { FieldErrors } from '../FieldErrors.js';
+import { HoldButton } from '../controls/HoldButton.js';
 
 export interface ResettableMembership {
   id: string;
@@ -127,9 +128,14 @@ export function CardReset({
             <button type="button" className="secondary" onClick={() => setOpen(false)}>
               {ar ? 'رجوع' : 'Back'}
             </button>
-            <button className="danger" disabled={busy || reason.trim().length < 4} aria-busy={busy}>
-              {ar ? 'تصفير الكارت' : 'Reset card'}
-            </button>
+            <HoldButton
+              type="submit"
+              disabled={busy || reason.trim().length < 4}
+              aria-busy={busy}
+              holdLabel={ar ? 'استمر في الضغط…' : 'Keep holding…'}
+            >
+              {ar ? 'اضغط مطوّلًا: تصفير الكارت' : 'Hold to reset card'}
+            </HoldButton>
           </div>
           <WhyDisabled>
             {reason.trim().length < 4 &&

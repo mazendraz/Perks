@@ -26,6 +26,7 @@ function rememberPlan(): string | null {
 const latinDigits = (value: string) =>
   value
     .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
     .replace(/[^0-9]/g, '')
     .slice(0, 6);
 
@@ -311,11 +312,7 @@ export function MerchantSignup({ lang }: { lang: Language }) {
                 minLength={10}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                hint={
-                  <small className="field-hint">
-                    {ar ? '10 حروف على الأقل.' : 'At least 10 characters.'}
-                  </small>
-                }
+                rule="new"
               />
               <PasswordField
                 label={ar ? 'تأكيد كلمة المرور' : 'Confirm password'}
@@ -324,6 +321,7 @@ export function MerchantSignup({ lang }: { lang: Language }) {
                 autoComplete="new-password"
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
+                rule={{ matches: password }}
               />
               {failure}
               <div className="form-actions">

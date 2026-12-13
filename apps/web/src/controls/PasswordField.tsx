@@ -10,6 +10,7 @@ export function PasswordField({
   label,
   lang,
   hint,
+  rule,
   className,
   ...input
 }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & {
@@ -17,10 +18,32 @@ export function PasswordField({
   lang: 'ar' | 'en';
   /** Helper text shown under the field, inside the label. */
   hint?: ReactNode;
+  /**
+   * Live checks under the field while typing: 'new' for a new password (the server's length rule),
+   * or the password a confirmation must match.
+   */
+  rule?: 'new' | { matches: string };
 }) {
   const ar = lang === 'ar',
     [visible, setVisible] = useState(false),
-    name = ar ? label : label.toLowerCase();
+    name = ar ? label : label.toLowerCase(),
+    value = String(input.value ?? ''),
+    checks =
+      rule === 'new'
+        ? [
+            {
+              ok: value.trim().length >= 10,
+              text: ar ? '10 حروف على الأقل' : 'At least 10 characters',
+            },
+          ]
+        : rule && value
+          ? [
+              {
+                ok: value === rule.matches,
+                text: ar ? 'مطابقة لكلمة المرور' : 'Matches the password',
+              },
+            ]
+          : [];
   return (
     <label className={className}>
       {label}
@@ -44,7 +67,23 @@ export function PasswordField({
           <Icon name={visible ? 'eyeOff' : 'eye'} size={19} />
         </button>
       </span>
-      {hint}
+      {checks.length > 0 ? (
+        <ul className="password-checks">
+          {checks.map((check) => (
+            <li key={check.text} data-ok={check.ok}>
+              <span className="password-check-mark" aria-hidden="true">
+                {check.ok && <Icon name="check" size={12} />}
+              </span>
+              {check.text}
+              <span className="sr-only">
+                {check.ok ? (ar ? ' (تمام)' : ' (done)') : ar ? ' (لسه)' : ' (not yet)'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        hint
+      )}
     </label>
   );
 }

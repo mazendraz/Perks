@@ -8,8 +8,13 @@ import './styles.css';
 import './features.css';
 import './design.css';
 import './mobile.css';
+import './polish.css';
 import { installFormMessages } from './form-messages.js';
+import { installDialogBehavior } from './dialog-behavior.js';
+import { installDigitInput } from './digit-input.js';
 installFormMessages();
+installDialogBehavior();
+installDigitInput();
 if (!window.__nuqtaUnsupported)
   createRoot(document.getElementById('root')!).render(
     <React.StrictMode>

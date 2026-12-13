@@ -721,8 +721,6 @@ button[aria-busy='true']::after {
     transform: rotate(360deg);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-}
 /* Platform MFA keeps secrets in the current screen only. */
 .platform-mfa {
   max-width: 620px;
@@ -2926,4 +2924,265 @@ input[inputmode='numeric'] {
   display: block;
   margin: 4px 0;
   overflow-wrap: anywhere;
+}
+
+/* ---- Digital menu at a glance: owner overview, manager, cashier ---- */
+.menu-glance .section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.menu-glance h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.menu-glance-status {
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.menu-glance-status.live {
+  background: #e7f8d0;
+  color: #2f5a07;
+}
+.menu-glance-status.changes {
+  background: #fff3d6;
+  color: #7a5200;
+}
+.menu-glance-status.draft {
+  background: #eceef5;
+  color: #4c528d;
+}
+.menu-glance-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+.menu-glance-qr {
+  flex-shrink: 0;
+  border-radius: 12px;
+  border: 1px solid #e1e2ec;
+  background: #fff;
+  padding: 4px;
+}
+.menu-glance-text {
+  min-width: 0;
+  flex: 1;
+}
+.menu-glance-text p {
+  margin: 0 0 8px;
+}
+.menu-glance-size {
+  font-weight: 600;
+}
+.menu-glance-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin: 0;
+  padding-top: 4px;
+  border-top: 0;
+}
+.menu-glance-cashier .menu-glance-body {
+  flex-direction: column;
+  text-align: center;
+}
+.menu-glance-cashier .menu-glance-actions {
+  justify-content: center;
+}
+@media (max-width: 560px) {
+  .menu-glance-body {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .menu-glance-qr {
+    align-self: center;
+  }
+  .menu-glance-actions > * {
+    flex: 1 1 auto;
+  }
+}
+
+/* ---- The other Perks service, offered to a shop that has only one ---- */
+.add-service {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  border-style: dashed;
+}
+/* The mascot's line runs across the top of the card. */
+.add-service > .guide-inline {
+  flex-basis: 100%;
+  margin: 0;
+}
+.add-service h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.add-service p {
+  margin: 0;
+}
+.add-service > div {
+  flex: 1;
+  min-width: 0;
+}
+.add-service-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #181b38;
+  color: #cbff64;
+}
+@media (max-width: 560px) {
+  .add-service {
+    flex-wrap: wrap;
+  }
+  .add-service > button {
+    width: 100%;
+  }
+}
+
+/* ---- Identity vs card design: what this page changes ---- */
+.brand-scope {
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+.brand-scope .text-button {
+  display: inline;
+  padding: 0;
+}
+
+/* ---- A loyalty card that leads to the shop's menu ---- */
+.customer-menu-link {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin: 4px 0 12px;
+}
+
+/* ---- The menu's numbers (owner and managers) ---- */
+.menu-numbers {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #e6e4df;
+}
+.menu-numbers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.menu-numbers h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.menu-numbers .segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid #e1e2ec;
+  border-radius: 12px;
+  background: #fff;
+}
+.menu-numbers .segmented button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #181b38;
+  font-size: 13px;
+  font-weight: 600;
+}
+.menu-numbers .segmented button.active {
+  background: #181b38;
+  color: #fff;
+}
+.menu-numbers-today {
+  margin: 10px 0 0;
+}
+.menu-numbers-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.menu-numbers-grid > div {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.menu-numbers-grid strong {
+  font-size: 1.5rem;
+}
+.menu-numbers-change {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.menu-numbers-change.up {
+  background: #e7f8d0;
+  color: #2f5a07;
+}
+.menu-numbers-change.down {
+  background: #fde8e6;
+  color: #8a1f12;
+}
+.menu-numbers-top h4 {
+  margin: 6px 0 8px;
+  font-size: 14px;
+}
+.menu-numbers-top ol {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+.menu-numbers-top li {
+  padding: 6px 0;
+  border-bottom: 1px solid #efeee9;
+}
+.menu-numbers-top li small {
+  float: inline-end;
+}
+.menu-numbers-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+@media (max-width: 560px) {
+  .menu-numbers-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.menu-glance-kind {
+  font-size: 13px;
+  color: #4c528d;
+}
+.menu-glance-kind {
+  font-size: 13px;
+  color: #4c528d;
+}
+.menu-numbers-grid.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 560px) {
+  .menu-numbers-grid.three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }

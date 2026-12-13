@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import { api } from '../api.js';
-import { intlLocale } from '../locale.js';
+import { intlLocale, arCount } from '../locale.js';
 
 export type TodayData = {
   pendingRequests: number;
@@ -52,7 +52,7 @@ export function OwnerToday({
           {ar
             ? d.pendingRequests === 1
               ? 'في طلب ختم مستني الكاشير يوافق عليه.'
-              : `في ${d.pendingRequests} طلبات ختم مستنية الكاشير يوافق عليها.`
+              : `في ${arCount(d.pendingRequests, 'request')} ختم مستنية الكاشير يوافق عليها.`
             : `${d.pendingRequests} stamp ${d.pendingRequests === 1 ? 'request is' : 'requests are'} waiting for a cashier.`}
         </p>
       )}
@@ -93,7 +93,7 @@ export function ShiftSummary({ merchantId, lang }: { merchantId: string; lang: L
       {m.visits || m.redeemed ? (
         <p>
           {ar
-            ? `${m.visits} زيارة · ${m.stamps} ختم · ${m.redeemed} مكافأة`
+            ? `${arCount(m.visits, 'visit')} · ${arCount(m.stamps, 'stamp')} · ${arCount(m.redeemed, 'reward')}`
             : `${m.visits} visits · ${m.stamps} stamps · ${m.redeemed} rewards`}
           {m.firstAt && (
             <small className="muted">

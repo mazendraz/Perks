@@ -180,6 +180,7 @@ export function WhatsAppSheet({
         aria-labelledby="an-wa-title"
         onClick={(e) => e.stopPropagation()}
       >
+        <span className="sheet-handle" aria-hidden="true" />
         <header className="an-sheet-head">
           <div>
             <h2 id="an-wa-title">{pick(t.title, lang)}</h2>

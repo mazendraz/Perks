@@ -3,6 +3,7 @@ import type { Language, SavedCard } from '../../../../packages/contracts/src/ind
 import { api, errorText } from '../api.js';
 import { Select } from '../controls/Select.js';
 import { CustomerContact } from './CustomerOutreach.js';
+import { Skeleton } from '../controls/Skeleton.js';
 
 export function CustomerMessages({ lang }: { lang: Language }) {
   const [open, setOpen] = useState(false);
@@ -35,7 +36,7 @@ function ShopMessages({ lang }: { lang: Language }) {
   }, [lang]);
 
   if (error) return <p role="alert">{error}</p>;
-  if (!shops) return <p role="status">{ar ? 'بنحمّل المحلات…' : 'Loading shops…'}</p>;
+  if (!shops) return <Skeleton label={ar ? 'بنحمّل المحلات…' : 'Loading shops…'} />;
   if (!shops.length)
     return (
       <p className="muted">

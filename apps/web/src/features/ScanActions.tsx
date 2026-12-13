@@ -15,6 +15,7 @@ import {
   type StampRequestRow,
 } from './RequestQueue.js';
 import { CashierRedeemScreen } from './RedeemRequests.js';
+import { Skeleton } from '../controls/Skeleton.js';
 
 // What a cashier can do about one scan, from the branch screen or from the notification it rang.
 // A notification's button only opens these screens (with ?do=<action>); nothing changes until the
@@ -198,7 +199,7 @@ export function BlockDialog({
 
 const backToCashier = (lang: Language) => (
   <a className="text-button" href="/cashier">
-    {lang === 'ar' ? '← رجوع لشاشة الكاشير' : '← Back to the cashier screen'}
+    {lang === 'ar' ? '→ رجوع لشاشة الكاشير' : '← Back to the cashier screen'}
   </a>
 );
 
@@ -249,7 +250,7 @@ export function CashierStampScreen({
             {error}
           </p>
         ) : (
-          <p className="muted">{ar ? 'بيحمّل…' : 'Loading…'}</p>
+          <Skeleton label={ar ? 'بنحمّل…' : 'Loading…'} />
         )}
       </section>
     );
@@ -388,7 +389,7 @@ export function CashierRequestScreen({
             {error}
           </p>
         ) : (
-          <p className="muted">{ar ? 'بيحمّل…' : 'Loading…'}</p>
+          <Skeleton label={ar ? 'بنحمّل…' : 'Loading…'} />
         )}
       </section>
     );
@@ -537,7 +538,7 @@ export function SpamList({ grant, lang }: { grant: Grant; lang: Language }) {
         </p>
       )}
       {blocks === null ? (
-        <p className="muted">{ar ? 'بيحمّل…' : 'Loading…'}</p>
+        <Skeleton label={ar ? 'بنحمّل…' : 'Loading…'} />
       ) : blocks.length ? (
         blocks.map((b) => (
           <div className="activity-row" key={b.blockId} data-block-id={b.blockId}>
@@ -662,7 +663,7 @@ export function CashierScanRoute({
       live = false;
     };
   }, [id, kind, preferred.id]);
-  if (!grant) return <p className="muted">{lang === 'ar' ? 'بيحمّل…' : 'Loading…'}</p>;
+  if (!grant) return <Skeleton label={lang === 'ar' ? 'بنحمّل…' : 'Loading…'} />;
   return kind === 'redeem' ? (
     <CashierRedeemScreen grant={grant} lang={lang} requestId={id} />
   ) : kind === 'request' ? (

@@ -19,6 +19,8 @@ import type { MerchantOnboardingSetup } from '../../../../packages/contracts/src
 import { SIGNUP_PLAN_KEY } from './MerchantSignup.js';
 import { GuideSays } from '../guide/GuideSays.js';
 import { ONBOARDING } from '../guide/guides.js';
+import { arCount } from '../locale.js';
+import { Skeleton } from '../controls/Skeleton.js';
 
 type Draft = {
   logo_id?: string | null;
@@ -68,7 +70,7 @@ function planLimits(ar: boolean, key: string) {
       ? 'فرع واحد'
       : plan.includedBranches === 2
         ? 'فرعين'
-        : `${plan.includedBranches} فروع`
+        : arCount(plan.includedBranches, 'branch')
     : `${plan.includedBranches} branch${plan.includedBranches === 1 ? '' : 'es'}`;
   const staff =
     plan.includedStaff === null
@@ -156,7 +158,7 @@ export function MerchantOnboarding({
                 ? [
                     {
                       label: ar ? 'تجربة مجانية' : 'Free trial',
-                      value: ar ? `${trialDays} يوم` : `${trialDays} days`,
+                      value: ar ? arCount(trialDays, 'day') : `${trialDays} days`,
                     },
                     {
                       label: ar ? 'بعد التجربة' : 'After trial',
@@ -198,7 +200,7 @@ export function MerchantOnboarding({
               </button>
             </>
           ) : (
-            <p role="status">{ar ? 'بنحمّل بيانات محلك…' : 'Loading your shop…'}</p>
+            <Skeleton label={ar ? 'بنحمّل بيانات محلك…' : 'Loading your shop…'} lines={5} />
           )}
         </section>
       </main>
@@ -262,7 +264,7 @@ export function MerchantOnboarding({
         <p className="muted">
           {trial
             ? ar
-              ? `خطوات قليلة وتبدأ تدّي أختام لزباينك. أول ${trialDays} يوم مجانًا، ومش محتاج تدفع حاجة دلوقتي. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.`
+              ? `خطوات قليلة وتبدأ تدّي أختام لزباينك. أول ${arCount(trialDays, 'day')} مجانًا، ومش محتاج تدفع حاجة دلوقتي. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.`
               : `A few steps and you can start stamping. The first ${trialDays} days are free, with nothing to pay now. Everything is saved as you go.`
             : ar
               ? 'خطوات قليلة وتبدأ تدّي أختام لزباينك. أول ما تبعت إيصال التحويل محلك بيشتغل على طول. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.'
@@ -744,7 +746,7 @@ function PaymentStep({
         <StepHeading id="payment" title={ar ? 'اختار باقتك' : 'Choose your plan'}>
           {trialDays
             ? ar
-              ? `أول ${trialDays} يوم مجانًا، ومش محتاج تدفع حاجة دلوقتي. بعدها بتدفع سعر الباقة كل شهر بـ InstaPay، ومن غير رسوم تجهيز. تقدر تغيّر الباقة بعدين من لوحة المحل.`
+              ? `أول ${arCount(trialDays, 'day')} مجانًا، ومش محتاج تدفع حاجة دلوقتي. بعدها بتدفع سعر الباقة كل شهر بـ InstaPay، ومن غير رسوم تجهيز. تقدر تغيّر الباقة بعدين من لوحة المحل.`
               : `The first ${trialDays} days are free, with nothing to pay now. After that you pay the plan price monthly by InstaPay, with no setup fee. You can change plans later from the dashboard.`
             : ar
               ? 'الدفع شهري بـ InstaPay، ومن غير رسوم تجهيز. تقدر تغيّر الباقة بعدين من لوحة المحل.'
@@ -778,7 +780,7 @@ function PaymentStep({
                 {trialDays > 0 && (
                   <small className="plan-choice-trial">
                     {ar
-                      ? `أول ${trialDays} يوم مجانًا، وبعدها ${money(ar, plan.amount_minor)} في الشهر`
+                      ? `أول ${arCount(trialDays, 'day')} مجانًا، وبعدها ${money(ar, plan.amount_minor)} في الشهر`
                       : `${trialDays} days free, then ${money(ar, plan.amount_minor)} a month`}
                   </small>
                 )}
@@ -800,7 +802,7 @@ function PaymentStep({
                 : 'One moment…'
               : trialDays
                 ? ar
-                  ? `ابدأ ${trialDays} يوم مجانًا`
+                  ? `ابدأ ${arCount(trialDays, 'day')} مجانًا`
                   : `Start ${trialDays} days free`
                 : ar
                   ? 'كمّل للدفع'
@@ -967,7 +969,7 @@ function PublishStep({
         <p className="notice success" role="status">
           <Icon name="check" size={18} />{' '}
           {ar
-            ? `تجربتك المجانية بتبدأ دلوقتي: ${trialDays} يوم من غير ما تدفع حاجة.`
+            ? `تجربتك المجانية بتبدأ دلوقتي: ${arCount(trialDays, 'day')} من غير ما تدفع حاجة.`
             : `Your free trial starts now: ${trialDays} days with nothing to pay.`}
         </p>
       ) : order.confirmed_at ? (
@@ -1016,7 +1018,7 @@ function PublishStep({
       {trialDays > 0 && !needsReview && (
         <p className="muted">
           {ar
-            ? `بعد الـ${trialDays} يوم، الاشتراك ${money(ar, order.amount_minor)} في الشهر بـ InstaPay. تقدر تدفع من «باقتي» في لوحة المحل في أي وقت أثناء التجربة، والشهر المدفوع بيبدأ لما التجربة تخلص. لو التجربة خلصت من غير دفع، الأختام الجديدة بتقف لحد ما تدفع، وكل بيانات المحل وكروت زباينك وأختامهم محفوظة.`
+            ? `بعد الـ${arCount(trialDays, 'day')}، الاشتراك ${money(ar, order.amount_minor)} في الشهر بـ InstaPay. تقدر تدفع من «باقتي» في لوحة المحل في أي وقت أثناء التجربة، والشهر المدفوع بيبدأ لما التجربة تخلص. لو التجربة خلصت من غير دفع، الأختام الجديدة بتقف لحد ما تدفع، وكل بيانات المحل وكروت زباينك وأختامهم محفوظة.`
             : `After the ${trialDays} days the plan is ${money(ar, order.amount_minor)} a month by InstaPay. Pay from My plan in the dashboard any time during the trial; the paid month starts when the trial ends. If the trial ends unpaid, new stamps stop until you pay. All shop data, customer cards and stamps are kept.`}
         </p>
       )}

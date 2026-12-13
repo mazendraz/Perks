@@ -266,6 +266,8 @@ export function Materials({ grant, lang }: { grant: Grant; lang: Language }) {
             <>
               <img
                 className="placement-qr"
+                loading="lazy"
+                decoding="async"
                 width="200"
                 height="200"
                 src={portalAssetUrl('/api/v1' + base + '/placements/' + p.id + '/qr?preview=1')}

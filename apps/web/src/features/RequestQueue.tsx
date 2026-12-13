@@ -4,6 +4,7 @@ import { api, ApiError, errorText } from '../api.js';
 import { useLiveRefresh } from '../live-events.js';
 import { useAutoClear } from '../useAutoClear.js';
 import { ActionLabel } from '../../../../packages/ui/src/Icon.js';
+import { arCount } from '../locale.js';
 
 export interface StampRequestRow {
   id: string;
@@ -36,7 +37,7 @@ const minutesLeft = (expiresAt: string, now: number, ar: boolean) => {
   return ar
     ? left <= 1
       ? 'فاضل أقل من دقيقة'
-      : `فاضل ${left} دقايق`
+      : `فاضل ${arCount(left, 'minute')}`
     : left <= 1
       ? 'Less than a minute left'
       : `${left} minutes left`;

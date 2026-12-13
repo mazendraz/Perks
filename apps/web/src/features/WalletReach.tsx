@@ -5,7 +5,7 @@ import type {
   WalletMessagePreview,
 } from '../../../../packages/contracts/src/owner-plan.js';
 import { api } from '../api.js';
-import { intlLocale } from '../locale.js';
+import { intlLocale, arCount } from '../locale.js';
 import './wallet-reach.css';
 
 export function useWalletMessagePreview(base: string, audience: WalletAudience, days = 30) {
@@ -65,14 +65,14 @@ export function WalletReachDetails({
           {preview.notLinked > 0 && (
             <li>
               {ar
-                ? `الـWallet مش متصل بالإرسال عند ${count.format(preview.notLinked)} عميل. يقدروا يضيفوا الكارت من صفحته في Perks.`
+                ? `الـWallet مش متصل بالإرسال عند ${arCount(preview.notLinked, 'customer', count.format(preview.notLinked))}. يقدروا يضيفوا الكارت من صفحته في Perks.`
                 : `No Wallet card is linked for ${count.format(preview.notLinked)} customers. They can add their card from Perks.`}
             </li>
           )}
           {preview.notificationsOff > 0 && (
             <li>
               {ar
-                ? `إشعارات Perks مقفولة عند ${count.format(preview.notificationsOff)} عميل عندهم الكارت. يقدروا يشغّلوا «إشعارات المحفظة من المحل» من «حسابي» ← «الرسايل من المحلات».`
+                ? `إشعارات Perks مقفولة عند ${arCount(preview.notificationsOff, 'customer', count.format(preview.notificationsOff))} عندهم الكارت. يقدروا يشغّلوا «إشعارات المحفظة من المحل» من «حسابي» ← «الرسايل من المحلات».`
                 : `Perks notifications are off for ${count.format(preview.notificationsOff)} customers with a linked Wallet card. They can turn on “Wallet notifications from this shop” under My account → Messages from shops.`}
             </li>
           )}

@@ -6,11 +6,11 @@ import type {
   SegmentKey,
 } from '../../../../../packages/contracts/src/analytics.js';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
+import { fillCount } from '../../locale.js';
 
 type T = { ar: string; en: string };
 export const pick = (t: T, lang: Language) => (lang === 'ar' ? t.ar : t.en);
-const fill = (s: string, v: Record<string, string | number>) =>
-  s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ''));
+const fill = (s: string, v: Record<string, string | number>) => fillCount(s, v);
 export const say = (t: T, lang: Language, v: Record<string, string | number> = {}) =>
   fill(pick(t, lang), v);
 
@@ -130,7 +130,7 @@ export const copy = {
       en: 'The typical time between visits of your regular customers.',
     },
   },
-  days: { ar: '{n} يوم', en: '{n} days' },
+  days: { ar: '{n:day}', en: '{n} days' },
   oneDay: { ar: 'يوم', en: 'day' },
   deltaCaption: {
     ar: 'الأسهم مقارنة بالـ{days} اللي قبلها.',
@@ -269,7 +269,7 @@ export const copy = {
     ar: 'أهدى وقت: {day} {slot}. مناسب لعرض يجيب الناس في الوقت ده.',
     en: 'Quietest time: {day} {slot}. A good slot for an offer.',
   },
-  heatCell: { ar: '{day} {slot}: {n} زيارة', en: '{day} {slot}: {n} visits' },
+  heatCell: { ar: '{day} {slot}: {n:visit}', en: '{day} {slot}: {n} visits' },
 
   branchesTitle: { ar: 'الفروع والكاشير', en: 'Branches and cashiers' },
   branchCols: {
@@ -281,7 +281,7 @@ export const copy = {
     pending: { ar: 'مستنية', en: 'Waiting' },
   },
   seconds: { ar: '{n} ثانية', en: '{n}s' },
-  minutes: { ar: '{n} دقيقة', en: '{n} min' },
+  minutes: { ar: '{n:minute}', en: '{n} min' },
 
   notEnough: {
     ar: 'محتاجين {need} على الأقل عشان الرقم ده يبقى مفيد — عندك {have} لحد دلوقتي.',
@@ -321,11 +321,11 @@ export const copy = {
   gapLabel: { ar: 'الزبون العادي بيرجع كل (يوم)', en: 'A usual customer comes back every (days)' },
   lostLabel: { ar: 'اعتبره بعد لو غاب (يوم)', en: 'Consider them gone after (days)' },
   cadenceDefault: {
-    ar: 'الأرقام المتعارف عليها لـ{category}: كل {gap} يوم، ويعتبر بعد بعد {lost} يوم.',
+    ar: 'الأرقام المتعارف عليها لـ{category}: كل {gap:day}، ويعتبر بعد بعد {lost:day}.',
     en: 'Usual numbers for {category}: every {gap} days, gone after {lost} days.',
   },
   cadenceNow: {
-    ar: 'دلوقتي: الزبون يعتبر متأخر بعد {risk} يوم، وبعد خلاص بعد {lost} يوم.',
+    ar: 'دلوقتي: الزبون يعتبر متأخر بعد {risk:day}، وبعد خلاص بعد {lost:day}.',
     en: 'Now: late after {risk} days, gone after {lost} days.',
   },
   save: { ar: 'احفظ', en: 'Save' },
@@ -339,7 +339,7 @@ export const copy = {
   listEmpty: { ar: 'مفيش حد هنا دلوقتي.', en: 'Nobody here right now.' },
   listMore: { ar: 'اعرض أكتر', en: 'Show more' },
   listCount: { ar: '{n} زبون', en: '{n} customers' },
-  visitsCount: { ar: '{n} زيارة', en: '{n} visits' },
+  visitsCount: { ar: '{n:visit}', en: '{n} visits' },
   lastVisit: { ar: 'آخر زيارة من {n}', en: 'Last visit {n} ago' },
   noVisit: { ar: 'لسه ماجاش', en: 'No visit yet' },
   details: { ar: 'أرقام التشغيل التفصيلية', en: 'Detailed operating numbers' },

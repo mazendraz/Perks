@@ -347,7 +347,10 @@ function PortalApp() {
                     {ar ? 'خروج' : 'Sign out'}
                   </button>
                   {/* Last in the row: the far corner of the header (top-left in Arabic). */}
-                  {portal === 'cashier' && <HeaderNotifications lang={lang} />}
+                  {/* Stamp-request alerts; a menu-only shop has none. */}
+                  {portal === 'cashier' && session.grants.some((g) => g.services !== 'menu') && (
+                    <HeaderNotifications lang={lang} />
+                  )}
                 </>
               )}
           </div>
@@ -442,9 +445,13 @@ function PortalApp() {
           )}
           <footer className="footer" data-portal={portal}>
             {!cardPage &&
-              (ar
-                ? 'Perks · كارت الولاء بتاعك على موبايلك'
-                : 'Perks · Loyalty cards in your wallet')}
+              (portal === 'merchant' || portal === 'cashier'
+                ? ar
+                  ? 'Perks · كارت الولاء والمنيو الرقمي'
+                  : 'Perks · Loyalty cards and digital menus'
+                : ar
+                  ? 'Perks · كارت الولاء بتاعك على موبايلك'
+                  : 'Perks · Loyalty cards in your wallet')}
             <nav className="legal-links" aria-label={ar ? 'الخصوصية والشروط' : 'Privacy and terms'}>
               <a href={'/privacy?lang=' + lang}>{ar ? 'الخصوصية' : 'Privacy'}</a>
               <a href={'/terms?lang=' + lang}>{ar ? 'الشروط' : 'Terms'}</a>
@@ -514,7 +521,7 @@ function Workspace({
           },
         ]
       : []),
-    ...(portal === 'cashier' && grant
+    ...(portal === 'cashier' && grant && grant.services !== 'menu'
       ? [{ path: '/cashier/spam', label: ar ? 'سبام' : 'Spam', icon: 'shield' }]
       : []),
     ...(portal === 'platform' && session.user.role === 'platform_admin'

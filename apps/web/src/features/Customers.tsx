@@ -48,21 +48,27 @@ export function Customers({ grant, lang }: { grant: Grant; lang: Language }) {
   const load = async () => {
     const ticket = ++serial.current;
     try {
-      const data = await api<{ customers: Customer[]; nextOffset: number | null }>(
-        base +
-          '/customers?segment=' +
-          segment +
-          '&offset=' +
-          offset +
-          (branch ? '&branchId=' + branch : '') +
-          (query ? '&query=' + encodeURIComponent(query) : ''),
-      );
+      // The three reads are independent: one round trip instead of three in a row.
+      const [data, segments, exported] = await Promise.all([
+        api<{ customers: Customer[]; nextOffset: number | null }>(
+          base +
+            '/customers?segment=' +
+            segment +
+            '&offset=' +
+            offset +
+            (branch ? '&branchId=' + branch : '') +
+            (query ? '&query=' + encodeURIComponent(query) : ''),
+        ),
+        api<{ segments: typeof saved }>(base + '/segments'),
+        grant.role === 'owner'
+          ? api<{ exports: Export[] }>(base + '/customer-exports')
+          : Promise.resolve(null),
+      ]);
       if (ticket !== serial.current) return;
       setRows(data.customers);
-      setSaved((await api<{ segments: typeof saved }>(base + '/segments')).segments);
+      setSaved(segments.segments);
       setNext(data.nextOffset);
-      if (grant.role === 'owner')
-        setExports((await api<{ exports: Export[] }>(base + '/customer-exports')).exports);
+      if (exported) setExports(exported.exports);
     } catch (e) {
       setError(errorText(e, lang));
     }

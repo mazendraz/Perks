@@ -8,7 +8,7 @@ import {
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import { api, errorText } from '../api.js';
 import { Support } from './Support.js';
-import { intlLocale } from '../locale.js';
+import { intlLocale, arCount } from '../locale.js';
 interface Job {
   id: string;
   merchant_name: string;
@@ -300,7 +300,7 @@ export function Operations({ lang, admin }: { lang: Language; admin: boolean }) 
                             ? 'صرف مكافأة'
                             : 'Reward redeemed'
                           : ar
-                            ? `${tx.quantity} ختم`
+                            ? arCount(tx.quantity, 'stamp')
                             : `${tx.quantity} stamp${tx.quantity === 1 ? '' : 's'}`}
                         {tx.source === 'welcome' ? (ar ? ' (ترحيب)' : ' (welcome)') : ''}
                       </dd>
@@ -471,7 +471,9 @@ function HealthList({ merchants, lang }: { merchants: Health['merchantsHealth'];
       {sorted.length > flagged.length && (
         <div className="list-more">
           <small className="muted">
-            {ar ? `${sorted.length} محل في المنصة` : `${sorted.length} businesses on the platform`}
+            {ar
+              ? `${arCount(sorted.length, 'shop')} في المنصة`
+              : `${sorted.length} businesses on the platform`}
           </small>
           <button className="secondary small" onClick={() => setAll(!all)}>
             {all

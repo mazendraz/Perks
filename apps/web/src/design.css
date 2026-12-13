@@ -15,14 +15,18 @@
    every font stack and limited to these characters. */
 @font-face {
   font-family: 'Perks Digits';
-  src: url('/fonts/manrope.ttf') format('truetype');
+  src:
+    url('/fonts/manrope.woff2') format('woff2'),
+    url('/fonts/manrope.ttf') format('truetype');
   font-weight: 200 900;
   font-display: swap;
   unicode-range: U+0030-0039;
 }
 @font-face {
   font-family: 'Manrope';
-  src: url('/fonts/manrope.ttf') format('truetype');
+  src:
+    url('/fonts/manrope.woff2') format('woff2'),
+    url('/fonts/manrope.ttf') format('truetype');
   font-weight: 200 800;
   font-display: swap;
 }
@@ -2977,6 +2981,74 @@ td small {
 }
 .sweets .card-monogram {
   color: var(--brand);
+}
+/*
+ * Illustrated editions: colourful stickers (card-illustrations.ts) on the edition's own paper.
+ * LoyaltyCard sets --surface, --accent and --label from walletTheme so the web card and Wallet agree.
+ */
+.loyalty-card.illustrated {
+  background: var(--surface);
+  color: var(--surface-ink);
+  border: 0;
+  border-radius: 24px;
+}
+.illustrated .card-art {
+  opacity: 1;
+}
+.illustrated .card-heading strong {
+  font-size: 26px;
+  font-weight: 800;
+}
+.illustrated .card-overline,
+.illustrated .card-monogram {
+  color: var(--label);
+  opacity: 1;
+}
+.illustrated .brand-mark,
+.illustrated .card-progress-track > span {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.illustrated .brand-mark {
+  border-radius: 50%;
+}
+/* Empty slots sit on a little paper disc so the stickers never fight the stamp numbers. */
+.illustrated .stamp-frame {
+  fill: color-mix(in srgb, var(--surface) 86%, transparent);
+  stroke: color-mix(in srgb, currentColor 32%, transparent);
+  stroke-dasharray: 3 3;
+}
+.illustrated .filled > .stamp-frame {
+  stroke-dasharray: none;
+}
+.loyalty-card.burger {
+  box-shadow:
+    inset 0 -7px 0 #e63946,
+    inset 0 -13px 0 #ffd23f,
+    0 20px 35px -15px #132c354d;
+}
+.loyalty-card.pizza {
+  box-shadow:
+    inset 0 0 0 6px #fff6e8,
+    inset 0 0 0 9px #e39a4f,
+    0 20px 35px -15px #132c354d;
+}
+.loyalty-card.nails {
+  border-radius: 30px;
+  box-shadow:
+    inset 0 0 0 3px #ff8fab,
+    0 20px 35px -15px #132c354d;
+}
+.loyalty-card.coffeepop {
+  box-shadow:
+    inset 0 7px 0 #6f4e37,
+    inset 0 13px 0 #ff7b54,
+    0 20px 35px -15px #132c354d;
+}
+.loyalty-card.carnival {
+  background:
+    linear-gradient(90deg, #ff5d8f, #ffd23f, #6cc04a, #4cc9f0, #b892ff) top / 100% 8px no-repeat,
+    var(--surface);
 }
 @media (max-width: 440px) {
   .stamp-customizer {

@@ -653,7 +653,7 @@
   background: #fff;
   color: var(--an-ink);
 }
-:dir(rtl) .an-icon-button svg {
+[dir='rtl'] .an-icon-button svg {
   transform: scaleX(-1);
 }
 
@@ -829,7 +829,7 @@
     transform-origin: left;
     animation: an-grow-x 360ms ease-out both;
   }
-  :dir(rtl) .an-track span {
+  [dir='rtl'] .an-track span {
     transform-origin: right;
   }
 }

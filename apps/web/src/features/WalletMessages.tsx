@@ -11,6 +11,7 @@ import { day } from './billing-labels.js';
 import { useWalletMessagePreview, WalletBlockedHelp, WalletReachDetails } from './WalletReach.js';
 import { WhatsAppSheet } from './analytics/WhatsAppSheet.js';
 import type { SegmentKey, SegmentPage } from '../../../../packages/contracts/src/analytics.js';
+import { arCount } from '../locale.js';
 
 // The Wallet groups that are also analytics segments can fall back to WhatsApp.
 const segmentFor: Partial<Record<WalletAudience, SegmentKey>> = {
@@ -160,7 +161,7 @@ export function WalletMessages({ merchantId, lang }: { merchantId: string; lang:
       const later = Date.parse(r.sendAfter) > Date.now() + 60000;
       setNotice(
         ar
-          ? `تمام! الرسالة هتوصل لـ ${r.recipients} عميل${later ? ' الساعة 10 الصبح، عشان منزعجش حد بالليل' : ' خلال دقايق'}.`
+          ? `تمام! الرسالة هتوصل لـ ${arCount(r.recipients, 'customer')}${later ? ' الساعة 10 الصبح، عشان منزعجش حد بالليل' : ' خلال دقايق'}.`
           : `Done! It reaches ${r.recipients} customers${later ? ' at 10 AM, so nobody is woken up' : ' within minutes'}.`,
       );
       await load();
@@ -239,7 +240,7 @@ export function WalletMessages({ merchantId, lang }: { merchantId: string; lang:
               <Select value={String(days)} onChange={(x) => setDays(Number(x.target.value))}>
                 {[14, 30, 60, 90].map((d) => (
                   <option key={d} value={d}>
-                    {ar ? `${d} يوم أو أكتر` : `${d}+ days`}
+                    {ar ? `${arCount(d, 'day')} أو أكتر` : `${d}+ days`}
                   </option>
                 ))}
               </Select>
@@ -259,7 +260,7 @@ export function WalletMessages({ merchantId, lang }: { merchantId: string; lang:
                   ? 'بنعد…'
                   : 'Counting…'
                 : ar
-                  ? `هتوصل لـ ${preview.customers} من ${preview.groupSize} عميل`
+                  ? `هتوصل لـ ${preview.customers} من ${arCount(preview.groupSize, 'customer')}`
                   : `Reaches ${preview.customers} of ${preview.groupSize} customers`}
             </p>
           )}
@@ -430,7 +431,7 @@ export function WalletMessages({ merchantId, lang }: { merchantId: string; lang:
             </p>
             <p>
               {ar
-                ? `هتوصل لـ ${confirmedReach} عميل، وهتستخدم رسالة${left !== null ? ` (فاضلك ${left - 1} بعدها الشهر ده)` : ''}. مينفعش ترجع فيها بعد ما تتبعت.`
+                ? `هتوصل لـ ${arCount(confirmedReach, 'customer')}، وهتستخدم رسالة${left !== null ? ` (فاضلك ${left - 1} بعدها الشهر ده)` : ''}. مينفعش ترجع فيها بعد ما تتبعت.`
                 : `It reaches ${confirmedReach} customers and uses one message${left !== null ? ` (${left - 1} left this month)` : ''}. It cannot be undone.`}
             </p>
             <div className="form-actions">

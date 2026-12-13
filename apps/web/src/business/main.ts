@@ -92,6 +92,7 @@ import {
   supportPhoneFor,
   type LineKey,
 } from './lines.js';
+import { arCount } from '../locale.js';
 
 /* ------------------------------------------------------------------- state */
 
@@ -529,10 +530,10 @@ function branchesLabel(n: number) {
 }
 function planLines(p: PublicPlan): string[] {
   return [
-    p.includedBranches === 1 ? 'فرع واحد' : p.includedBranches + ' فروع',
+    p.includedBranches === 1 ? 'فرع واحد' : arCount(p.includedBranches, 'branch'),
     p.includedStaff === null ? 'موظفين من غير حد' : p.includedStaff + ' موظفين',
     p.activePrograms === 1 ? 'برنامج ولاء واحد شغال' : p.activePrograms + ' برامج ولاء شغالين',
-    p.manualMessagesPerMonth + ' رسايل منك للزباين في الشهر',
+    arCount(p.manualMessagesPerMonth, 'message') + ' منك للزباين في الشهر',
     p.key === 'starter'
       ? 'تذكير لما الهدية تقرب'
       : p.key === 'scale'
@@ -703,7 +704,7 @@ function renderPlans() {
     const selfServe =
       !state.annual && !extras && SELF_SERVE_PLANS.has(p.key) && menuOffer.product === 'card';
     c.cta.textContent = selfServe
-      ? 'جرّب ' + p.name + ' ' + TRIAL_DAYS + ' يوم مجانًا'
+      ? 'جرّب ' + p.name + ' ' + arCount(TRIAL_DAYS, 'day') + ' مجانًا'
       : 'عايز ' + p.name;
     if (selfServe)
       c.sub.textContent =
@@ -729,7 +730,9 @@ function renderPlans() {
       const q = r.quote;
       const bits: string[] = [];
       if (q.extraBranches)
-        bits.push(q.extraBranches === 1 ? 'فرع زيادة' : q.extraBranches + ' فروع زيادة');
+        bits.push(
+          q.extraBranches === 1 ? 'فرع زيادة' : arCount(q.extraBranches, 'branch') + ' زيادة',
+        );
       if (q.extraStaff)
         bits.push(q.extraStaff === 1 ? 'موظف زيادة' : q.extraStaff + ' موظفين زيادة');
       const quoted = q.monthlyTotal + planMenuAddOn(p.key);
@@ -744,7 +747,7 @@ function renderPlans() {
           currency.unit +
           (state.annual ? ' في السنة' : ' في الشهر')
         : 'مظبوطة على ' +
-          (state.branches === 1 ? 'فرع واحد' : state.branches + ' فروع') +
+          (state.branches === 1 ? 'فرع واحد' : arCount(state.branches, 'branch')) +
           ' و' +
           state.staff +
           ' موظفين';
@@ -755,7 +758,9 @@ function renderPlans() {
     const kind = link.dataset.wa;
     link.href = whatsapp(
       kind === 'enterprise'
-        ? 'أهلًا Perks، عندي أكتر من ' + enterpriseBranchThreshold + ' فروع وعايز باقة Enterprise.'
+        ? 'أهلًا Perks، عندي أكتر من ' +
+            arCount(enterpriseBranchThreshold, 'branch') +
+            ' وعايز باقة Enterprise.'
         : kind === 'close'
           ? 'أهلًا Perks، عايز أجرّب 14 يوم. اسم المحل: ___ ونوعه: ___ وعندي ' +
             branchesLabel(state.branches) +

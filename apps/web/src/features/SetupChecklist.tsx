@@ -70,7 +70,7 @@ export function SetupChecklist({
         </span>
       </div>
       {/* His recorded line talks about the card, so a menu-only shop gets the list alone. */}
-      {card && <GuideSays line={ONBOARDING.checklist} lang={lang} />}
+      {card && <GuideSays line={ONBOARDING.checklist} lang={lang} once />}
       <progress max={steps.length} value={count} aria-hidden="true" />
       <ol>
         {[...steps.filter((s) => !done[s.id]), ...steps.filter((s) => done[s.id])].map((s) => (

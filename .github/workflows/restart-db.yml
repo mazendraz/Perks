@@ -1,0 +1,67 @@
+name: Restart database (manual)
+
+# Manual only: restarts PostgreSQL and then the app on the VPS, for when Postgres loses its shared
+# memory ("could not open shared memory segment") and every request that needs the database fails.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  restart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Configure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Restart PostgreSQL and the app
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
+          set -uo pipefail
+          echo "==> Who runs PostgreSQL"
+          ps -o user=,pid=,cmd= -C postgres | head -3 || true
+          systemctl list-units --type=service --no-pager | grep -iE 'postgres' || echo "(no postgres systemd unit)"
+          command -v docker >/dev/null && docker ps --format '{{.Names}} {{.Image}}' 2>/dev/null | grep -i postgres || true
+          echo "==> Allowed sudo commands"
+          sudo -n -l 2>&1 | sed -n '/may run/,$p' || true
+
+          restarted=no
+          for unit in postgresql postgresql@17-main postgresql@16-main; do
+            if systemctl list-unit-files --no-pager "$unit.service" 2>/dev/null | grep -q "$unit"; then
+              echo "==> sudo systemctl restart $unit"
+              if sudo -n systemctl restart "$unit"; then restarted=yes; break; fi
+            fi
+          done
+          if [ "$restarted" = no ]; then
+            echo "ERROR: could not restart PostgreSQL with this user's rights (see above)." >&2
+            exit 1
+          fi
+          sleep 3
+          echo "==> sudo systemctl restart perks perks-worker"
+          sudo -n systemctl restart perks perks-worker
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4100/health/ready || true)
+            [ "$code" = 200 ] && { echo "OK: /health/ready 200 (attempt $i)"; exit 0; }
+            sleep 2
+          done
+          echo "ERROR: /health/ready is still $code" >&2
+          exit 1
+          REMOTE

@@ -226,6 +226,15 @@ function PortalApp() {
     )
       navigate(homeRoute(session));
   }, [session, sessionPortal, portal, route]);
+  // The Perks team has no shop to sign up: shop sign-up sends it to its own workspace.
+  useEffect(() => {
+    if (
+      onboarding &&
+      session &&
+      (session.user.role === 'platform_admin' || session.user.role === 'platform_support')
+    )
+      navigate(homeRoute(session));
+  }, [onboarding, session]);
   useEffect(() => {
     if (
       !loading &&
@@ -402,7 +411,10 @@ function PortalApp() {
             />
           ) : route === '/onboarding/signup' ? (
             <MerchantSignup lang={lang} />
-          ) : onboarding && session ? (
+          ) : onboarding &&
+            session &&
+            session.user.role !== 'platform_admin' &&
+            session.user.role !== 'platform_support' ? (
             <MerchantOnboarding
               key={route + ':' + session.user.id}
               lang={lang}
@@ -429,7 +441,15 @@ function PortalApp() {
                 sessionFor.current = portal;
                 setSessionPortal(portal);
                 setNotice('');
-                if (!onboarding && !route.startsWith('/join/') && !route.startsWith('/invite/'))
+                // Shop sign-up is for shop owners: the Perks team signing in on it goes to its own
+                // workspace, where its session is valid (on /onboarding it would read as expired).
+                const team =
+                  next.user.role === 'platform_admin' || next.user.role === 'platform_support';
+                if (
+                  (!onboarding || team) &&
+                  !route.startsWith('/join/') &&
+                  !route.startsWith('/invite/')
+                )
                   navigate(homeRoute(next));
               }}
             />

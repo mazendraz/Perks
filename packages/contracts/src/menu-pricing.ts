@@ -9,8 +9,8 @@ import type { PublicPlanKey } from './plan-catalog.js';
 export type MenuKind = 'show' | 'order';
 export const menuKinds: readonly MenuKind[] = ['show', 'order'];
 
-/** Ordering is not built yet: the landing page shows that menu as "soon". */
-export const menuOrdersLive = false;
+/** Ordering is live (orders reach the shop, see 087_menu_orders.sql): sold on the site like the menu. */
+export const menuOrdersLive = true;
 
 /** The menu on its own, for one branch. */
 export const menuOnlyPrice: Record<MenuKind, number> = { show: 299, order: 599 };

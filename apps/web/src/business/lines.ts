@@ -62,9 +62,9 @@ export const LINES = {
   close: { text: 'ابعتلنا رسالة… ونجهّزلك كارت محلك.', clip: '07_close' },
   menu: { text: 'ده نفس المنيو اللي زبونك هيشوفه… دوس على أي صنف.', clip: '08_menu' },
   planMenuShow: { text: 'المنيو لوحده؟ منيو العرض كفاية عليك.', clip: '08_plan_menu_show' },
+  // No recording yet: the old one said ordering was coming soon. The line is typed in silence.
   planMenuOrder: {
-    text: 'منيو الطلبات نازل قريب… ابعتلنا ونقولك أول ما ينزل.',
-    clip: '08_plan_menu_order',
+    text: 'منيو الطلبات: الزبون يطلب من موبايله، والطلب يرن عند الكاشير على طول.',
   },
 } as const;
 /** Recording lengths in seconds, so typing keeps pace with the voice before the file's metadata loads. */

@@ -10,7 +10,8 @@ import './menu-demo.css';
 /*
  * The landing page's menu demo, framed inside its phone. It keeps the illustrated menu (wavy header,
  * section bands, shaped photo backgrounds) from before the Dec 12 redesign, in classic-menu/, with
- * its sample drinks; shops' own menus use features/menu. Nothing is sent anywhere.
+ * its sample drinks; shops' own menus use features/menu. Nothing is sent anywhere: the order's
+ * "sent" screen plays the cashier's answers on a timer.
  * The landing page changes the template with a postMessage.
  */
 
@@ -35,7 +36,8 @@ function Demo() {
   const [lang, setLang] = useState<Language>('ar');
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== location.origin) return;
+      // A srcdoc frame's own origin reads "null": trust the landing page that framed it, no one else.
+      if (event.source !== window.parent || event.origin !== window.parent.location.origin) return;
       const asked = (event.data as { menuStyle?: unknown } | null)?.menuStyle;
       if (isStyle(asked)) setStyle(asked);
     };

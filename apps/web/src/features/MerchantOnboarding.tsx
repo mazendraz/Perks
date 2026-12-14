@@ -112,8 +112,8 @@ function planLimits(ar: boolean, key: string) {
       : 'Digital menu by QR · one branch · change items and prices any time';
   if (key === 'menu_orders')
     return ar
-      ? 'المنيو + الزبون يجهّز طلبه من موبايله ويوريه للكاشير · فرع واحد'
-      : 'The menu, plus customers build their order on their phone and show it at the till · one branch';
+      ? 'المنيو + الزبون يبعت طلبه من موبايله ويوصل الكاشير على طول · فرع واحد'
+      : 'The menu, plus customers send their order from their phone straight to the till · one branch';
   const plan = publicPlanCatalog.find((p) => p.key === key);
   if (!plan) return '';
   const branches = ar
@@ -1046,8 +1046,8 @@ function PaymentStep({
             <small className="field-hint">
               {menuKind === 'order'
                 ? ar
-                  ? 'الزبون يختار أصنافه ويجهّز طلبه من موبايله، ويوريه للكاشير.'
-                  : 'Customers pick their items and build the order on their phone, then show it at the till.'
+                  ? 'الزبون يختار أصنافه ويبعت طلبه من موبايله، والطلب يرن عند الكاشير على طول.'
+                  : 'Customers pick their items and send the order from their phone; it rings at the till right away.'
                 : ar
                   ? 'الزبون يتفرّج على الأصناف والأسعار من موبايله بالـQR.'
                   : 'Customers browse items and prices on their phone by QR.'}

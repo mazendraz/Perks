@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
 import type {
   MenuItem,
@@ -120,7 +120,7 @@ export function ItemChoice({
             className="mv-main-button"
             onClick={() => add({ item: item.id, size, extras, count })}
           >
-            <span>{ar ? 'ضيف لقايمتي' : 'Add to my list'}</span>
+            <span>{ar ? 'ضيف للطلب' : 'Add to order'}</span>
             <bdi>{formatPrice(linePrice(item, { size, extras }) * count, lang)}</bdi>
           </button>
         </div>
@@ -131,7 +131,23 @@ export function ItemChoice({
   );
 }
 
-/** What the customer picked, to show at the counter. Nothing is sent to the shop. */
+type DemoStatus = 'new' | 'accepted' | 'ready';
+const demoStatus: Record<DemoStatus, { ar: string; en: string }> = {
+  new: {
+    ar: 'طلبك وصل للمحل، مستني يتقبل',
+    en: 'Your order reached the shop, waiting to be accepted',
+  },
+  accepted: {
+    ar: 'المحل قبل طلبك وبيجهّزه',
+    en: 'The shop accepted your order and is preparing it',
+  },
+  ready: { ar: 'طلبك جاهز، استلمه', en: 'Your order is ready, pick it up' },
+};
+
+/**
+ * The landing page's order: change it, then "send" it. On a shop's real menu the order reaches the
+ * cashier; here (a demo) nothing is sent, and the cashier's answers are played out on a timer.
+ */
 export function CustomerList({
   lines,
   items,
@@ -144,18 +160,73 @@ export function CustomerList({
   change: (lines: ListLine[]) => void;
 }) {
   const ar = lang === 'ar';
+  const [sent, setSent] = useState<DemoStatus>();
+  useEffect(() => {
+    if (!sent || sent === 'ready') return;
+    const timer = window.setTimeout(() => setSent(sent === 'new' ? 'accepted' : 'ready'), 2200);
+    return () => window.clearTimeout(timer);
+  }, [sent]);
   const total = lines.reduce(
     (sum, line) => sum + linePrice(items.get(line.item)!, line) * line.count,
     0,
   );
+  if (sent)
+    return (
+      <div className="mv-dialog-copy mv-demo-sent" role="status" aria-live="polite">
+        <span className="mv-demo-number">
+          <small>{ar ? 'طلب رقم' : 'Order'}</small>
+          <b>#7</b>
+        </span>
+        <h3>{demoStatus[sent][lang]}</h3>
+        <ol className="mv-demo-steps">
+          {(['new', 'accepted', 'ready'] as DemoStatus[]).map((step) => (
+            <li
+              key={step}
+              className={
+                step === sent
+                  ? 'now'
+                  : ['new', 'accepted', 'ready'].indexOf(step) <
+                      ['new', 'accepted', 'ready'].indexOf(sent)
+                    ? 'done'
+                    : ''
+              }
+            >
+              {step === 'new'
+                ? ar
+                  ? 'وصل للمحل'
+                  : 'Received'
+                : step === 'accepted'
+                  ? ar
+                    ? 'بيتجهّز'
+                    : 'Preparing'
+                  : ar
+                    ? 'جاهز'
+                    : 'Ready'}
+            </li>
+          ))}
+        </ol>
+        <p className="mv-demo-note">
+          {ar
+            ? 'ده ديمو. في محلك الطلب بيرن عند الكاشير، وهو اللي بيقبله ويقول إنه جاهز.'
+            : 'A demo. In your shop the order rings at the cashier, who accepts it and marks it ready.'}
+        </p>
+        {sent === 'ready' && (
+          <button
+            type="button"
+            className="mv-main-button"
+            onClick={() => {
+              setSent(undefined);
+              change([]);
+            }}
+          >
+            <span>{ar ? 'اطلب تاني' : 'Order again'}</span>
+          </button>
+        )}
+      </div>
+    );
   return (
     <div className="mv-dialog-copy">
-      <h3>{ar ? 'قايمتي' : 'My list'}</h3>
-      <p>
-        {ar
-          ? 'وري الشاشة دي للكاشير. مفيش طلب اتبعت.'
-          : 'Show this screen at the counter. No order has been sent.'}
-      </p>
+      <h3>{ar ? 'طلبك' : 'Your order'}</h3>
       <ul className="mv-lines">
         {lines.map((line, index) => {
           const item = items.get(line.item)!;
@@ -192,6 +263,12 @@ export function CustomerList({
         <span>{ar ? 'المجموع' : 'Total'}</span>
         <bdi>{formatPrice(total, lang)}</bdi>
       </p>
+      <div className="mv-add">
+        <button type="button" className="mv-main-button" onClick={() => setSent('new')}>
+          <span>{ar ? 'ابعت الطلب للمحل' : 'Send order to the shop'}</span>
+          <bdi>{formatPrice(total, lang)}</bdi>
+        </button>
+      </div>
     </div>
   );
 }

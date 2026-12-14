@@ -118,8 +118,8 @@ export function renderMenuPlans(box: HTMLElement, view: MenuPlanView) {
         ]
       : [
           'كل اللي في منيو العرض',
-          'الزبون يطلب من موبايله والطلب يوصلك',
-          'كل طلب بيحسب ختم لو عندك الكارت',
+          'الزبون يطلب من موبايله والطلب يوصلك على طول',
+          'الطلب بيرن عند الكاشير برقمه، والزبون يتابعه لحد ما يجهز',
           'من غير عمولة على الطلبات',
         ])
       lines.append(el('li', undefined, line));
@@ -144,7 +144,11 @@ export function renderMenuPlans(box: HTMLElement, view: MenuPlanView) {
       soon ? 'عرّفني أول ما ينزل' : selfServe ? 'جرّب 14 يوم مجانًا' : 'عايز المنيو',
     );
     if (selfServe) {
-      cta.href = '/onboarding/signup?plan=menu&product=menu&menu=show';
+      cta.href =
+        '/onboarding/signup?plan=' +
+        (kind === 'order' ? 'menu_orders' : 'menu') +
+        '&product=menu&menu=' +
+        kind;
     } else {
       cta.href = view.chat(
         soon

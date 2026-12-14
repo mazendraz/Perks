@@ -161,9 +161,7 @@ function AddButton({
     <button
       type="button"
       className={className}
-      aria-label={
-        (lang === 'ar' ? 'ضيف لقايمتي: ' : 'Add to my list: ') + menuText(item.name, lang)
-      }
+      aria-label={(lang === 'ar' ? 'ضيف للطلب: ' : 'Add to order: ') + menuText(item.name, lang)}
       onClick={() => quick(item)}
     >
       <MenuIcon name="plus" size={20} />
@@ -314,8 +312,8 @@ function CarouselBody({ categories, lang, imageUrl, open, quick, searching }: Bo
                   ? 'اختار وضيف'
                   : 'Customize'
                 : ar
-                  ? 'ضيف لقايمتي'
-                  : 'Add to my list'}
+                  ? 'ضيف للطلب'
+                  : 'Add to order'}
             </span>
             <MenuIcon name="plus" size={22} />
           </button>
@@ -659,8 +657,8 @@ export function BuildSteps({
               {next
                 ? (ar ? 'التالي · ' : 'Next · ') + labels[next]
                 : ar
-                  ? 'ضيف لقايمتي'
-                  : 'Add to my list'}
+                  ? 'ضيف للطلب'
+                  : 'Add to order'}
             </span>
             {next ? (
               <span className="mv-flip">
@@ -826,7 +824,7 @@ function StoriesBody({
         <div className="mv-story-actions">
           {item?.available && (
             <button type="button" className="mv-story-add" onClick={() => quick(item)}>
-              <span>{ar ? 'ضيف لقايمتي' : 'Add to my list'}</span>
+              <span>{ar ? 'ضيف للطلب' : 'Add to order'}</span>
               <MenuIcon name="plus" size={22} />
             </button>
           )}
@@ -1255,7 +1253,7 @@ function SwipeBody({
             <button
               type="button"
               className="yes"
-              aria-label={(ar ? 'ضيف لقايمتي: ' : 'Add to my list: ') + menuText(item.name, lang)}
+              aria-label={(ar ? 'ضيف للطلب: ' : 'Add to order: ') + menuText(item.name, lang)}
               onClick={() => decide(1)}
             >
               <MenuIcon name="heart" size={28} />
@@ -1283,7 +1281,7 @@ function SwipeBody({
           </button>
           {listCount > 0 && (
             <button type="button" className="mv-ghost" onClick={openList}>
-              {ar ? 'افتح قايمتي' : 'Open my list'}
+              {ar ? 'افتح طلبي' : 'Open my order'}
             </button>
           )}
         </div>

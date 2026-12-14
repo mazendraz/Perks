@@ -15,7 +15,13 @@ import { publicPlanCatalog } from '../../packages/contracts/src/plan-catalog.js'
 const htmlPath = 'apps/web/business/index.html';
 
 test('every guide line has its recording and a known length', async () => {
-  for (const [key, line] of Object.entries(LINES)) {
+  // Lines waiting for a new recording are typed in silence; only these may have none.
+  const awaitingRecording = new Set(['planMenuOrder']);
+  for (const [key, line] of Object.entries(LINES) as [string, { clip?: string }][]) {
+    if (!line.clip) {
+      assert.ok(awaitingRecording.has(key), key + ' has no recording');
+      continue;
+    }
     const file = 'apps/web/public/business/voice/' + line.clip + '.m4a';
     assert.ok((await stat(file)).size > 1000, key + ' recording is missing or empty');
     assert.ok((CLIP_SECONDS[line.clip] ?? 0) > 0.5, key + ' has no clip length');
@@ -103,8 +109,10 @@ test('menu prices match the pricing sheet, alone and with each plan', async () =
   for (const key of ['pro', 'scale'] as const)
     assert.deepEqual(menuAddOn[key], { show: 0, order: 0 }, key + ' includes the menu');
   assert.deepEqual(menuSetupFee, { show: 1000, order: 2000 });
-  // Ordering isn't built: the page must not sell it as live.
-  if (!menuOrdersLive) assert.match(await readFile(htmlPath, 'utf8'), /قريب/);
+  // The page sells ordering as live exactly when it is: no "soon" once orders reach the shop.
+  const html = await readFile(htmlPath, 'utf8');
+  if (menuOrdersLive) assert.doesNotMatch(html, /قريب/);
+  else assert.match(html, /قريب/);
 });
 
 test('the menu demo shows the illustrated menu, and only it may be framed', async () => {
@@ -118,7 +126,10 @@ test('the menu demo shows the illustrated menu, and only it may be framed', asyn
   const demo = await readFile('apps/web/src/business/menu-demo.tsx', 'utf8');
   // The landing keeps the illustrated pre-redesign menu; shops' menus use features/menu.
   assert.match(demo, /import \{ MenuView \} from '\.\/classic-menu\/MenuView\.js'/);
-  assert.match(demo, /event\.origin !== location\.origin/);
+  // Inside a srcdoc frame location.origin reads "null": only the framing page may switch templates.
+  assert.match(demo, /event\.source !== window\.parent/);
+  assert.match(demo, /event\.origin !== window\.parent\.location\.origin/);
+  assert.doesNotMatch(demo, /event\.origin !== location\.origin/);
   const caddy = await readFile('deploy/Caddyfile', 'utf8');
   assert.match(caddy, /@framed_demo path \/business\/menu-demo\.html/);
   assert.match(caddy, /@not_framed not path \/business\/menu-demo\.html/);

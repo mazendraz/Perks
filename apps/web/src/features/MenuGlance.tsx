@@ -92,8 +92,8 @@ export function MenuGlance({
             <p className="menu-glance-kind">
               {menu.ordering
                 ? ar
-                  ? 'منيو بالطلبات: الزبون بيختار طلبه ويوريه للكاشير.'
-                  : 'Menu with ordering: customers build an order to show the cashier.'
+                  ? 'منيو بالطلبات: الزبون بيبعت طلبه من موبايله، والطلب بيرن عند الكاشير.'
+                  : 'Menu with ordering: customers send their order from their phone and it rings at the cashier.'
                 : ar
                   ? 'منيو عرض: الزبون بيتفرج على الأصناف والأسعار ويطلب من الكاشير.'
                   : 'Display menu: customers browse items and prices and order at the counter.'}
@@ -328,8 +328,8 @@ function MenuNumbers({
       <p className="muted menu-numbers-note">
         {ordering
           ? ar
-            ? 'الزائر = موبايل فتح المنيو. الطلب = زبون أكّد طلبه على موبايله عشان يوريه للكاشير، والطلب مش بيوصل للمحل لوحده.'
-            : 'A visitor is one phone that opened the menu. An order is a list a customer confirmed on their phone to show the cashier; it is not sent to the shop.'
+            ? 'الزائر = موبايل فتح المنيو. الطلب = طلب الزبون بعته للمحل من المنيو.'
+            : 'A visitor is one phone that opened the menu. An order is one a customer sent to the shop from the menu.'
           : ar
             ? 'الزائر = موبايل فتح المنيو، ولو رجع فتحه خلال نص ساعة بيتحسب مرة واحدة.'
             : 'A visitor is one phone that opened the menu; reopening within half an hour counts once.'}

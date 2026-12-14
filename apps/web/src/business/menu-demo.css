@@ -3,6 +3,17 @@ body {
   margin: 0;
   background: #f6f1e9;
 }
+/* The demo sits inside a drawn phone: hide the desktop scrollbar (a phone has none); it still scrolls. */
+html,
+body,
+* {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none;
+}
 #menu-demo {
   min-height: 100vh;
 }

@@ -226,6 +226,12 @@ function speak(stop: number) {
   if (!state.soundOn) return;
   const g = guides.find((x) => x.stop === stop);
   if (!g?.line) return;
+  // A line with no recording yet is typed in silence, as with the sound off.
+  const clip = (LINES[g.line] as { clip?: string }).clip;
+  if (!clip) {
+    audio?.pause();
+    return;
+  }
   if (!audio) {
     try {
       audio = new Audio();
@@ -242,7 +248,6 @@ function speak(stop: number) {
   const player = audio;
   try {
     player.pause();
-    const clip = LINES[g.line].clip;
     player.src = VOICE + clip + '.m4a';
     player.currentTime = 0;
     const playing = player.play();
@@ -700,12 +705,12 @@ function renderPlans() {
     // price charged.
     const extras =
       isRec && r.kind === 'plan' && (r.quote.extraBranches > 0 || r.quote.extraStaff > 0);
-    // Card and menu together signs up on the site too, while ordering is still coming.
+    // Card and menu together signs up on the site too, with either menu.
     const selfServe =
       !state.annual &&
       !extras &&
       SELF_SERVE_PLANS.has(p.key) &&
-      (menuOffer.product === 'card' || (menuOffer.product === 'both' && menuOffer.kind === 'show'));
+      (menuOffer.product === 'card' || menuOffer.product === 'both');
     c.cta.textContent = selfServe
       ? 'جرّب ' + p.name + ' ' + arCount(TRIAL_DAYS, 'day') + ' مجانًا'
       : 'عايز ' + p.name;
@@ -721,7 +726,7 @@ function renderPlans() {
     c.cta.href = selfServe
       ? '/onboarding/signup?plan=' +
         p.key +
-        (menuOffer.product === 'both' ? '&product=both&menu=show' : '&product=loyalty')
+        (menuOffer.product === 'both' ? '&product=both&menu=' + menuOffer.kind : '&product=loyalty')
       : chat;
     if (selfServe) {
       c.cta.removeAttribute('target');

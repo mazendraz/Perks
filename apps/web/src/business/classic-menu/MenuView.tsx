@@ -210,7 +210,7 @@ function Item({
         <button
           type="button"
           className="mv-quick"
-          aria-label={(ar ? 'ضيف لقايمتي: ' : 'Add to my list: ') + name}
+          aria-label={(ar ? 'ضيف للطلب: ' : 'Add to order: ') + name}
           onClick={() => (hasChoices(item) ? open(item) : add(item))}
         >
           <span>
@@ -692,7 +692,7 @@ export function MenuView({
             className="mv-main-button"
             onClick={() => listDialog.current?.showModal()}
           >
-            <span>{ar ? 'قايمتي' : 'My list'}</span>
+            <span>{ar ? 'طلبي' : 'My order'}</span>
             {classic ? (
               <b>{count}</b>
             ) : (
@@ -760,7 +760,7 @@ export function MenuView({
       <dialog
         ref={listDialog}
         className="mv-dialog"
-        aria-label={ar ? 'قايمتي' : 'My list'}
+        aria-label={ar ? 'طلبي' : 'My order'}
         onClick={(event) => {
           if (event.target === event.currentTarget) listDialog.current?.close();
         }}

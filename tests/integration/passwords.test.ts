@@ -338,3 +338,32 @@ test('password hashing never holds an auth-pool transaction open', async () => {
   }
   assert.equal(held, 0);
 });
+
+test('signing in on /login works while another session is still open; other routes keep CSRF', async () => {
+  const first = await register();
+  // What /login sends: the old session cookie, no portal and no CSRF token.
+  const again = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/login',
+    headers: { origin: first.headers.origin, cookie: first.headers.cookie },
+    remoteAddress: '127.0.0.250',
+    payload: { email: first.email, password },
+  });
+  assert.equal(again.statusCode, 200, again.body);
+  const wrong = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/login',
+    headers: { origin: first.headers.origin, cookie: first.headers.cookie },
+    remoteAddress: '127.0.0.251',
+    payload: { email: first.email, password: 'not the password at all 2026!' },
+  });
+  assert.equal(wrong.statusCode, 401, wrong.body);
+  assert.equal(wrong.json().error.code, 'INVALID_CREDENTIALS');
+  const other = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/logout',
+    headers: { origin: first.headers.origin, cookie: first.headers.cookie },
+  });
+  assert.equal(other.statusCode, 403, other.body);
+  assert.equal(other.json().error.code, 'CSRF_REJECTED');
+});

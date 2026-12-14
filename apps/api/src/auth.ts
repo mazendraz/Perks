@@ -151,7 +151,14 @@ export function authModule(app: FastifyInstance, pools: Pools, c: Config) {
     }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       const csrf = String(req.headers['x-csrf-token'] || '');
-      requireCondition(csrf && safeEqual(tokenHash(csrf), row.csrf_hash), 'CSRF_REJECTED', 403);
+      if (!(csrf && safeEqual(tokenHash(csrf), row.csrf_hash))) {
+        // Signing in presents fresh credentials (and the origin check still applies), so a leftover
+        // session from another portal must not block it: /login sends no portal and never loaded
+        // that session's CSRF token. The request carries on as anonymous; every other route rejects.
+        requireCondition(req.url.split('?')[0] === '/api/v1/auth/login', 'CSRF_REJECTED', 403);
+        req.actor = null;
+        return;
+      }
     }
     // Security M4: until an admin/owner-set password is replaced, only the auth routes
     // (password change, MFA, logout) and the session read are available.

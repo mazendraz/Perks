@@ -40,5 +40,13 @@ APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 EOF
 systemctl enable --now fail2ban
+# Postgres runs as the regular user `perks`. With logind's default RemoveIPC=yes, every SSH/deploy
+# session of `perks` that ends deletes Postgres's shared memory and breaks all queries.
+install -d /etc/systemd/logind.conf.d
+cat > /etc/systemd/logind.conf.d/10-perks-keep-ipc.conf <<'EOF'
+[Login]
+RemoveIPC=no
+EOF
+systemctl restart systemd-logind
 systemctl reload ssh
 echo 'Review ufw status and sshd -T. Docker published ports bypass ufw: publish only Caddy 80/443.'

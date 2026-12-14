@@ -166,9 +166,41 @@ export function renderMenuPlans(box: HTMLElement, view: MenuPlanView) {
   }
 }
 
+/**
+ * The framed menu arrives as srcdoc, fetched once the phone nears the screen. A srcdoc frame has no
+ * response of its own, so the site-wide X-Frame-Options DENY and frame-ancestors 'none' (from the
+ * proxy or the API) never apply to it; it keeps this page's origin and its CSP.
+ */
+function loadMenuFrame(frame: HTMLIFrameElement) {
+  const src = frame.dataset.src;
+  if (!src) return;
+  const load = async () => {
+    try {
+      const response = await fetch(src, { credentials: 'same-origin' });
+      if (!response.ok) return;
+      // Its URL is about:srcdoc: the base lets the legacy loader (SystemJS) resolve /assets/.
+      const base = '<base href="' + new URL(src, location.href).href + '">';
+      frame.srcdoc = (await response.text()).replace(/<head>/i, '<head>' + base);
+    } catch {
+      // Offline: the phone stays empty.
+    }
+  };
+  if (!('IntersectionObserver' in window)) return void load();
+  const watch = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      watch.disconnect();
+      void load();
+    },
+    { rootMargin: '600px 0px' },
+  );
+  watch.observe(frame);
+}
+
 /** Template chips beside the phone: the framed menu switches template in place. */
 export function wireMenuDemo() {
   const frame = document.querySelector<HTMLIFrameElement>('[data-menu-frame]');
+  if (frame) loadMenuFrame(frame);
   const chips = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-menu-template]'));
   if (!frame || !chips.length) return;
   for (const node of document.querySelectorAll<HTMLElement>(

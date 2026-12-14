@@ -109,7 +109,12 @@ test('menu prices match the pricing sheet, alone and with each plan', async () =
 
 test('the menu demo is the real customer menu, and only it may be framed', async () => {
   const html = await readFile(htmlPath, 'utf8');
-  assert.match(html, /<iframe[^>]+src="\/business\/menu-demo\.html"[^>]+title="/);
+  // srcdoc, not src: production's proxy denies framing site-wide, and a srcdoc frame has no
+  // response for that header to block.
+  assert.match(html, /<iframe[^>]+data-src="\/business\/menu-demo\.html"[^>]+title="/);
+  assert.doesNotMatch(html, /<iframe[^>]+ src="\/business\/menu-demo/);
+  const offer = await readFile('apps/web/src/business/menu-offer.ts', 'utf8');
+  assert.match(offer, /frame\.srcdoc = \(await response\.text\(\)\)/);
   const demo = await readFile('apps/web/src/business/menu-demo.tsx', 'utf8');
   assert.match(demo, /import \{ MenuView \} from '\.\.\/features\/menu\/MenuView\.js'/);
   assert.match(demo, /event\.origin !== location\.origin/);

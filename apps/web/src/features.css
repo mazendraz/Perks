@@ -3272,3 +3272,83 @@ input[inputmode='numeric'] {
 .onboarding-pick {
   margin-block-start: 8px;
 }
+/* Orders sent from the shop's menu (cashier and team). */
+.menu-orders h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.menu-order-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.menu-order {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #e6e6ec;
+  border-radius: 14px;
+  background: #fff;
+}
+.menu-order.new {
+  border-color: var(--brand, #1f2a44);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand, #1f2a44) 25%, transparent);
+}
+.menu-order.ready {
+  background: #f1faf3;
+}
+.menu-order.rejected,
+.menu-order.completed {
+  opacity: 0.7;
+}
+.menu-order-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.menu-order-heading > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.menu-order-heading small {
+  color: #6b7180;
+}
+.menu-order-number {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+}
+.menu-order-total {
+  font-weight: 700;
+}
+.menu-order-lines {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.menu-order-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.menu-order-lines li > span {
+  display: grid;
+}
+.menu-order-lines small {
+  color: #6b7180;
+}
+.menu-order-note {
+  margin: 0;
+  color: #8a5a00;
+}
+.menu-order-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

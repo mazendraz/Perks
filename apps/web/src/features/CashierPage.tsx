@@ -13,6 +13,7 @@ import { intlLocale } from '../locale.js';
 import { ShiftSummary } from './TodayStrip.js';
 import { holdUpdates } from '../update-gate.js';
 import { MenuGlance } from './MenuGlance.js';
+import { MenuOrders } from './MenuOrders.js';
 interface Recent {
   id: string;
   public_reference: string;
@@ -135,10 +136,12 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
       )}
       {menuOnly ? (
         <div className="action-stack">
+          <MenuOrders merchantId={grant.merchant_id} lang={lang} />
           <MenuGlance merchantId={grant.merchant_id} lang={lang} view="cashier" />
         </div>
       ) : (
         <div className="action-stack">
+          {hasMenu && <MenuOrders merchantId={grant.merchant_id} lang={lang} />}
           <CashierRedeemQueue
             grant={grant}
             branch={branch}

@@ -10,7 +10,7 @@ export type MenuEvent =
 
 const KEY = 'perks-menu-visitor';
 let fallback: string | undefined;
-function visitor() {
+export function visitor() {
   try {
     let id = localStorage.getItem(KEY);
     if (!id || !/^[0-9a-f-]{36}$/.test(id)) {

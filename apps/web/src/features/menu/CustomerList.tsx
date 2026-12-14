@@ -9,6 +9,8 @@ import {
   type ListLine,
 } from '../merchant-menu-format.js';
 import { MenuIcon } from './menu-art.js';
+import type { MenuOrdering, SentOrder } from './menu-order.js';
+import { errorText } from '../../api.js';
 
 export const tagNames: Record<MenuTag, { ar: string; en: string }> = {
   best: { ar: 'الأكتر طلبًا', en: 'Best seller' },
@@ -54,8 +56,8 @@ const total = (lines: ListLine[], items: Map<string, MenuItem>) =>
   lines.reduce((sum, line) => sum + linePrice(items.get(line.item)!, line) * line.count, 0);
 
 /**
- * The customer's order: change it, then confirm it into a summary to show the cashier, who takes
- * the order and the payment. Nothing is sent to the shop from here.
+ * The customer's order: change it, then either send it to the shop (a menu with ordering, `send`)
+ * or confirm it into a summary to show the cashier, who takes the order and the payment.
  */
 export function CustomerList({
   lines,
@@ -64,6 +66,8 @@ export function CustomerList({
   change,
   done,
   onConfirm,
+  send,
+  onSent,
 }: {
   lines: ListLine[];
   items: Map<string, MenuItem>;
@@ -73,9 +77,30 @@ export function CustomerList({
   onConfirm?: () => void;
   /** Close the order; `clear` after the customer finished at the counter. */
   done: (clear: boolean) => void;
+  /** The shop takes orders from the menu: confirming sends the order instead of showing it. */
+  send?: MenuOrdering['send'];
+  onSent?: (order: SentOrder) => void;
 }) {
   const ar = lang === 'ar';
   const [confirmed, setConfirmed] = useState<Date>();
+  const [label, setLabel] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const sendOrder = async () => {
+    if (!send || busy) return;
+    setBusy(true);
+    setProblem('');
+    try {
+      const order = await send(lines, { label, note });
+      onConfirm?.();
+      onSent?.(order);
+    } catch (error) {
+      setProblem(errorText(error, lang));
+    } finally {
+      setBusy(false);
+    }
+  };
   const sum = total(lines, items);
   const count = lines.reduce((all, line) => all + line.count, 0);
   if (confirmed)
@@ -172,16 +197,65 @@ export function CustomerList({
         <span>{ar ? 'المجموع' : 'Total'}</span>
         <bdi>{formatPrice(sum, lang)}</bdi>
       </p>
+      {send && (
+        <div className="mv-order-details">
+          <label>
+            <span>
+              {ar ? 'رقم الترابيزة أو اسمك (اختياري)' : 'Table number or your name (optional)'}
+            </span>
+            <input
+              value={label}
+              maxLength={40}
+              dir="auto"
+              autoComplete="off"
+              onChange={(event) => setLabel(event.target.value)}
+            />
+          </label>
+          <label>
+            <span>{ar ? 'ملاحظة للمحل (اختياري)' : 'A note for the shop (optional)'}</span>
+            <textarea
+              value={note}
+              maxLength={200}
+              rows={2}
+              dir="auto"
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </label>
+        </div>
+      )}
+      {problem && (
+        <p className="mv-order-problem" role="alert">
+          {problem}
+        </p>
+      )}
       <div className="mv-add">
         <button
           type="button"
           className="mv-main-button"
+          disabled={busy}
+          aria-busy={busy}
           onClick={() => {
+            if (send) {
+              void sendOrder();
+              return;
+            }
             setConfirmed(new Date());
             onConfirm?.();
           }}
         >
-          <span>{ar ? 'أكّد الطلب' : 'Confirm order'}</span>
+          <span>
+            {send
+              ? busy
+                ? ar
+                  ? 'بيتبعت…'
+                  : 'Sending…'
+                : ar
+                  ? 'ابعت الطلب للمحل'
+                  : 'Send order to the shop'
+              : ar
+                ? 'أكّد الطلب'
+                : 'Confirm order'}
+          </span>
           <span className="mv-list-sum">
             <b>{count}</b>
             <bdi>{formatPrice(sum, lang)}</bdi>

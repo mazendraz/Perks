@@ -55,6 +55,7 @@ import { useUrlTab } from '../url-tab.js';
 import { StaffActivity } from './StaffActivity.js';
 import { OwnerToday } from './TodayStrip.js';
 import { AddServiceCard, MenuGlance, useMenuSummary } from './MenuGlance.js';
+import { MenuOrders } from './MenuOrders.js';
 import { SetupChecklist } from './SetupChecklist.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
 // The analytics page is the owner's first screen but heavy; it loads on its own.
@@ -730,6 +731,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                 onOpenOperations={() => setTab('operations')}
               />
             )}
+            {hasMenu && <MenuOrders merchantId={grant.merchant_id} lang={lang} />}
             {hasMenu && (
               <MenuGlance
                 merchantId={grant.merchant_id}

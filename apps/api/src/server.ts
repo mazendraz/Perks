@@ -44,6 +44,7 @@ import { requestsModule } from './modules/requests.js';
 import { redeemRequestsModule } from './modules/redeem-requests.js';
 import { customersModule } from './modules/customers.js';
 import { merchantMenuModule } from './modules/merchant-menu.js';
+import { menuOrdersModule } from './modules/menu-orders.js';
 import { materialsModule } from './modules/materials.js';
 import { platformModule } from './modules/platform.js';
 import { administrationModule } from './modules/administration.js';
@@ -211,6 +212,7 @@ export async function buildApp(
   customersModule(app, pools, c);
   materialsModule(app, pools, c);
   merchantMenuModule(app, pools, c);
+  menuOrdersModule(app, pools);
   platformModule(app, pools, c);
   administrationModule(app, pools);
   guidesModule(app, pools);

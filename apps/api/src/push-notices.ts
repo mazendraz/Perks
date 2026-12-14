@@ -141,6 +141,31 @@ export function rewardRequestNotice(
     dir: direction(lang),
   };
 }
+// A customer sent an order from the shop's menu. The table or name the customer typed is shown
+// as typed (it is what the cashier calls out); the items are on the screen the notice opens.
+export function menuOrderNotice(
+  lang: PushLanguage,
+  orderId: string,
+  shopName: string,
+  label?: string | null,
+  number?: number | null,
+  count?: number | null,
+): PushNotice {
+  const en = lang === 'en';
+  const where = label?.trim().slice(0, 40);
+  return {
+    title: (en ? 'New order' : 'طلب جديد') + (number ? ' #' + number : ''),
+    body:
+      (count ? (en ? count + (count === 1 ? ' item' : ' items') : count + ' صنف') : '') +
+      (where ? ' · ' + where : '') +
+      ' · ' +
+      shopName.trim().slice(0, 80),
+    url: '/cashier',
+    tag: 'menu-order:' + orderId,
+    lang,
+    dir: direction(lang),
+  };
+}
 export function testNotice(lang: PushLanguage): PushNotice {
   return {
     title: lang === 'en' ? 'Notifications are on' : 'الإشعارات شغالة',

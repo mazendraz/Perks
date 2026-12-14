@@ -21,6 +21,14 @@ import {
 } from '../merchant-menu-format.js';
 import { CustomerList } from './CustomerList.js';
 import type { MenuEvent } from './menu-track.js';
+import {
+  finalStatus,
+  keepOrder,
+  savedOrder,
+  statusText,
+  type MenuOrdering,
+  type SentOrder,
+} from './menu-order.js';
 import { ItemDetails, ItemSteps } from './ItemDetails.js';
 import { MenuIcon } from './menu-art.js';
 import { categoryIcon, Marks, pictured, Price, ProductImage, type ImageUrl } from './menu-bits.js';
@@ -63,6 +71,7 @@ export function MenuView({
   live = false,
   onEvent,
   ordering = true,
+  orders,
 }: {
   menu: MerchantMenu;
   lang: Language;
@@ -82,6 +91,8 @@ export function MenuView({
   onEvent?: (event: MenuEvent) => void;
   /** False on a display-only menu: customers look and choose at the counter, with no order list. */
   ordering?: boolean;
+  /** The live menu of a shop that takes orders: the order is sent to the shop and followed here. */
+  orders?: MenuOrdering;
 }) {
   const ar = lang === 'ar';
   const style = menuStyle(menu.layout);
@@ -115,6 +126,38 @@ export function MenuView({
       // Private mode: the order lives until the page reloads.
     }
   };
+  const [sent, setSent] = useState<SentOrder | null>(() =>
+    orders ? savedOrder(orders.code) : null,
+  );
+  const sentId = sent?.id;
+  const sentOpen = !!sent && !finalStatus(sent.status);
+  // Follow the sent order while it is open: every few seconds while the page is in view.
+  useEffect(() => {
+    if (!orders || !sent || !sentOpen) return;
+    let active = true;
+    const check = async () => {
+      if (document.hidden) return;
+      try {
+        const now = await orders.status(sent);
+        if (!active) return;
+        setSent((current) => {
+          if (!current || current.id !== now.id || current.status === now.status) return current;
+          const next = { ...current, status: now.status };
+          keepOrder(orders.code, next);
+          if (now.status === 'ready') navigator.vibrate?.([120, 80, 120]);
+          return next;
+        });
+      } catch {
+        /* A missed check is tried again on the next tick. */
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [orders, sentId, sentOpen]);
   const count = lines.reduce((total, line) => total + line.count, 0);
   const total = lines.reduce(
     (sum, line) => sum + linePrice(items.get(line.item)!, line) * line.count,
@@ -394,6 +437,31 @@ export function MenuView({
           </div>
         </>
       )}
+      {sent && (
+        <div className={'mv-sent-order ' + sent.status} role="status" aria-live="polite">
+          <span className="mv-sent-number">
+            <small>{ar ? 'طلب رقم' : 'Order'}</small>
+            <b>#{sent.number}</b>
+          </span>
+          <span className="mv-sent-copy">
+            <strong>{statusText[sent.status][lang]}</strong>
+            <bdi>{formatPrice(sent.total, lang)}</bdi>
+          </span>
+          {finalStatus(sent.status) && (
+            <button
+              type="button"
+              className="mv-sent-close"
+              aria-label={ar ? 'اقفل' : 'Close'}
+              onClick={() => {
+                if (orders) keepOrder(orders.code, null);
+                setSent(null);
+              }}
+            >
+              <MenuIcon name="close" size={18} />
+            </button>
+          )}
+        </div>
+      )}
       {ordering && count > 0 && (
         <div className="mv-list-bar">
           <button
@@ -466,6 +534,11 @@ export function MenuView({
               items={items}
               lang={lang}
               change={setLines}
+              send={orders?.send}
+              onSent={(order) => {
+                setSent(order);
+                setLines([]);
+              }}
               onConfirm={() =>
                 onEvent?.({
                   kind: 'order',

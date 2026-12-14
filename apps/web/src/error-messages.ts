@@ -35,6 +35,22 @@ const messages: Record<string, Line> = {
     'خرجت من حسابك. سجّل دخولك تاني وكمّل.',
     'You were signed out. Sign in again to continue.',
   ],
+  MENU_ORDERS_CLOSED: [
+    'المحل مش بيستقبل طلبات من المنيو دلوقتي. اطلب من الكاشير.',
+    'The shop is not taking orders from the menu right now. Order at the counter.',
+  ],
+  MENU_ORDER_CHANGED: [
+    'المنيو اتغيّر وفيه صنف في طلبك مبقاش متاح. راجع طلبك وابعته تاني.',
+    'The menu changed and an item in your order is no longer available. Check your order and send it again.',
+  ],
+  MENU_ORDER_LIMIT: [
+    'بعت طلبات كتير ورا بعض. استنى شوية أو اطلب من الكاشير.',
+    'Too many orders in a row. Wait a little or order at the counter.',
+  ],
+  MENU_ORDER_STATE: [
+    'الطلب ده اتغيّرت حالته من جهاز تاني. القايمة اتحدّثت.',
+    'This order was already updated on another device. The list is up to date now.',
+  ],
   CSRF_REJECTED: [
     'الصفحة قديمة شوية. اعمل تحديث للصفحة وكمّل.',
     'This page is out of date. Refresh it and continue.',

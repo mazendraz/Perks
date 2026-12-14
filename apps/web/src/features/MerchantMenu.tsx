@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import type { PublicMerchantMenu as PublicMenuPayload } from '../../../../packages/contracts/src/merchant-menu.js';
 import { api, ApiError } from '../api.js';
 import { MenuEditor } from './menu/MenuEditor.js';
 import { MenuView, type MenuCard } from './menu/MenuView.js';
 import { trackMenu } from './menu/menu-track.js';
+import { menuOrdering } from './menu/menu-order.js';
 
 type SavedCard = {
   id: string;
@@ -82,6 +83,9 @@ export function PublicMerchantMenu({ code }: { code: string }) {
       [root.lang, root.dir, document.title] = previous;
     };
   }, [lang, data]);
+  // A shop with ordering receives the order; one with a display menu has no order list at all.
+  const sendsOrders = data ? data.ordering !== false : false;
+  const orders = useMemo(() => (sendsOrders ? menuOrdering(code) : undefined), [code, sendsOrders]);
   const ar = lang === 'ar';
   const missing = failure === 404 || failure === 400 || failure === 422;
   const base = '/api/v1/public/menus/' + encodeURIComponent(code) + '/images/';
@@ -99,6 +103,7 @@ export function PublicMerchantMenu({ code }: { code: string }) {
           live
           onEvent={(event) => trackMenu(code, event)}
           ordering={data.ordering !== false}
+          orders={orders}
           logoUrl={
             data.merchant.logoAssetId
               ? '/api/v1/public/merchants/' +

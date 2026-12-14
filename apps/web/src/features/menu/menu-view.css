@@ -1308,3 +1308,102 @@
 .menu-view.view-only .mv-spin-copy .mv-main-button {
   display: none;
 }
+
+/* An order sent to the shop, followed live at the bottom of the menu. */
+.mv-sent-order {
+  position: sticky;
+  z-index: 5;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--m-band);
+  color: var(--m-on-band);
+  box-shadow: 0 10px 24px rgb(38 24 18 / 0.25);
+}
+.mv-list-bar + .mv-sent-order,
+.mv-sent-order + .mv-list-bar {
+  margin-block-start: 0;
+}
+.mv-sent-number {
+  display: grid;
+  justify-items: center;
+  min-width: 56px;
+  line-height: 1.1;
+}
+.mv-sent-number small {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.mv-sent-number b {
+  font-size: 24px;
+}
+.mv-sent-copy {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+}
+.mv-sent-copy strong {
+  font-size: 15px;
+}
+.mv-sent-copy bdi {
+  font-size: 13px;
+  opacity: 0.85;
+}
+.mv-sent-order.ready {
+  animation: mv-sent-pulse 1.2s ease-in-out 3;
+}
+.mv-sent-order.rejected {
+  background: #8a1f17;
+  color: #fff;
+}
+.mv-sent-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.18);
+  color: inherit;
+}
+@keyframes mv-sent-pulse {
+  50% {
+    transform: scale(1.03);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mv-sent-order.ready {
+    animation: none;
+  }
+}
+.mv-order-details {
+  display: grid;
+  gap: 10px;
+  margin-block: 12px 4px;
+}
+.mv-order-details label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--m-muted);
+}
+.mv-order-details input,
+.mv-order-details textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--m-line, rgb(0 0 0 / 0.15));
+  border-radius: 12px;
+  background: transparent;
+  color: var(--m-text, inherit);
+  font: inherit;
+  font-size: 16px;
+}
+.mv-order-problem {
+  margin: 8px 0 0;
+  color: #b3261e;
+  font-size: 14px;
+}

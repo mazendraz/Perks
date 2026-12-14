@@ -107,7 +107,7 @@ test('menu prices match the pricing sheet, alone and with each plan', async () =
   if (!menuOrdersLive) assert.match(await readFile(htmlPath, 'utf8'), /قريب/);
 });
 
-test('the menu demo is the real customer menu, and only it may be framed', async () => {
+test('the menu demo shows the illustrated menu, and only it may be framed', async () => {
   const html = await readFile(htmlPath, 'utf8');
   // srcdoc, not src: production's proxy denies framing site-wide, and a srcdoc frame has no
   // response for that header to block.
@@ -116,7 +116,8 @@ test('the menu demo is the real customer menu, and only it may be framed', async
   const offer = await readFile('apps/web/src/business/menu-offer.ts', 'utf8');
   assert.match(offer, /frame\.srcdoc = \(await response\.text\(\)\)/);
   const demo = await readFile('apps/web/src/business/menu-demo.tsx', 'utf8');
-  assert.match(demo, /import \{ MenuView \} from '\.\.\/features\/menu\/MenuView\.js'/);
+  // The landing keeps the illustrated pre-redesign menu; shops' menus use features/menu.
+  assert.match(demo, /import \{ MenuView \} from '\.\/classic-menu\/MenuView\.js'/);
   assert.match(demo, /event\.origin !== location\.origin/);
   const caddy = await readFile('deploy/Caddyfile', 'utf8');
   assert.match(caddy, /@framed_demo path \/business\/menu-demo\.html/);

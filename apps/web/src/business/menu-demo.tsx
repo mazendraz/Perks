@@ -2,15 +2,16 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import type { MerchantMenu } from '../../../../packages/contracts/src/merchant-menu.js';
-import { MenuView } from '../features/menu/MenuView.js';
-import { menuStyles, type MenuStyle } from '../features/menu/menu-theme.js';
-import { sampleImages, withSampleItems } from '../features/menu/menu-sample.js';
+import { MenuView } from './classic-menu/MenuView.js';
+import { menuStyles, type MenuStyle } from './classic-menu/menu-theme.js';
+import { sampleImages, withSampleItems } from './classic-menu/menu-sample.js';
 import './menu-demo.css';
 
 /*
- * The landing page's menu demo, framed inside its phone: the real customer menu (MenuView) with the
- * editor's sample items, so a visitor can open an item, pick its choices and build an order.
- * Nothing is sent anywhere. The landing page changes the template with a postMessage.
+ * The landing page's menu demo, framed inside its phone. It keeps the illustrated menu (wavy header,
+ * section bands, shaped photo backgrounds) from before the Dec 12 redesign, in classic-menu/, with
+ * its sample drinks; shops' own menus use features/menu. Nothing is sent anywhere.
+ * The landing page changes the template with a postMessage.
  */
 
 const brand = {
@@ -45,16 +46,13 @@ function Demo() {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
-  const menu: MerchantMenu = withSampleItems(
-    {
-      title: { ar: 'قهوة ركن', en: 'Rokn Coffee' },
-      description: { ar: '', en: '' },
-      layout: style,
-      hero: 'centered',
-      categories: [],
-    },
-    'mixed',
-  );
+  const menu: MerchantMenu = withSampleItems({
+    title: { ar: 'قهوة ركن', en: 'Rokn Coffee' },
+    description: { ar: '', en: '' },
+    layout: style,
+    hero: 'centered',
+    categories: [],
+  });
   const ar = lang === 'ar';
   return (
     <MenuView
@@ -65,7 +63,6 @@ function Demo() {
       imageUrl={(id) => sampleImages[id] ?? ''}
       logoUrl={null}
       loyalty={{ slug: 'demo', reward: ar ? 'قهوة مجانية' : 'a free coffee' }}
-      card={{ id: 'demo', left: 2, ready: false }}
       actions={
         <button
           type="button"

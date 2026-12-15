@@ -4,6 +4,8 @@ import { linePrice } from '../../apps/web/src/features/merchant-menu-format.js';
 import {
   menuOrderInput,
   menuOrderNext,
+  menuOrderPayable,
+  menuOrderSteps,
   priceMenuOrder,
 } from '../../packages/contracts/src/menu-order.js';
 import type { MenuItem, MerchantMenu } from '../../packages/contracts/src/merchant-menu.js';
@@ -107,7 +109,11 @@ test('the phone sends choices only, never prices', () => {
     menuOrderInput.safeParse({ ...base, lines: [{ ...base.lines[0], price: 1 }] }).success,
     false,
   );
-  assert.equal(menuOrderInput.safeParse({ ...base, total: 1 }).success, false);
+  // The total the customer saw travels only to be compared; the server prices the order itself
+  // (a different live total stops it, see tests/integration/menu-orders.test.ts).
+  assert.ok(menuOrderInput.safeParse({ ...base, total: 1 }).success);
+  assert.equal(menuOrderInput.safeParse({ ...base, total: 1.5 }).success, false);
+  assert.equal(menuOrderInput.safeParse({ ...base, total: -1 }).success, false);
   assert.equal(menuOrderInput.safeParse({ ...base, lines: [] }).success, false);
 });
 
@@ -115,4 +121,16 @@ test('an order moves forward only', () => {
   assert.deepEqual(menuOrderNext.new, ['accepted', 'rejected']);
   assert.deepEqual(menuOrderNext.completed, []);
   assert.ok(!menuOrderNext.ready.includes('new'));
+});
+
+test('hand-over needs the payment, and a paid order is no longer rejected', () => {
+  assert.deepEqual(menuOrderSteps({ status: 'accepted', paid: false }), ['ready', 'rejected']);
+  assert.deepEqual(menuOrderSteps({ status: 'accepted', paid: true }), ['ready', 'completed']);
+  assert.deepEqual(menuOrderSteps({ status: 'ready', paid: false }), []);
+  assert.deepEqual(menuOrderSteps({ status: 'ready', paid: true }), ['completed']);
+  assert.deepEqual(menuOrderSteps({ status: 'new', paid: true }), ['accepted']);
+  assert.equal(menuOrderPayable({ status: 'new', paid: false }), true);
+  assert.equal(menuOrderPayable({ status: 'ready', paid: true }), false);
+  assert.equal(menuOrderPayable({ status: 'rejected', paid: false }), false);
+  assert.equal(menuOrderPayable({ status: 'completed', paid: false }), false);
 });

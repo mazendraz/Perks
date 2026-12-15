@@ -94,8 +94,11 @@ async function merchantTab(page: Page, tab: string) {
   const group: Record<string, string> = {
     Team: 'Business',
     Branches: 'Business',
-    Subscription: 'Business',
-    Branding: 'Loyalty card',
+    'My plan': 'Business',
+    // Logo, colors and font live on Shop identity (shared by the card and the menu);
+    // the card template, logo style and stamps live on Card design.
+    'Shop identity': 'Business',
+    'Card design': 'Loyalty card',
     Programs: 'Loyalty card',
     'QR and NFC': 'Loyalty card',
     'Customers and segments': 'Customers',
@@ -169,7 +172,7 @@ try {
   ] as const) {
     const device = await browser.newContext({ baseURL: origin, locale });
     const page = await device.newPage();
-    await navigateTo(page, '/');
+    await navigateTo(page, '/login');
     await page.locator('input[type=email]').waitFor();
     assert.equal(await page.locator('.portal-tile').count(), 0);
     assert.equal(
@@ -658,17 +661,19 @@ try {
   ok('Custom dropdowns support keyboard navigation, selection and Escape without the browser menu');
   await merchantTab(ap, 'Team');
   await ap.locator('table').getByText(email('owner'), { exact: true }).waitFor();
-  await merchantTab(ap, 'Branding');
+  await merchantTab(ap, 'Card design');
   await choose(ap.getByLabel('Card template', { exact: true }), 'barber');
-  await ap.getByRole('button', { name: 'Publish branding', exact: true }).click();
+  await ap.getByRole('button', { name: 'Save changes', exact: true }).click();
   await ap.getByRole('alert').filter({ hasText: 'This is a preview only.' }).waitFor();
   await reloadPage(ap);
   await ap.getByRole('heading', { name: provision.merchant.name, exact: true }).waitFor();
-  await merchantTab(ap, 'Branding');
+  await merchantTab(ap, 'Card design');
   assert.equal(
     await ap.getByLabel('Card template', { exact: true }).getAttribute('data-value'),
     'aurora',
   );
+  // The owner's WhatsApp number is part of Shop identity.
+  await merchantTab(ap, 'Shop identity');
   await ap.setViewportSize({ width: 390, height: 844 });
   await ap.getByRole('button', { name: 'العربية', exact: true }).click();
   assert.ok(await ap.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -902,7 +907,8 @@ try {
   assert.ok(
     (await up.locator('.loyalty-card').getAttribute('class'))?.includes('stamp-shape-hexagon'),
   );
-  await merchantTab(op, 'Branding');
+  // Shop identity: the logo and colors, shared by the loyalty card and the menu.
+  await merchantTab(op, 'Shop identity');
   const assetsBefore = (
     await db.query('SELECT count(*)::int AS n FROM assets WHERE merchant_id=$1', [mid])
   ).rows[0].n;
@@ -927,22 +933,45 @@ try {
     assetsBefore + 1,
   );
   await reloadPage(op);
-  await merchantTab(op, 'Branding');
+  await merchantTab(op, 'Shop identity');
+  assert.ok(
+    (
+      await op.getByRole('img', { name: 'Business logo', exact: true }).getAttribute('src')
+    )?.includes(savedLogo),
+  );
+  ok(
+    'Uploading a business logo saves it immediately, recovers a lost response once and survives reload without another save',
+  );
+  await op.getByLabel('Accent HEX', { exact: true }).fill('#C0562F');
+  await op.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await op.getByRole('status').filter({ hasText: 'Shop identity saved.' }).waitFor();
+  assert.equal(
+    (
+      await (await owner.request.get('/api/v1/merchants/' + mid)).json()
+    ).merchant.accent_color.toUpperCase(),
+    '#C0562F',
+  );
+  await reloadPage(op);
+  await merchantTab(op, 'Shop identity');
+  assert.equal(
+    (await op.getByLabel('Accent HEX', { exact: true }).inputValue()).toUpperCase(),
+    '#C0562F',
+  );
+  ok('Shop identity colors save on their own tab and survive reload');
+  // Card design: template, logo style and stamps, using the logo from Shop identity.
+  await merchantTab(op, 'Card design');
   assert.ok(
     (await op.locator('.logo-style-example img').first().getAttribute('src'))?.includes(savedLogo),
   );
   await op.getByLabel('Logo size', { exact: true }).press('Home');
-  ok(
-    'Uploading a business logo saves it immediately, recovers a lost response once and survives reload without another publish',
-  );
   await choose(op.getByLabel('Card template', { exact: true }), 'barber');
   await choose(op.getByLabel('Stamp shape', { exact: true }), 'seal');
   await op.getByRole('button', { name: 'Scissors', exact: true }).click();
   await op.getByRole('button', { name: 'Framed', exact: true }).click();
-  await op.getByRole('button', { name: 'Publish branding', exact: true }).click();
-  await op.getByRole('status').filter({ hasText: 'Branding published.' }).waitFor();
+  await op.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await op.getByRole('status').filter({ hasText: 'Card design saved.' }).waitFor();
   await reloadPage(op);
-  await merchantTab(op, 'Branding');
+  await merchantTab(op, 'Card design');
   assert.equal(
     await op.getByLabel('Stamp shape', { exact: true }).getAttribute('data-value'),
     'seal',

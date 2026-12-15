@@ -31,6 +31,19 @@ export const menuOrderInput = z
     /** Table number or name, as the customer typed it. */
     label: z.string().trim().max(40).optional(),
     note: z.string().trim().max(200).optional(),
+    /** The branch from the menu QR; may be left out when the shop has one active branch. */
+    branch: z.uuid().optional(),
+    /** The total the customer saw, in piasters. A different live total stops the order. */
+    total: z.number().int().min(0).max(100_000_000).optional(),
+    /** The phone's position, asked for at send time only when the branch has a map position. */
+    location: z
+      .object({
+        latitude: z.number().min(-90).max(90),
+        longitude: z.number().min(-180).max(180),
+        accuracy: z.number().positive().max(100000),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type MenuOrderInput = z.infer<typeof menuOrderInput>;
@@ -57,12 +70,20 @@ export type PublicMenuOrder = {
   total: number;
   createdAt: string;
   updatedAt: string;
+  /** The branch the order went to; null for orders sent before orders had a branch. */
+  branchName: string | null;
+  /** The shop recorded the payment. */
+  paid: boolean;
+  /** A loyalty stamp was added for this order. */
+  stamped: boolean;
 };
 /** The order on the cashier's and owner's screen. */
 export type StaffMenuOrder = PublicMenuOrder & {
   lines: MenuOrderLine[];
   label: string | null;
   note: string | null;
+  branchId: string | null;
+  paidAt: string | null;
 };
 /** The steps a cashier may take from each status. */
 export const menuOrderNext: Record<MenuOrderStatus, MenuOrderStatus[]> = {
@@ -72,6 +93,22 @@ export const menuOrderNext: Record<MenuOrderStatus, MenuOrderStatus[]> = {
   completed: [],
   rejected: [],
 };
+/**
+ * The steps open to the cashier for this order: handing over needs the payment first, and a paid
+ * order is no longer rejected (a refund is handled at the till, outside the app).
+ */
+export function menuOrderSteps(order: {
+  status: MenuOrderStatus;
+  paid: boolean;
+}): MenuOrderStatus[] {
+  return menuOrderNext[order.status].filter((next) =>
+    next === 'completed' ? order.paid : next === 'rejected' ? !order.paid : true,
+  );
+}
+/** Payment can be recorded while the order is open. */
+export const menuOrderPayable = (order: { status: MenuOrderStatus; paid: boolean }) =>
+  !order.paid &&
+  (order.status === 'new' || order.status === 'accepted' || order.status === 'ready');
 
 /**
  * The order priced from the live menu, or null when any line no longer fits it (an item taken

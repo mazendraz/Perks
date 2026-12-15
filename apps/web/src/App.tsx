@@ -79,9 +79,30 @@ import { MerchantOnboarding } from './features/MerchantOnboarding.js';
 import { StaffGuide } from './guide/StaffGuide.js';
 import { ADD_SHOP_PATH, MerchantSignup } from './features/MerchantSignup.js';
 import { OnboardingPayments } from './features/OnboardingPayments.js';
+import { NotFound } from './features/NotFound.js';
 const PublicMerchantMenu = lazy(() =>
   import('./features/MerchantMenu.js').then((m) => ({ default: m.PublicMerchantMenu })),
 );
+
+// The first part of every address the app answers; anything else is a page that does not exist.
+const appSections = new Set([
+  '',
+  'app',
+  'login',
+  'portals',
+  'invite',
+  'reset-password',
+  'onboarding',
+  'merchant',
+  'cashier',
+  'platform',
+  'customer',
+  'join',
+  'p',
+  'r',
+  'privacy',
+  'terms',
+]);
 
 export function App() {
   const path = useRoute();
@@ -92,6 +113,9 @@ export function App() {
         <PublicMerchantMenu key={menuCode} code={menuCode} />
       </Suspense>
     );
+  // A damaged menu QR is a customer's problem to solve by scanning again, not a staff sign-in.
+  if (path === '/menu' || path.startsWith('/menu/')) return <NotFound kind="menu" />;
+  if (!appSections.has(path.split('/')[1] ?? '')) return <NotFound kind="page" />;
   return <PortalApp />;
 }
 

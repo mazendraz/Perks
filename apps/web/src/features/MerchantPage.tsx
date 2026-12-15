@@ -133,6 +133,16 @@ interface Metrics {
   returningCustomers: number;
   returnRate: number;
 }
+// Sections only the owner opens; a manager or cashier never sees them, even from a link.
+const ownerOnlyTabs: readonly string[] = [
+  'messages',
+  'menu',
+  'identity',
+  'brand',
+  'team',
+  'subscription',
+  'support',
+];
 const ownerTabs = [
   'overview',
   'customers',
@@ -234,7 +244,19 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     : hasMenu
       ? []
       : ['menu'];
-  const tab = !hidden.includes(urlTab) ? urlTab : 'overview';
+  // One rule for the menu and for a typed or shared link: the shop's services and the role.
+  const allowedTab = (key: string) =>
+    !hidden.includes(key) && (grant.role === 'owner' || !ownerOnlyTabs.includes(key));
+  const tab = allowedTab(urlTab) ? urlTab : 'overview';
+  // A link to a section this account cannot open lands on the overview and says why.
+  const [refusedTab, setRefusedTab] = useState(false);
+  useEffect(() => {
+    if (urlTab === tab) return;
+    setRefusedTab(true);
+    const url = new URL(location.href);
+    url.searchParams.delete('tab');
+    history.replaceState(history.state, '', url);
+  }, [urlTab, tab]);
   const base = '/merchants/' + grant.merchant_id;
   const owner = grant.role === 'owner';
   // Read once for the checklist and the menu panel on the overview.
@@ -528,22 +550,18 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
     ['overview', ar ? 'الرئيسية' : 'Overview'],
     ['customers', ar ? 'العملاء والشرائح' : 'Customers and segments'],
     ['outreach', ar ? 'تواصل واتساب' : 'WhatsApp contact'],
-    ...(grant.role === 'owner' ? [['messages', ar ? 'رسايل Wallet' : 'Wallet messages']] : []),
+    ['messages', ar ? 'رسايل Wallet' : 'Wallet messages'],
     ['materials', ar ? 'QR وNFC' : 'QR and NFC'],
     ['programs', ar ? 'البرامج' : 'Programs'],
     ['branches', ar ? 'الفروع' : 'Branches'],
-    ...(grant.role === 'owner'
-      ? [
-          ['menu', ar ? 'المنيو الرقمي' : 'Digital menu'],
-          ['identity', ar ? 'هوية المحل' : 'Shop identity'],
-          ['brand', ar ? 'تصميم الكارت' : 'Card design'],
-          ['team', ar ? 'الفريق' : 'Team'],
-          ['subscription', ar ? 'باقتي' : 'My plan'],
-          ['support', ar ? 'الدعم' : 'Support'],
-        ]
-      : []),
+    ['menu', ar ? 'المنيو الرقمي' : 'Digital menu'],
+    ['identity', ar ? 'هوية المحل' : 'Shop identity'],
+    ['brand', ar ? 'تصميم الكارت' : 'Card design'],
+    ['team', ar ? 'الفريق' : 'Team'],
+    ['subscription', ar ? 'باقتي' : 'My plan'],
+    ['support', ar ? 'الدعم' : 'Support'],
     ['operations', ar ? 'العمليات' : 'Transactions'],
-  ].filter(([key]) => !hidden.includes(key!));
+  ].filter(([key]) => allowedTab(key!));
   const tabIcons: Record<string, string> = {
     overview: 'chart',
     customers: 'people',
@@ -620,7 +638,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
           lang={lang}
           kind="billing"
           merchantId={grant.merchant_id}
-          onOpen={tab === 'subscription' ? undefined : () => setTab('subscription')}
+          onOpen={!owner || tab === 'subscription' ? undefined : () => setTab('subscription')}
         />
       )}
       <nav
@@ -650,6 +668,16 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                 <ActionLabel icon={tabIcons[k!] || 'cards'}>{l}</ActionLabel>
               </button>
             ))}
+        </div>
+      )}
+      {refusedTab && (
+        <div className="notice" role="status">
+          {ar
+            ? 'القسم اللي في الرابط مش متاح لحسابك، فرجعناك للرئيسية.'
+            : 'The section in that link is not available to your account, so you are on the overview.'}
+          <button className="text-button" onClick={() => setRefusedTab(false)}>
+            {ar ? 'إغلاق' : 'Close'}
+          </button>
         </div>
       )}
       {error && (
@@ -1030,7 +1058,11 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
           </>
         )}
         {tab === 'branches' && (
-          <Branches grant={grant} lang={lang} onOpenPlan={() => setTab('subscription')} />
+          <Branches
+            grant={grant}
+            lang={lang}
+            onOpenPlan={owner ? () => setTab('subscription') : undefined}
+          />
         )}
         {tab === 'team' && (
           <section className="panel">
@@ -1460,11 +1492,15 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                           ? ar
                             ? 'ختم ترحيب'
                             : 'Welcome stamp'
-                          : t.type === 'redeem'
+                          : t.source === 'order'
                             ? ar
-                              ? 'مكافأة اتصرفت'
-                              : 'Reward redeemed'
-                            : transactionTypeLabel(t.type, lang)}
+                              ? 'ختم طلب منيو'
+                              : 'Menu order stamp'
+                            : t.type === 'redeem'
+                              ? ar
+                                ? 'مكافأة اتصرفت'
+                                : 'Reward redeemed'
+                              : transactionTypeLabel(t.type, lang)}
                       </td>
                       <td data-label={ar ? 'الكمية' : 'Quantity'}>
                         {t.type === 'redeem' ? '—' : t.quantity}
@@ -1472,7 +1508,9 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                       <td data-label={ar ? 'الكاشير' : 'Cashier'}>
                         {t.staff_name ? (
                           <bdi>{t.staff_name}</bdi>
-                        ) : t.source === 'welcome' || t.source === 'auto' ? (
+                        ) : t.source === 'welcome' ||
+                          t.source === 'auto' ||
+                          t.source === 'order' ? (
                           ar ? (
                             'تلقائي'
                           ) : (

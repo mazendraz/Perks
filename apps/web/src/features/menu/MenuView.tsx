@@ -19,12 +19,14 @@ import {
   searchKey,
   type ListLine,
 } from '../merchant-menu-format.js';
-import { CustomerList } from './CustomerList.js';
+import { errorText } from '../../api.js';
+import { CustomerList, type OrderBranch } from './CustomerList.js';
 import type { MenuEvent } from './menu-track.js';
 import {
   finalStatus,
   keepOrder,
   savedOrder,
+  stampRefusal,
   statusText,
   type MenuOrdering,
   type SentOrder,
@@ -72,6 +74,10 @@ export function MenuView({
   onEvent,
   ordering = true,
   orders,
+  branches,
+  branch,
+  chooseBranch,
+  onStale,
 }: {
   menu: MerchantMenu;
   lang: Language;
@@ -93,6 +99,12 @@ export function MenuView({
   ordering?: boolean;
   /** The live menu of a shop that takes orders: the order is sent to the shop and followed here. */
   orders?: MenuOrdering;
+  /** Where the order goes: the branch from the QR, or the customer's pick among these. */
+  branches?: OrderBranch[];
+  branch?: string;
+  chooseBranch?: (id: string) => void;
+  /** The menu changed under an order being sent: load it again. */
+  onStale?: () => void;
 }) {
   const ar = lang === 'ar';
   const style = menuStyle(menu.layout);
@@ -140,6 +152,10 @@ export function MenuView({
   );
   const sentId = sent?.id;
   const sentOpen = !!sent && !finalStatus(sent.status);
+  // When the last good answer came, and whether the latest check failed.
+  const [checkedAt, setCheckedAt] = useState<number>();
+  const [checkFailed, setCheckFailed] = useState(false);
+  const [checkRun, checkAgain] = useState(0);
   // Follow the sent order while it is open: every few seconds while the page is in view.
   useEffect(() => {
     if (!orders || !sent || !sentOpen) return;
@@ -149,24 +165,81 @@ export function MenuView({
       try {
         const now = await orders.status(sent);
         if (!active) return;
+        setCheckedAt(Date.now());
+        setCheckFailed(false);
         setSent((current) => {
-          if (!current || current.id !== now.id || current.status === now.status) return current;
-          const next = { ...current, status: now.status };
+          if (
+            !current ||
+            current.id !== now.id ||
+            (current.status === now.status &&
+              current.paid === now.paid &&
+              current.stamped === now.stamped)
+          )
+            return current;
+          const next = {
+            ...current,
+            status: now.status,
+            paid: now.paid,
+            stamped: now.stamped,
+            branchName: now.branchName ?? current.branchName,
+          };
           keepOrder(orders.code, next);
-          if (now.status === 'ready') navigator.vibrate?.([120, 80, 120]);
+          if (now.status === 'ready' && current.status !== 'ready')
+            navigator.vibrate?.([120, 80, 120]);
           return next;
         });
       } catch {
-        /* A missed check is tried again on the next tick. */
+        // Shown on the order as "not updated"; the next tick tries again.
+        if (active) setCheckFailed(true);
       }
     };
     void check();
     const timer = window.setInterval(() => void check(), 5000);
+    const back = () => void check();
+    window.addEventListener('online', back);
+    document.addEventListener('visibilitychange', back);
     return () => {
       active = false;
       window.clearInterval(timer);
+      window.removeEventListener('online', back);
+      document.removeEventListener('visibilitychange', back);
     };
-  }, [orders, sentId, sentOpen]);
+  }, [orders, sentId, sentOpen, checkRun]);
+  const [stamping, setStamping] = useState(false);
+  const [stampNote, setStampNote] = useState('');
+  const addStamp = async () => {
+    if (!orders || !sent || !card || stamping) return;
+    setStamping(true);
+    setStampNote('');
+    try {
+      const result = await orders.stamp(sent, card.id);
+      if (result.outcome === 'awarded') {
+        const next = { ...sent, stamped: true };
+        keepOrder(orders.code, next);
+        setSent(next);
+        setStampNote(
+          result.rewardEarned
+            ? ar
+              ? 'الختم اتضاف، وكسبت مكافأة! افتح كارتك.'
+              : 'Stamp added, and you earned a reward! Open your card.'
+            : ar
+              ? 'الختم اتضاف على كارتك.'
+              : 'The stamp was added to your card.',
+        );
+      } else {
+        if (result.reason === 'already_stamped') {
+          const next = { ...sent, stamped: true };
+          keepOrder(orders.code, next);
+          setSent(next);
+        }
+        setStampNote(stampRefusal(result.reason, ar));
+      }
+    } catch (error) {
+      setStampNote(errorText(error, lang));
+    } finally {
+      setStamping(false);
+    }
+  };
   const count = lines.reduce((total, line) => total + line.count, 0);
   const total = lines.reduce(
     (sum, line) => sum + linePrice(items.get(line.item)!, line) * line.count,
@@ -454,7 +527,42 @@ export function MenuView({
           </span>
           <span className="mv-sent-copy">
             <strong>{statusText[sent.status][lang]}</strong>
-            <bdi>{formatPrice(sent.total, lang)}</bdi>
+            <bdi>
+              {formatPrice(sent.total, lang)}
+              {sent.paid ? (ar ? ' · اتدفع' : ' · Paid') : ''}
+              {sent.branchName ? ' · ' + sent.branchName : ''}
+            </bdi>
+            {sentOpen && checkFailed && (
+              <small className="mv-sent-stale" role="alert">
+                {ar ? 'مش قادرين نحدّث حالة الطلب' : 'Could not update the order'}
+                {checkedAt
+                  ? (ar ? '، آخر تحديث ' : ', last updated ') +
+                    new Date(checkedAt).toLocaleTimeString(ar ? 'ar-EG' : 'en-GB', {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })
+                  : ''}{' '}
+                <button
+                  type="button"
+                  className="mv-sent-retry"
+                  onClick={() => checkAgain((n) => n + 1)}
+                >
+                  {ar ? 'حاول تاني' : 'Try again'}
+                </button>
+              </small>
+            )}
+            {sent.paid && !sent.stamped && card && orders && (
+              <button
+                type="button"
+                className="mv-sent-stamp"
+                disabled={stamping}
+                aria-busy={stamping}
+                onClick={() => void addStamp()}
+              >
+                {ar ? 'ضيف ختم الطلب ده على كارتي' : 'Add this order’s stamp to my card'}
+              </button>
+            )}
+            {stampNote && <small className="mv-sent-note">{stampNote}</small>}
           </span>
           {finalStatus(sent.status) && (
             <button
@@ -544,6 +652,10 @@ export function MenuView({
               lang={lang}
               change={setLines}
               send={orders?.send}
+              branches={branches}
+              branch={branch}
+              chooseBranch={chooseBranch}
+              onStale={onStale}
               onSent={(order) => {
                 setSent(order);
                 setLines([]);

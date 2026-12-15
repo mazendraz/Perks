@@ -389,8 +389,22 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
     { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const { code } = publicParams.parse(req.params);
+      // A branch's own QR: orders sent from it go to that branch.
+      const { branch } = z.object({ branch: z.uuid().optional() }).parse(req.query);
       await published(code);
-      const image = await QRCode.toBuffer(config.PUBLIC_APP_ORIGIN + '/menu/' + code, {
+      if (branch)
+        requireCondition(
+          (await pools.pool.query('SELECT menu_order_branch($1,$2) AS value', [code, branch]))
+            .rows[0]?.value,
+          'NOT_FOUND',
+          404,
+        );
+      const link =
+        config.PUBLIC_APP_ORIGIN +
+        '/menu/' +
+        code +
+        (branch ? '?b=' + encodeURIComponent(branch) : '');
+      const image = await QRCode.toBuffer(link, {
         width: 768,
         margin: 4,
       });

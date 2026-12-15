@@ -10,7 +10,10 @@ import {
 } from '../merchant-menu-format.js';
 import { MenuIcon } from './menu-art.js';
 import type { MenuOrdering, SentOrder } from './menu-order.js';
-import { errorText } from '../../api.js';
+import { ApiError, errorText } from '../../api.js';
+
+/** A branch the order can go to, as the live menu lists it. */
+export type OrderBranch = { id: string; name: string; located: boolean };
 
 export const tagNames: Record<MenuTag, { ar: string; en: string }> = {
   best: { ar: 'الأكتر طلبًا', en: 'Best seller' },
@@ -68,6 +71,10 @@ export function CustomerList({
   onConfirm,
   send,
   onSent,
+  branches = [],
+  branch,
+  chooseBranch,
+  onStale,
 }: {
   lines: ListLine[];
   items: Map<string, MenuItem>;
@@ -80,6 +87,12 @@ export function CustomerList({
   /** The shop takes orders from the menu: confirming sends the order instead of showing it. */
   send?: MenuOrdering['send'];
   onSent?: (order: SentOrder) => void;
+  /** The shop's open branches; with several and no branch from the QR, the customer picks one. */
+  branches?: OrderBranch[];
+  branch?: string;
+  chooseBranch?: (id: string) => void;
+  /** The menu changed under the order (a price or an item): load it again before a new yes. */
+  onStale?: () => void;
 }) {
   const ar = lang === 'ar';
   const [confirmed, setConfirmed] = useState<Date>();
@@ -89,20 +102,39 @@ export function CustomerList({
   const [problem, setProblem] = useState('');
   const sendOrder = async () => {
     if (!send || busy) return;
+    if (!target) {
+      setProblem(errorText(new ApiError('MENU_ORDER_BRANCH_REQUIRED', 422), lang));
+      return;
+    }
     setBusy(true);
     setProblem('');
     try {
-      const order = await send(lines, { label, note });
+      const order = await send(lines, {
+        label,
+        note,
+        total: sum,
+        branch: target.id,
+        located: target.located,
+      });
       onConfirm?.();
       onSent?.(order);
     } catch (error) {
       setProblem(errorText(error, lang));
+      if (
+        error instanceof ApiError &&
+        (error.code === 'MENU_ORDER_PRICE_CHANGED' || error.code === 'MENU_ORDER_CHANGED')
+      )
+        onStale?.();
     } finally {
       setBusy(false);
     }
   };
   const sum = total(lines, items);
   const count = lines.reduce((all, line) => all + line.count, 0);
+  // The branch from the QR, or the only one; otherwise the customer's own pick.
+  const target =
+    branches.find((entry) => entry.id === branch) ??
+    (branches.length === 1 ? branches[0] : undefined);
   if (confirmed)
     return (
       <div className="mv-dialog-copy mv-receipt">
@@ -199,6 +231,32 @@ export function CustomerList({
       </p>
       {send && (
         <div className="mv-order-details">
+          {branches.length > 1 && (
+            <label>
+              <span>{ar ? 'إنت في أنهي فرع؟' : 'Which branch are you at?'}</span>
+              <select
+                value={target?.id ?? ''}
+                required
+                onChange={(event) => chooseBranch?.(event.target.value)}
+              >
+                <option value="" disabled>
+                  {ar ? 'اختار الفرع' : 'Choose the branch'}
+                </option>
+                {branches.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {target?.located && (
+            <p className="mv-order-hint">
+              {ar
+                ? 'هنطلب موقعك مرة واحدة وإنت بتبعت، عشان نتأكد إنك في الفرع.'
+                : 'We ask for your location once when you send, to confirm you are at the branch.'}
+            </p>
+          )}
           <label>
             <span>
               {ar ? 'رقم الترابيزة أو اسمك (اختياري)' : 'Table number or your name (optional)'}

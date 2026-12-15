@@ -164,6 +164,22 @@ export function MenuEditor({
   const [photoNote, setPhotoNote] = useState('');
   const [otherNames, setOtherNames] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState(false);
+  // A shop with several branches prints one menu QR per branch, so each order reaches its branch.
+  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (draft || !merchantId) return;
+    let active = true;
+    void api<{ branches: { id: string; name: string; status: string }[] }>(
+      '/merchants/' + merchantId + '/branches',
+    )
+      .then((r) => {
+        if (active) setBranches(r.branches.filter((b) => b.status === 'active'));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [merchantId, draft]);
   // Phones reorder one category at a time: its rows swap price and switch for ↑ ↓.
   const [reordering, setReordering] = useState<string>();
   const dragging = useRef<{ kind: 'item' | 'category'; id: string } | null>(null);
@@ -1513,10 +1529,39 @@ export function MenuEditor({
             <a className="secondary small" href={state.publicUrl} target="_blank" rel="noreferrer">
               {ar ? 'افتح المنيو' : 'Open menu'}
             </a>
-            <a className="secondary small" href={qrPath} download="perks-menu-qr.png">
-              {ar ? 'نزّل الـQR' : 'Download QR'}
-            </a>
+            {branches.length <= 1 && (
+              <a
+                className="secondary small"
+                href={qrPath + (branches[0] ? '?branch=' + branches[0].id : '')}
+                download="perks-menu-qr.png"
+              >
+                {ar ? 'نزّل الـQR' : 'Download QR'}
+              </a>
+            )}
           </div>
+          {branches.length > 1 && (
+            <div className="me-branch-qr">
+              <p className="muted">
+                {ar
+                  ? 'حط في كل فرع الـQR بتاعه، عشان الطلب يوصل للفرع الصح.'
+                  : 'Put each branch’s own QR in that branch, so orders reach the right branch.'}
+              </p>
+              <div className="me-toolbar">
+                {branches.map((branch) => (
+                  <a
+                    key={branch.id}
+                    className="secondary small"
+                    href={qrPath + '?branch=' + branch.id}
+                    download={
+                      'perks-menu-qr-' + branch.name.replace(/[^\p{L}\p{N}]+/gu, '-') + '.png'
+                    }
+                  >
+                    {(ar ? 'QR فرع ' : 'QR for ') + branch.name}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
           {!readOnly && (
             <div className="me-unpublish">
               {confirmUnpublish ? (

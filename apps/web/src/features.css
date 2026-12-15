@@ -3352,3 +3352,42 @@ input[inputmode='numeric'] {
   flex-wrap: wrap;
   gap: 8px;
 }
+.menu-orders-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 10px;
+  font-size: 13px;
+  color: var(--muted, #6b6b6b);
+}
+.menu-orders-sync.failing {
+  color: var(--danger, #a1261b);
+  font-weight: 600;
+}
+.menu-order-payment {
+  margin: 6px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--danger, #a1261b);
+}
+.menu-order-payment.paid {
+  color: var(--success, #1f7a46);
+}
+.not-found {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+}
+.not-found .panel {
+  max-width: 440px;
+  text-align: center;
+}
+.not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
+}

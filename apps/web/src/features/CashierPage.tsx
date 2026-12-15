@@ -136,12 +136,12 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
       )}
       {menuOnly ? (
         <div className="action-stack">
-          <MenuOrders merchantId={grant.merchant_id} lang={lang} />
+          <MenuOrders merchantId={grant.merchant_id} lang={lang} branch={branch} />
           <MenuGlance merchantId={grant.merchant_id} lang={lang} view="cashier" />
         </div>
       ) : (
         <div className="action-stack">
-          {hasMenu && <MenuOrders merchantId={grant.merchant_id} lang={lang} />}
+          {hasMenu && <MenuOrders merchantId={grant.merchant_id} lang={lang} branch={branch} />}
           <CashierRedeemQueue
             grant={grant}
             branch={branch}

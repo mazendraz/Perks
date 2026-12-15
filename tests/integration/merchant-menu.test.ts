@@ -55,8 +55,10 @@ let owner: Headers, other: Headers, cashier: Headers, admin: Headers;
 before(async () => {
   await db.connect();
   await seed(db);
-  // Earlier test files in a full run leave a logo behind.
+  // Earlier test files in a full run leave a logo and a published menu behind; this file
+  // starts from a shop that never made a menu, whatever ran before it.
   await db.query('UPDATE merchants SET logo_asset_id=NULL WHERE id=$1', [ids.merchantA]);
+  await db.query('DELETE FROM merchant_menus WHERE merchant_id=$1', [ids.merchantA]);
   await app.ready();
   owner = await login(app, 'owner@bunn.test');
   other = await login(app, 'owner@lamsa.test');

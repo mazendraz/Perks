@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import type { PublicMerchantMenu as PublicMenuPayload } from '../../../../packages/contracts/src/merchant-menu.js';
 import { api, ApiError } from '../api.js';
@@ -25,6 +25,26 @@ export function PublicMerchantMenu({ code }: { code: string }) {
   const [card, setCard] = useState<MenuCard>();
   const [failure, setFailure] = useState<number>();
   const [attempt, retry] = useState(0);
+  const tracked = useRef(false);
+  // The branch printed on the QR (?b=), or the one the customer picked on this phone.
+  const branchKey = 'perks.menu-branch.' + code;
+  const [branch, setBranch] = useState<string | undefined>(() => {
+    const fromQr = new URLSearchParams(location.search).get('b');
+    if (fromQr) return fromQr;
+    try {
+      return sessionStorage.getItem(branchKey) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const chooseBranch = (id: string) => {
+    setBranch(id);
+    try {
+      sessionStorage.setItem(branchKey, id);
+    } catch {
+      /* Private mode: kept until the page reloads. */
+    }
+  };
   useEffect(() => {
     let active = true;
     void api<PublicMenuPayload>(
@@ -35,7 +55,9 @@ export function PublicMerchantMenu({ code }: { code: string }) {
       .then((result) => {
         if (!active) return;
         setData(result);
-        trackMenu(code, { kind: 'open' });
+        // One visit, however often the menu is loaded again while open.
+        if (!tracked.current) trackMenu(code, { kind: 'open' });
+        tracked.current = true;
       })
       .catch((error: unknown) => {
         if (active) setFailure(error instanceof ApiError ? error.status : 500);
@@ -104,6 +126,11 @@ export function PublicMerchantMenu({ code }: { code: string }) {
           onEvent={(event) => trackMenu(code, event)}
           ordering={data.ordering !== false}
           orders={orders}
+          branches={data.branches}
+          branch={branch}
+          chooseBranch={chooseBranch}
+          // The order met a changed menu: load the live one again (the order list keeps its lines).
+          onStale={() => retry((n) => n + 1)}
           logoUrl={
             data.merchant.logoAssetId
               ? '/api/v1/public/merchants/' +

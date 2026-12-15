@@ -47,6 +47,38 @@ const messages: Record<string, Line> = {
     'بعت طلبات كتير ورا بعض. استنى شوية أو اطلب من الكاشير.',
     'Too many orders in a row. Wait a little or order at the counter.',
   ],
+  MENU_ORDER_PRICE_CHANGED: [
+    'الأسعار اتغيّرت من وقت ما فتحت المنيو. راجع المجموع الجديد وابعت الطلب تاني.',
+    'Prices changed since you opened the menu. Check the new total and send the order again.',
+  ],
+  MENU_ORDER_BRANCH_REQUIRED: [
+    'اختار الفرع اللي إنت فيه قبل ما تبعت الطلب.',
+    'Choose the branch you are at before sending the order.',
+  ],
+  MENU_ORDER_BRANCH_UNAVAILABLE: [
+    'الفرع ده مش بيستقبل طلبات دلوقتي. امسح QR المنيو اللي في الفرع تاني أو اطلب من الكاشير.',
+    'This branch is not taking orders right now. Scan the menu QR in the branch again or order at the counter.',
+  ],
+  MENU_ORDER_LOCATION_REQUIRED: [
+    'محتاجين نتأكد إنك في الفرع. اسمح بالموقع وابعت الطلب تاني، أو اطلب من الكاشير.',
+    'We need to confirm you are at the branch. Allow location and send again, or order at the counter.',
+  ],
+  MENU_ORDER_LOCATION_INACCURATE: [
+    'الموقع مش دقيق كفاية. اقرب من شباك أو شغّل GPS وابعت تاني، أو اطلب من الكاشير.',
+    'Your location is not accurate enough. Move near a window or turn on GPS and send again, or order at the counter.',
+  ],
+  MENU_ORDER_OUTSIDE_BRANCH: [
+    'شكلك مش في الفرع. الطلب من المنيو بيتبعت من جوه الفرع بس.',
+    'You do not seem to be at the branch. Menu orders are sent from inside the branch only.',
+  ],
+  MENU_ORDER_NOT_PAID: [
+    'سجّل الدفع الأول، وبعدين سلّم الطلب.',
+    'Record the payment first, then hand the order over.',
+  ],
+  MENU_ORDER_PAID: [
+    'الطلب ده اتدفع، فمينفعش يترفض من هنا.',
+    'This order was paid, so it can no longer be rejected here.',
+  ],
   MENU_ORDER_STATE: [
     'الطلب ده اتغيّرت حالته من جهاز تاني. القايمة اتحدّثت.',
     'This order was already updated on another device. The list is up to date now.',

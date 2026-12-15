@@ -5,7 +5,7 @@ import type {
   MenuOrderStatus,
   StaffMenuOrder,
 } from '../../../../packages/contracts/src/menu-order.js';
-import { menuOrderNext } from '../../../../packages/contracts/src/menu-order.js';
+import { menuOrderPayable, menuOrderSteps } from '../../../../packages/contracts/src/menu-order.js';
 import type { MenuSummary } from '../../../../packages/contracts/src/merchant-menu.js';
 import { api, ApiError, errorText } from '../api.js';
 import { intlLocale } from '../locale.js';
@@ -25,8 +25,17 @@ const actionLabel: Record<MenuOrderStatus, [string, string]> = {
   completed: ['اتسلّم', 'Handed over'],
   rejected: ['ارفض', 'Reject'],
 };
-const open = (status: MenuOrderStatus) =>
-  status === 'new' || status === 'accepted' || status === 'ready';
+const POLL_MS = 4000;
+// The menu's own switch (published, takes orders) changes rarely: checked now and then.
+const SUMMARY_MS = 60_000;
+
+type OrdersPage = {
+  orders: StaffMenuOrder[];
+  openCount: number;
+  finished: StaffMenuOrder[];
+  moreFinished: boolean;
+  at: string;
+};
 
 /** A short tone for a new order; silent where the browser does not allow sound yet. */
 function ring() {
@@ -54,72 +63,104 @@ function ring() {
 
 /**
  * Orders customers sent from the shop's menu, for the cashier and the shop's team: a new order
- * rings, and each moves along with one tap (accept, ready, handed over, or reject).
+ * rings; each is accepted, prepared, paid and handed over (or rejected before payment). The
+ * screen always says when it last heard from the server, and keeps retrying on its own.
+ * `branch` limits the list to the cashier's chosen branch; the owner sees every branch.
  */
-export function MenuOrders({ merchantId, lang }: { merchantId: string; lang: Language }) {
+export function MenuOrders({
+  merchantId,
+  lang,
+  branch,
+}: {
+  merchantId: string;
+  lang: Language;
+  branch?: string;
+}) {
   const ar = lang === 'ar';
-  const [orders, setOrders] = useState<StaffMenuOrder[] | null>(null),
+  const [page, setPage] = useState<OrdersPage | null>(null),
+    [older, setOlder] = useState<StaffMenuOrder[]>([]),
+    [moreOlder, setMoreOlder] = useState(false),
     [error, setError] = useState(''),
+    [failing, setFailing] = useState(false),
     [busy, setBusy] = useState<string>(),
     [showDone, setShowDone] = useState(false);
-  // Only a shop whose live menu takes orders gets the panel.
-  const [enabled, setEnabled] = useState(false);
+  // Whether the live menu takes orders: null until known. Open orders are shown either way.
+  const [ordering, setOrdering] = useState<boolean | null>(null);
+  const [retryRun, retryNow] = useState(0);
   const seen = useRef<Set<string> | null>(null);
   const generation = useRef(0);
   const load = async () => {
     const mine = ++generation.current;
     try {
-      const r = await api<{ orders: StaffMenuOrder[] }>(
-        '/merchants/' + merchantId + '/menu-orders',
-      );
+      const r = await api<OrdersPage>('/merchants/' + merchantId + '/menu-orders');
       if (mine !== generation.current) return;
       const fresh = r.orders.filter((o) => o.status === 'new' && !seen.current?.has(o.id));
       // The first load only learns what is there; later loads ring for orders that arrived since.
       if (seen.current && fresh.length) ring();
       seen.current = new Set(r.orders.map((o) => o.id));
-      setOrders(r.orders);
-      setError('');
+      setPage(r);
+      setFailing(false);
     } catch (e) {
-      if (mine === generation.current) setError(errorText(e, lang));
+      if (mine === generation.current) {
+        setFailing(true);
+        setError(errorText(e, lang));
+      }
+    }
+  };
+  const loadSummary = async () => {
+    try {
+      const summary = await api<MenuSummary>('/merchants/' + merchantId + '/menu/summary');
+      setOrdering(summary.published && summary.ordering);
+    } catch {
+      /* Unknown for now: the orders list itself still loads and says if it cannot. */
     }
   };
   useEffect(() => {
     let active = true;
-    void api<MenuSummary>('/merchants/' + merchantId + '/menu/summary')
-      .then((summary) => {
-        if (active) setEnabled(summary.published && summary.ordering);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [merchantId]);
-  useEffect(() => {
-    if (!enabled) return;
+    void loadSummary();
+    const summaryTimer = window.setInterval(() => {
+      if (active && !document.hidden) void loadSummary();
+    }, SUMMARY_MS);
     void load();
     const timer = window.setInterval(() => {
       if (!document.hidden) void load();
-    }, 4000);
+    }, POLL_MS);
     const back = () => {
       if (!document.hidden) void load();
     };
     document.addEventListener('visibilitychange', back);
+    window.addEventListener('online', back);
     return () => {
+      active = false;
       generation.current++;
       window.clearInterval(timer);
+      window.clearInterval(summaryTimer);
       document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('online', back);
     };
-  }, [merchantId, enabled]);
-  const move = async (order: StaffMenuOrder, status: MenuOrderStatus) => {
-    setBusy(order.id + status);
+  }, [merchantId, retryRun]);
+  const replace = (updated: StaffMenuOrder) => {
+    generation.current++;
+    setPage((current) =>
+      current
+        ? { ...current, orders: current.orders.map((o) => (o.id === updated.id ? updated : o)) }
+        : current,
+    );
+    void load();
+  };
+  const act = async (order: StaffMenuOrder, what: MenuOrderStatus | 'paid') => {
+    setBusy(order.id + what);
     setError('');
     try {
       const updated = await api<StaffMenuOrder>(
-        '/merchants/' + merchantId + '/menu-orders/' + order.id + '/status',
-        { method: 'POST', body: { status } },
+        '/merchants/' +
+          merchantId +
+          '/menu-orders/' +
+          order.id +
+          (what === 'paid' ? '/payment' : '/status'),
+        what === 'paid' ? { method: 'POST', body: {} } : { method: 'POST', body: { status: what } },
       );
-      generation.current++;
-      setOrders((list) => list?.map((o) => (o.id === updated.id ? updated : o)) ?? null);
+      replace(updated);
     } catch (e) {
       setError(errorText(e, lang));
       if (e instanceof ApiError && e.status === 409) void load();
@@ -127,78 +168,156 @@ export function MenuOrders({ merchantId, lang }: { merchantId: string; lang: Lan
       setBusy(undefined);
     }
   };
-  if (!enabled || !orders) return null;
-  const active = orders.filter((o) => open(o.status));
-  const done = orders.filter((o) => !open(o.status));
+  const loadOlder = async () => {
+    const all = [...(page?.finished ?? []), ...older];
+    const last = all[all.length - 1];
+    if (!last) return;
+    try {
+      const r = await api<OrdersPage>(
+        '/merchants/' + merchantId + '/menu-orders?before=' + encodeURIComponent(last.updatedAt),
+      );
+      setOlder((list) => [...list, ...r.finished]);
+      setMoreOlder(r.moreFinished);
+    } catch (e) {
+      setError(errorText(e, lang));
+    }
+  };
+  const mineOnly = (list: StaffMenuOrder[]) =>
+    branch ? list.filter((o) => !o.branchId || o.branchId === branch) : list;
+  const active = mineOnly(page?.orders ?? []);
+  const done = mineOnly([...(page?.finished ?? []), ...older]);
+  // Nothing to show for a shop whose menu does not take orders and has nothing open.
+  if (!page && (!failing || ordering === false)) return null;
+  if (page && ordering !== true && !page.openCount && !done.length) return null;
+  const hasOlder = older.length ? moreOlder : !!page?.moreFinished;
   const time = (at: string) =>
     new Date(at).toLocaleTimeString(intlLocale(lang), { hour: 'numeric', minute: '2-digit' });
-  const card = (order: StaffMenuOrder) => (
-    <li className={'menu-order ' + order.status} key={order.id} data-order-id={order.id}>
-      <div className="menu-order-heading">
-        <span className="menu-order-number">#{order.number}</span>
-        <div>
-          <strong>{order.label || (ar ? 'من غير اسم' : 'No name')}</strong>
-          <small>
-            {time(order.createdAt)} · {statusLabel[order.status][ar ? 0 : 1]}
-          </small>
+  const card = (order: StaffMenuOrder) => {
+    const steps = menuOrderSteps(order);
+    const payable = menuOrderPayable(order);
+    return (
+      <li className={'menu-order ' + order.status} key={order.id} data-order-id={order.id}>
+        <div className="menu-order-heading">
+          <span className="menu-order-number">#{order.number}</span>
+          <div>
+            <strong>{order.label || (ar ? 'من غير اسم' : 'No name')}</strong>
+            <small>
+              {time(order.createdAt)} · {statusLabel[order.status][ar ? 0 : 1]}
+              {order.branchName ? ' · ' + order.branchName : ''}
+            </small>
+          </div>
+          <bdi className="menu-order-total">{formatPrice(order.total, lang)}</bdi>
         </div>
-        <bdi className="menu-order-total">{formatPrice(order.total, lang)}</bdi>
-      </div>
-      <ul className="menu-order-lines">
-        {order.lines.map((line, index) => (
-          <li key={index}>
-            <span>
-              <b>
-                <bdi>{line.count}×</bdi> {menuText(line.name, lang)}
-              </b>
-              {line.choices.length > 0 && (
-                <small>{line.choices.map((c) => menuText(c, lang)).join(ar ? '، ' : ', ')}</small>
-              )}
-              {line.note && <small className="menu-order-note">{line.note}</small>}
-            </span>
-            <bdi>{formatPrice(line.unit * line.count, lang)}</bdi>
-          </li>
-        ))}
-      </ul>
-      {order.note && <p className="menu-order-note">{order.note}</p>}
-      {menuOrderNext[order.status].length > 0 && (
-        <div className="menu-order-actions">
-          {menuOrderNext[order.status].map((next) => (
-            <button
-              key={next}
-              type="button"
-              className={next === 'rejected' ? 'secondary small' : 'small'}
-              disabled={!!busy}
-              aria-busy={busy === order.id + next}
-              onClick={() => void move(order, next)}
-            >
-              {actionLabel[next][ar ? 0 : 1]}
-            </button>
+        <p className={'menu-order-payment' + (order.paid ? ' paid' : '')}>
+          {order.paid
+            ? (ar ? 'اتدفع' : 'Paid') +
+              (order.paidAt ? ' · ' + time(order.paidAt) : '') +
+              (order.stamped ? (ar ? ' · اتضاف ختم' : ' · Stamp added') : '')
+            : ar
+              ? 'لسه ما اتدفعش'
+              : 'Not paid yet'}
+        </p>
+        <ul className="menu-order-lines">
+          {order.lines.map((line, index) => (
+            <li key={index}>
+              <span>
+                <b>
+                  <bdi>{line.count}×</bdi> {menuText(line.name, lang)}
+                </b>
+                {line.choices.length > 0 && (
+                  <small>{line.choices.map((c) => menuText(c, lang)).join(ar ? '، ' : ', ')}</small>
+                )}
+                {line.note && <small className="menu-order-note">{line.note}</small>}
+              </span>
+              <bdi>{formatPrice(line.unit * line.count, lang)}</bdi>
+            </li>
           ))}
-        </div>
-      )}
-    </li>
-  );
+        </ul>
+        {order.note && <p className="menu-order-note">{order.note}</p>}
+        {(steps.length > 0 || payable) && (
+          <div className="menu-order-actions">
+            {payable && (
+              <button
+                type="button"
+                className="small"
+                disabled={!!busy}
+                aria-busy={busy === order.id + 'paid'}
+                onClick={() => void act(order, 'paid')}
+              >
+                {(ar ? 'اتدفع ' : 'Paid ') + formatPrice(order.total, lang)}
+              </button>
+            )}
+            {steps.map((next) => (
+              <button
+                key={next}
+                type="button"
+                className={next === 'rejected' ? 'secondary small' : 'small'}
+                disabled={!!busy}
+                aria-busy={busy === order.id + next}
+                onClick={() => void act(order, next)}
+              >
+                {actionLabel[next][ar ? 0 : 1]}
+              </button>
+            ))}
+          </div>
+        )}
+      </li>
+    );
+  };
   return (
     <section className="panel menu-orders" aria-labelledby="menu-orders-heading">
       <h2 id="menu-orders-heading">
         <Icon name="shop" size={22} /> {ar ? 'طلبات المنيو' : 'Menu orders'}{' '}
         {active.length > 0 && <span className="badge">{active.length}</span>}
       </h2>
-      {error && (
+      <p className={'menu-orders-sync' + (failing ? ' failing' : '')} role="status">
+        {failing
+          ? (ar ? 'مش قادرين نوصل للطلبات، بنحاول تاني لوحدنا' : 'Cannot reach orders, retrying') +
+            (page ? (ar ? ' · آخر تحديث ' : ' · last updated ') + time(page.at) : '')
+          : page
+            ? (ar ? 'آخر تحديث ' : 'Updated ') + time(page.at)
+            : ''}
+        {failing && (
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              setError('');
+              retryNow((n) => n + 1);
+            }}
+          >
+            {ar ? 'حاول دلوقتي' : 'Retry now'}
+          </button>
+        )}
+      </p>
+      {ordering === false && page && page.openCount > 0 && (
+        <p className="muted">
+          {ar
+            ? 'المنيو مش بياخد طلبات جديدة دلوقتي، بس الطلبات المفتوحة دي لسه محتاجة تخلص.'
+            : 'The menu is not taking new orders now, but these open orders still need handling.'}
+        </p>
+      )}
+      {error && !failing && (
         <p className="error-text" role="alert">
           {error}
         </p>
       )}
+      {page && page.openCount > page.orders.length && (
+        <p className="notice" role="status">
+          {ar
+            ? `فيه ${page.openCount} طلب مفتوح، ظاهر منهم أقدم ${page.orders.length}. خلّص القديم الأول.`
+            : `${page.openCount} orders are open; the oldest ${page.orders.length} are shown. Handle those first.`}
+        </p>
+      )}
       {active.length ? (
         <ul className="menu-order-list">{active.map(card)}</ul>
-      ) : (
+      ) : page ? (
         <p className="muted">
           {ar
             ? 'مفيش طلبات مفتوحة. أول ما زبون يبعت طلب من المنيو هيظهر هنا ويرن.'
             : 'No open orders. A new order from the menu shows here and rings.'}
         </p>
-      )}
+      ) : null}
       {done.length > 0 && (
         <>
           <button
@@ -213,7 +332,16 @@ export function MenuOrders({ merchantId, lang }: { merchantId: string; lang: Lan
                 : 'Hide finished orders'
               : (ar ? 'الطلبات اللي خلصت' : 'Finished orders') + ' (' + done.length + ')'}
           </button>
-          {showDone && <ul className="menu-order-list done">{done.map(card)}</ul>}
+          {showDone && (
+            <>
+              <ul className="menu-order-list done">{done.map(card)}</ul>
+              {hasOlder && (
+                <button type="button" className="link-button" onClick={() => void loadOlder()}>
+                  {ar ? 'طلبات أقدم' : 'Older orders'}
+                </button>
+              )}
+            </>
+          )}
         </>
       )}
     </section>

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import legacy, { cspHashes } from '@vitejs/plugin-legacy';
 import {
@@ -21,8 +21,31 @@ assert.ok(
   ),
   'Caddy and API script policies must match.',
 );
+// The dev server answers "/" and "/business" as deploy/Caddyfile does in production: "/" is the
+// shop-owner landing page and "/business" redirects to it. Staff sign in at "/login".
+function productionRoutes(): Plugin {
+  return {
+    name: 'perks-production-routes',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const [path, query] = (req.url ?? '/').split(/\?(.*)/s);
+        const search = query ? '?' + query : '';
+        if (path === '/business' || path === '/business/') {
+          res.statusCode = 308;
+          res.setHeader('Location', '/' + search);
+          res.end();
+          return;
+        }
+        if (path === '/') req.url = '/business/index.html' + search;
+        next();
+      });
+    },
+  };
+}
 export default defineConfig({
   plugins: [
+    productionRoutes(),
     react(),
     legacy({
       targets: legacyTargets,

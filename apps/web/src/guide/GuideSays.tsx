@@ -10,12 +10,12 @@ const read = (key: string) => {
   }
 };
 /**
- * Sign-up and setup speak when each step opens. The dashboard checklist speaks once per browser.
+ * Each line is spoken once per browser; afterwards it waits for the replay button.
  */
 export function GuideSays({
   line,
   lang,
-  once = false,
+  once = true,
 }: {
   line: GuideLine;
   lang: Language;

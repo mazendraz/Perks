@@ -74,6 +74,9 @@ const Billing = lazy(() => import('./features/Billing.js').then((m) => ({ defaul
 const PlatformTeam = lazy(() =>
   import('./features/PlatformTeam.js').then((m) => ({ default: m.PlatformTeam })),
 );
+import { deliverableEmail } from '../../../packages/contracts/src/auth.js';
+import { SignInMethods, SocialSignup } from './features/SocialSignIn.js';
+import { AddEmail } from './features/AddEmail.js';
 import { CustomerPage, EnrollmentPage, InvitePage } from './features/CustomerPage.js';
 import { MerchantOnboarding } from './features/MerchantOnboarding.js';
 import { StaffGuide } from './guide/StaffGuide.js';
@@ -83,6 +86,9 @@ import { NotFound } from './features/NotFound.js';
 const PublicMerchantMenu = lazy(() =>
   import('./features/MerchantMenu.js').then((m) => ({ default: m.PublicMerchantMenu })),
 );
+
+/** Owners who signed up with a phone hold a placeholder address that is never shown. */
+const shownEmail = (email: string | null) => (deliverableEmail(email) ? email : null);
 
 // The first part of every address the app answers; anything else is a page that does not exist.
 const appSections = new Set([
@@ -129,10 +135,16 @@ function PortalApp() {
   const route = useRoute(),
     [lang, setLang] = useState<Language>(() => {
       const linked = new URLSearchParams(location.search).get('lang');
-      return ['/privacy', '/terms'].includes(location.pathname) &&
-        (linked === 'ar' || linked === 'en')
-        ? linked
-        : initialLanguage();
+      if (linked !== 'ar' && linked !== 'en') return initialLanguage();
+      if (['/privacy', '/terms'].includes(location.pathname)) return linked;
+      if (location.pathname !== '/onboarding/signup') return initialLanguage();
+      // The landing page's language stays for the whole setup, not only the sign-up page.
+      try {
+        localStorage.setItem('nuqta-language', linked);
+      } catch {
+        /* Kept for this page only. */
+      }
+      return linked;
     });
   const portal = portalForPath(route);
   const onboarding = route === '/onboarding' || route === ADD_SHOP_PATH;
@@ -375,7 +387,9 @@ function PortalApp() {
               route !== '/portals' &&
               route !== '/login' && (
                 <>
-                  <bdi className="signed-in">{session.user.email || session.user.displayName}</bdi>
+                  <bdi className="signed-in">
+                    {shownEmail(session.user.email) || session.user.displayName}
+                  </bdi>
                   <button className="secondary small" onClick={() => void logout()}>
                     {ar ? 'خروج' : 'Sign out'}
                   </button>
@@ -433,6 +447,8 @@ function PortalApp() {
               session={session}
               refresh={refresh}
             />
+          ) : route === '/onboarding/social' ? (
+            <SocialSignup lang={lang} />
           ) : route === '/onboarding/signup' ? (
             <MerchantSignup lang={lang} />
           ) : onboarding &&
@@ -489,7 +505,7 @@ function PortalApp() {
           )}
           <footer className="footer" data-portal={portal}>
             {!cardPage &&
-              (portal === 'merchant' || portal === 'cashier'
+              (portal === 'merchant' || portal === 'cashier' || route.startsWith('/onboarding')
                 ? ar
                   ? 'Perks · كارت الولاء والمنيو الرقمي'
                   : 'Perks · Loyalty cards and digital menus'
@@ -615,7 +631,7 @@ function Workspace({
           </div>
         </div>
         <p className="muted">
-          <bdi>{session.user.email || session.user.displayName}</bdi>
+          <bdi>{shownEmail(session.user.email) || session.user.displayName}</bdi>
         </p>
         {portal === 'customer' ? (
           <>
@@ -641,7 +657,16 @@ function Workspace({
             <DeleteCustomerAccount lang={lang} />
           </>
         ) : (
-          <PasswordSettings lang={lang} refresh={refresh} />
+          <>
+            {!shownEmail(session.user.email) && <AddEmail lang={lang} refresh={refresh} />}
+            {portal === 'merchant' ? (
+              <SignInMethods lang={lang}>
+                <PasswordSettings lang={lang} refresh={refresh} />
+              </SignInMethods>
+            ) : (
+              <PasswordSettings lang={lang} refresh={refresh} />
+            )}
+          </>
         )}
       </>
     );

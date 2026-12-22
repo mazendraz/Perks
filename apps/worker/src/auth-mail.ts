@@ -11,6 +11,7 @@ const linkPaths: Partial<Record<MailKind, string>> = {
   onboarding_payment_rejected: '/onboarding',
   onboarding_receipt_submitted: '/platform/onboarding-payments',
   merchant_welcome: '/onboarding',
+  subscription_notice: '/merchant?tab=subscription',
 };
 
 export async function runAuthMail(pool: pg.Pool, c: ServiceConfig) {
@@ -37,7 +38,9 @@ export async function runAuthMail(pool: pg.Pool, c: ServiceConfig) {
           ? resetLink()
           : kind === 'onboarding_payment_confirmed' && !live
             ? c.PUBLIC_APP_ORIGIN + '/onboarding'
-            : c.PUBLIC_APP_ORIGIN + (linkPaths[kind] ?? '/login');
+            : kind === 'onboarding_payment_rejected' && payload.renewal === true && !payload.suspended
+              ? c.PUBLIC_APP_ORIGIN + '/merchant?tab=subscription'
+              : c.PUBLIC_APP_ORIGIN + (linkPaths[kind] ?? '/login');
     const code =
       kind === 'email_verification'
         ? unseal(String(payload.encryptedCode), c.AUTH_PEPPER)
@@ -51,6 +54,8 @@ export async function runAuthMail(pool: pg.Pool, c: ServiceConfig) {
       live,
       renewal: payload.renewal === true,
       code,
+      stage: text(payload.stage),
+      date: text(payload.date),
       origin: c.PUBLIC_APP_ORIGIN,
     });
     await createMailer(c, pool).send({

@@ -106,6 +106,15 @@ export function CustomerRequests({
   }, [card.id]);
   const pending = requests.find((r) => r.status === 'pending'),
     latest = requests[0];
+  // Approved while the customer waits: the sheet gets out of the way so they see the stamp land.
+  const waitingFor = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (pending) waitingFor.current = pending.id;
+    else if (latest && latest.id === waitingFor.current) {
+      waitingFor.current = undefined;
+      if (latest.status === 'approved') setOpen(false);
+    }
+  }, [pending?.id, latest?.id, latest?.status]);
   useEffect(() => {
     onPending?.(!!pending);
   }, [pending?.id, pending?.status, onPending]);
@@ -289,8 +298,9 @@ export function CustomerRequests({
                   {!busy && latest && (
                     <p className="notice" role="status">
                       {latest.status === 'approved'
-                        ? (ar ? 'الطلب اتوافق عليه: ' : 'Request approved: ') +
-                          latest.result?.reference
+                        ? ar
+                          ? 'آخر طلب اتوافق عليه والختم على كارتك.'
+                          : 'Your last request was approved and the stamp is on your card.'
                         : latest.status === 'rejected'
                           ? (ar ? 'الطلب اترفض: ' : 'Request rejected: ') + latest.reason
                           : latest.status === 'cancelled'

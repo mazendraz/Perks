@@ -2,6 +2,7 @@ import { WhyDisabled } from '../controls/WhyDisabled.js';
 import { Select } from '../controls/Select.js';
 import { useEffect, useState } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
+import { deliverableEmail } from '../../../../packages/contracts/src/auth.js';
 import { LockedBadge } from './LockedBadge.js';
 import { api, ApiError, errorText } from '../api.js';
 import { Icon } from '../../../../packages/ui/src/Icon.js';
@@ -140,7 +141,13 @@ export function AccountSecurity({
                 <td data-label={ar ? 'الحساب' : 'Account'}>
                   <strong>{a.name}</strong>
                   <small>
-                    <bdi>{a.email}</bdi>
+                    <bdi>
+                      {deliverableEmail(a.email)
+                        ? a.email
+                        : ar
+                          ? 'بيدخل برقم الموبايل'
+                          : 'Signs in by phone'}
+                    </bdi>
                   </small>
                 </td>
                 <td data-label={ar ? 'الدور والفروع' : 'Role and branches'}>
@@ -329,7 +336,7 @@ export function AccountSecurity({
                       : 'Unlock sign-in'}
             </h2>
             <p>
-              <bdi>{edit.email}</bdi>
+              <bdi>{deliverableEmail(edit.email) ? edit.email : edit.name}</bdi>
             </p>
             {action.type === 'access' ? (
               <>

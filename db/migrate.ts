@@ -90,7 +90,7 @@ try {
   await db.query('GRANT USAGE ON SCHEMA public TO nuqta_runtime,nuqta_auth');
   await db.query('REVOKE SELECT ON users FROM nuqta_runtime');
   await db.query(
-    'GRANT SELECT(id,email,display_name,global_role,status,created_at) ON users TO nuqta_runtime',
+    'GRANT SELECT(id,email,display_name,global_role,status,created_at,login_phone) ON users TO nuqta_runtime',
   );
   await db.query('GRANT SELECT ON users TO nuqta_auth');
   await db.query('REVOKE INSERT,UPDATE ON users FROM nuqta_auth');

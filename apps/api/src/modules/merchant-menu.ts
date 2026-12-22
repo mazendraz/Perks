@@ -312,15 +312,19 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
     return row.value;
   }
 
-  app.get('/api/v1/public/menus/:code', async (req, reply) => {
-    const { code } = publicParams.parse(req.params);
-    reply.header('Cache-Control', 'no-store');
-    return published(code);
-  });
+  app.get(
+    '/api/v1/public/menus/:code',
+    { config: { rateLimit: { max: 1000, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { code } = publicParams.parse(req.params);
+      reply.header('Cache-Control', 'no-store');
+      return published(code);
+    },
+  );
 
   app.get(
     '/api/v1/public/menus/:code/images/:id',
-    { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } },
+    { config: { rateLimit: { max: 3000, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const { code, id } = imageParams.parse(req.params);
       const { size } = imageQuery.parse(req.query);
@@ -369,7 +373,8 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
     .strict();
   app.post(
     '/api/v1/public/menus/:code/events',
-    { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    // Counted per shared shop address: a full café opens and browses at once.
+    { config: { rateLimit: { max: 1500, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const { code } = publicParams.parse(req.params);
       const body = menuEvent.parse(req.body);

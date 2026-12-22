@@ -6,7 +6,8 @@ export type MailKind =
   | 'email_verification'
   | 'onboarding_payment_confirmed'
   | 'onboarding_payment_rejected'
-  | 'onboarding_receipt_submitted';
+  | 'onboarding_receipt_submitted'
+  | 'subscription_notice';
 export type MailLocale = 'ar' | 'en';
 export interface MailData {
   link?: string;
@@ -22,6 +23,9 @@ export interface MailData {
   renewal?: boolean;
   /** The six-digit email verification code. */
   code?: string;
+  /** Which subscription reminder this is, and the date it is about. */
+  stage?: string;
+  date?: string;
   /** Public site origin, for the logo image. Without it the header shows the name in text. */
   origin?: string;
 }
@@ -95,8 +99,8 @@ function copy(kind: MailKind, ar: boolean, data: MailData): Copy {
         : {
             title: ar ? 'أهلًا بيك في Perks!' : 'Welcome to Perks!',
             message: ar
-              ? 'إيميلك اتأكد وحسابك جاهز. كمّل تجهيز محلك: اسم المحل، وكارت الولاء، والباقة. أول ما تبعت إيصال InstaPay محلك هيشتغل على طول.'
-              : 'Your email is confirmed and your account is ready. Finish setting up your shop: its name, loyalty card and plan. Your shop goes live as soon as you send the InstaPay receipt.',
+              ? 'حسابك جاهز. كمّل تجهيز محلك: اسم المحل، وكارت الولاء أو المنيو، والباقة. أول محل بيبدأ بتجربة 14 يوم مجانًا من غير ما تدفع حاجة.'
+              : 'Your account is ready. Finish setting up your shop: its name, loyalty card or menu, and plan. Your first shop starts with 14 days free, with nothing to pay now.',
             action: ar ? 'كمّل تجهيز المحل' : 'Continue setup',
           };
     case 'onboarding_payment_confirmed':
@@ -105,8 +109,8 @@ function copy(kind: MailKind, ar: boolean, data: MailData): Copy {
             title: ar ? 'التحويل اتأكد' : 'Payment verified',
             message: data.renewal
               ? ar
-                ? `راجعنا تحويل تجديد اشتراك ${shop} واتأكد. اشتراكك مكمّل من غير أي تغيير.`
-                : `We verified the renewal transfer for ${shop}. Your subscription carries on unchanged.`
+                ? `راجعنا تحويل اشتراك ${shop} واتأكد، والشهر الجديد اتضاف لاشتراكك.`
+                : `We verified the transfer for ${shop} and added the new month to your subscription.`
               : ar
                 ? `راجعنا تحويل اشتراك ${shop} واتأكد. اشتراكك مكمّل من غير أي تغيير في مدته.`
                 : `We verified the subscription transfer for ${shop}. Your subscription carries on with no change to its dates.`,
@@ -126,9 +130,13 @@ function copy(kind: MailKind, ar: boolean, data: MailData): Copy {
           ? ar
             ? `مقدرناش نأكد ${data.renewal ? 'تحويل تجديد' : 'تحويل'} اشتراك ${shop}، فالاشتراك اتوقف مؤقتًا لحد ما تصحّح بيانات التحويل ونراجعها. كل بيانات المحل والعملاء والكروت والأختام محفوظة.`
             : `We could not verify the ${data.renewal ? 'renewal ' : ''}transfer for ${shop}, so the subscription is paused until you correct the transfer details and we review them. All shop, customer, card and stamp data is kept.`
-          : ar
-            ? `مقدرناش نأكد تحويل اشتراك ${shop}. صحّح بيانات التحويل عشان نكمّل تفعيل محلك.`
-            : `We could not verify the subscription transfer for ${shop}. Correct the transfer details so we can finish activating your shop.`,
+          : data.renewal
+            ? ar
+              ? `مقدرناش نأكد تحويل اشتراك ${shop}، فالشهر الجديد لسه ما اتضافش. محلك مكمّل لحد نهاية مدته الحالية. راجع السبب وابعت بيانات التحويل تاني من «باقتي».`
+              : `We could not verify the transfer for ${shop}, so the new month is not added yet. Your shop keeps running until its current period ends. Check the reason and send the transfer details again from My plan.`
+            : ar
+              ? `مقدرناش نأكد تحويل اشتراك ${shop}. صحّح بيانات التحويل عشان نكمّل تفعيل محلك.`
+              : `We could not verify the subscription transfer for ${shop}. Correct the transfer details so we can finish activating your shop.`,
         detail: data.reason ? (ar ? 'السبب: ' : 'Reason: ') + data.reason : undefined,
         action: ar ? 'صحّح بيانات التحويل' : 'Correct transfer details',
       };
@@ -137,13 +145,63 @@ function copy(kind: MailKind, ar: boolean, data: MailData): Copy {
         title: ar ? 'إيصال InstaPay جديد للمراجعة' : 'New InstaPay receipt to review',
         message: data.renewal
           ? ar
-            ? `${shop} دفع تجديد الاشتراك، والتجديد اتفعّل ومستني المراجعة.`
-            : `${shop} paid a renewal; it is active and waiting for review.`
+            ? `${shop} بعت تحويل الاشتراك. الشهر بيتضاف لما تأكده، والمحل مكمّل لحد 48 ساعة لو مدته خلصت.`
+            : `${shop} sent a subscription transfer. The month is added when you verify it; the shop keeps running for up to 48 hours if its period ends.`
           : ar
-            ? `${shop} رفع إيصال تحويل الاشتراك، والمحل بيشتغل ومستني المراجعة.`
-            : `${shop} uploaded a subscription transfer receipt; the shop is running and waiting for review.`,
+            ? `${shop} رفع إيصال تحويل الاشتراك، والمحل مستني موافقتك عشان يشتغل.`
+            : `${shop} uploaded a subscription transfer receipt; the shop goes live once you verify it.`,
         action: ar ? 'راجع التحويل' : 'Review transfer',
       };
+    case 'subscription_notice': {
+      const date = data.date
+        ? new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
+            dateStyle: 'long',
+            timeZone: 'Africa/Cairo',
+          }).format(new Date(data.date))
+        : '';
+      const kept = ar
+        ? 'كروت زباينك وأختامهم والمنيو محفوظين.'
+        : 'Your customers’ cards, their stamps and your menu are kept.';
+      const stages: Record<string, [string, string, string, string]> = {
+        trial_ending: [
+          'تجربتك المجانية قربت تخلص',
+          `التجربة المجانية لـ${shop} بتخلص يوم ${date}. ادفع الاشتراك قبلها عشان الأختام والطلبات تفضل شغالة؛ الشهر المدفوع بيبدأ بعد التجربة.`,
+          'Your free trial ends soon',
+          `The free trial for ${shop} ends on ${date}. Pay before then to keep stamps and orders running; the paid month starts after the trial.`,
+        ],
+        trial_ended: [
+          'التجربة المجانية خلصت',
+          `التجربة المجانية لـ${shop} خلصت، فالأختام الجديدة وطلبات المنيو وقفت لحد ما تدفع الاشتراك. ${kept}`,
+          'Your free trial has ended',
+          `The free trial for ${shop} has ended, so new stamps and menu orders are paused until you pay. ${kept}`,
+        ],
+        period_ending: [
+          'اشتراكك قرب يخلص',
+          `اشتراك ${shop} بيخلص يوم ${date}. جدّده من «باقتي»؛ الشهر الجديد بيبدأ بعد الحالي، فمش هتخسر أي يوم.`,
+          'Your subscription ends soon',
+          `The subscription for ${shop} ends on ${date}. Renew from My plan; the new month starts after the current one, so you lose no days.`,
+        ],
+        period_ended: [
+          'اشتراكك خلص',
+          `اشتراك ${shop} خلص يوم ${date}. قدامك 7 أيام تجدّد قبل ما الأختام الجديدة وطلبات المنيو تقف.`,
+          'Your subscription has ended',
+          `The subscription for ${shop} ended on ${date}. You have 7 days to renew before new stamps and menu orders pause.`,
+        ],
+        stopped: [
+          'الأختام والطلبات وقفت',
+          `اشتراك ${shop} لسه ما اتجددش، فالأختام الجديدة وطلبات المنيو وقفت. جدّد من «باقتي» وكل حاجة ترجع. ${kept}`,
+          'Stamps and orders are paused',
+          `The subscription for ${shop} was not renewed, so new stamps and menu orders are paused. Renew from My plan to turn them back on. ${kept}`,
+        ],
+      };
+      const [titleAr, messageAr, titleEn, messageEn] =
+        stages[data.stage ?? ''] ?? stages.period_ending!;
+      return {
+        title: ar ? titleAr : titleEn,
+        message: ar ? messageAr : messageEn,
+        action: ar ? 'ادفع الاشتراك' : 'Pay the subscription',
+      };
+    }
   }
 }
 

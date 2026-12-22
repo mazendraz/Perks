@@ -28,6 +28,8 @@ export interface PlanState {
     pendingPlan: string | null;
     pendingEffectiveAt: string | null;
   };
+  /** False: new stamps and menu orders wait for the payment. */
+  serviceOpen?: boolean;
   catalog: {
     key: string;
     name_ar: string;
@@ -120,12 +122,21 @@ export function PlanBanners({
   // A trial that ended without any paid month: stamping is paused until the owner pays.
   const trialLapsed =
     (s.status === 'past_due' || s.status === 'grace') && !!s.trialEndsAt && !s.currentPeriodEnd;
-  if (kind === 'billing' && trialLapsed)
+  // Any other self-service shop closed for payment: its month ended more than a week ago.
+  const closed = state.serviceOpen === false && s.status !== 'cancelled';
+  if (kind === 'billing' && closed && !trialLapsed)
     lines.push({
       tone: 'error',
       text: ar
-        ? 'التجربة المجانية خلصت، فالأختام الجديدة واقفة. ادفع الاشتراك من «باقتي» وكل حاجة ترجع تشتغل على طول.'
-        : 'Your free trial has ended, so new stamps are paused. Pay for your plan in My plan and everything works again straight away.',
+        ? 'الاشتراك خلص، فالأختام والطلبات الجديدة واقفة. ادفع من «باقتي»، وأول ما نأكد التحويل كل حاجة ترجع.'
+        : 'Your subscription ended, so new stamps and orders are paused. Pay in My plan and everything is back once we confirm it.',
+    });
+  if (kind === 'billing' && trialLapsed && closed)
+    lines.push({
+      tone: 'error',
+      text: ar
+        ? 'التجربة المجانية خلصت، فالأختام والطلبات الجديدة واقفة. ادفع الاشتراك من «باقتي»، وأول ما نأكد التحويل كل حاجة ترجع.'
+        : 'Your free trial has ended, so new stamps and orders are paused. Pay in My plan and everything is back once we confirm it.',
     });
   if (kind === 'billing' && s.status === 'trialing' && s.trialEndsAt) {
     const left = Math.max(0, Math.ceil((Date.parse(s.trialEndsAt) - Date.now()) / 86400000));
@@ -134,9 +145,9 @@ export function PlanBanners({
         tone: 'warning',
         text: ar
           ? left === 0
-            ? 'التجربة المجانية بتخلص النهارده. ادفع الاشتراك عشان الأختام متقفش.'
-            : `فاضل ${left === 1 ? 'يوم واحد' : left === 2 ? 'يومين' : left + ' أيام'} على آخر التجربة المجانية. ادفع الاشتراك عشان الأختام متقفش.`
-          : `${left === 0 ? 'Your free trial ends today.' : `Your free trial ends in ${left} day${left === 1 ? '' : 's'}.`} Pay for your plan so stamping does not stop.`,
+            ? 'التجربة المجانية بتخلص النهارده. ادفع الاشتراك عشان الأختام والطلبات متقفش.'
+            : `فاضل ${left === 1 ? 'يوم واحد' : left === 2 ? 'يومين' : left + ' أيام'} على آخر التجربة المجانية. ادفع الاشتراك عشان الأختام والطلبات متقفش.`
+          : `${left === 0 ? 'Your free trial ends today.' : `Your free trial ends in ${left} day${left === 1 ? '' : 's'}.`} Pay for your plan so stamps and orders do not stop.`,
       });
   }
   if (kind === 'billing' && s.status === 'past_due' && !trialLapsed && !dismissed)
@@ -147,7 +158,7 @@ export function PlanBanners({
         ? `معاد التجديد عدّى. ادفع عشان كل حاجة تفضل شغالة، وكلّمنا على ${PHONE}.`
         : `Your renewal date has passed. Pay to keep everything running, and call us on ${PHONE}.`,
     });
-  if (kind === 'billing' && s.status === 'grace' && !trialLapsed)
+  if (kind === 'billing' && s.status === 'grace' && !trialLapsed && !closed)
     lines.push({
       tone: 'error',
       text: ar
@@ -472,7 +483,7 @@ export function MyPlan({
         </div>
       </div>
 
-      <SelfServeBilling merchantId={merchantId} lang={lang} />
+      <SelfServeBilling merchantId={merchantId} lang={lang} planMinor={s.priceMinor} />
 
       {state.request && (
         <div className={'panel plan-request ' + state.request.status}>

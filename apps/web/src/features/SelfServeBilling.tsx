@@ -18,6 +18,8 @@ type Billing = {
   renewal: 'available' | 'open' | 'too_early' | 'blocked';
   renewalOpensAt: string | null;
   renewalPriceMinor: number | null;
+  /** Whether new stamps and menu orders are open, as far as the payment goes. */
+  serviceOpen: boolean;
   openRenewal: { id: string; amount_minor: number; recipient_account: string } | null;
 };
 
@@ -27,11 +29,20 @@ const day = (ar: boolean, value: string) =>
   );
 
 /**
- * Payment status and InstaPay renewal for a shop that signed up by itself. The subscription is
- * active the moment a transfer is sent; this shows where its review stands and opens the next
- * renewal a week before the period ends. Shops set up by the Perks team show nothing here.
+ * Payment status and InstaPay renewal for a shop that signed up by itself. A paid month is added
+ * once the transfer is confirmed; this shows where its review stands and opens the next renewal a
+ * week before the period ends. Shops set up by the Perks team show nothing here.
  */
-export function SelfServeBilling({ merchantId, lang }: { merchantId: string; lang: Language }) {
+export function SelfServeBilling({
+  merchantId,
+  lang,
+  planMinor,
+}: {
+  merchantId: string;
+  lang: Language;
+  /** The plan's own price, to show what the menu adds to the total. */
+  planMinor?: number;
+}) {
   const ar = lang === 'ar';
   const [billing, setBilling] = useState<Billing | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -74,25 +85,33 @@ export function SelfServeBilling({ merchantId, lang }: { merchantId: string; lan
   const status = {
     pending_review: {
       tone: 'notice',
-      text: ar
-        ? 'اشتراكك شغال، وتحويلك تحت المراجعة. مش محتاج تعمل حاجة؛ هيوصلك إيميل بالنتيجة.'
-        : 'Your subscription is active and your transfer is being reviewed. Nothing to do; we will email you the result.',
+      text: billing.serviceOpen
+        ? ar
+          ? 'تحويلك وصلنا وبنراجعه، ومحلك شغال عادي. الشهر بيتضاف أول ما نأكده.'
+          : 'We have your transfer and are checking it; your shop keeps working. The month is added once we confirm it.'
+        : ar
+          ? 'تحويلك وصلنا وبنراجعه. محلك هيرجع يشتغل أول ما نأكده.'
+          : 'We have your transfer and are checking it. Your shop is back on once we confirm it.',
     },
     verified: {
       tone: 'notice success',
-      text: ar
-        ? 'آخر تحويل اتأكد. اشتراكك شغال.'
-        : 'Your latest transfer is verified. Your subscription is active.',
+      text: ar ? 'آخر تحويل اتأكد.' : 'Your latest transfer is confirmed.',
     },
     rejected: {
       tone: 'notice error',
-      text: ar
-        ? 'مقدرناش نأكد آخر تحويل، فالاشتراك واقف مؤقتًا. صحّح بيانات التحويل من صفحة تجهيز المحل.'
-        : 'We could not verify your latest transfer, so the subscription is paused. Correct the transfer details from the shop setup page.',
+      text:
+        billing.purpose === 'renewal'
+          ? ar
+            ? 'مقدرناش نأكد آخر تحويل، فالشهر ده ما اتضافش. ابعت تحويل جديد من هنا.'
+            : 'We could not confirm your latest transfer, so that month was not added. Send a new transfer from here.'
+          : ar
+            ? 'مقدرناش نأكد آخر تحويل، فالمحل واقف مؤقتًا لحد ما تصحّحه.'
+            : 'We could not confirm your latest transfer, so the shop is paused until you correct it.',
     },
     awaiting_transfer: { tone: 'notice', text: '' },
   }[billing.paymentStatus];
   const renewal = billing.openRenewal;
+  const total = renewal?.amount_minor ?? billing.renewalPriceMinor;
   const renewalOrder: Order | null = renewal
     ? {
         id: renewal.id,
@@ -107,7 +126,7 @@ export function SelfServeBilling({ merchantId, lang }: { merchantId: string; lan
       {status.text && (
         <p className={status.tone} role="status">
           <strong>
-            {billing.purpose === 'renewal'
+            {billing.purpose === 'renewal' && !billing.trial
               ? ar
                 ? 'التجديد: '
                 : 'Renewal: '
@@ -125,29 +144,43 @@ export function SelfServeBilling({ merchantId, lang }: { merchantId: string; lan
           )}
         </p>
       )}
-      {billing.paymentStatus === 'rejected' && (
+      {billing.paymentStatus === 'rejected' && billing.purpose === 'activation' && (
         <a className="primary" href="/onboarding">
           {ar ? 'صحّح بيانات التحويل' : 'Correct transfer details'}
         </a>
       )}
-      {billing.trial && billing.trialEndsAt && !renewalOrder && (
-        <p className={billing.trialEnded ? 'notice error' : 'notice'} role="status">
-          {billing.trialEnded
-            ? ar
-              ? 'التجربة المجانية خلصت، فالأختام الجديدة واقفة لحد ما تدفع. كروت زباينك وأختامهم محفوظة.'
-              : 'Your free trial has ended, so new stamps are paused until you pay. Customer cards and stamps are kept.'
-            : (ar ? 'أنت في التجربة المجانية لحد ' : 'You are on a free trial until ') +
-              day(ar, billing.trialEndsAt) +
-              (ar
-                ? '. ادفع في أي وقت قبلها عشان محلك يفضل شغال؛ الشهر المدفوع بيبدأ لما التجربة تخلص.'
-                : '. Pay any time before then to keep your shop running; the paid month starts when the trial ends.')}
-        </p>
-      )}
+      {billing.trial &&
+        billing.trialEndsAt &&
+        !renewalOrder &&
+        !(billing.trialEnded && billing.serviceOpen) && (
+          <p className={billing.trialEnded ? 'notice error' : 'notice'} role="status">
+            {billing.trialEnded
+              ? ar
+                ? 'التجربة المجانية خلصت، فالأختام والطلبات الجديدة واقفة لحد ما نأكد الدفع. كروت زباينك وأختامهم محفوظة.'
+                : 'Your free trial has ended, so new stamps and orders are paused until your payment is confirmed. Customer cards and stamps are kept.'
+              : (ar ? 'أنت في التجربة المجانية لحد ' : 'You are on a free trial until ') +
+                day(ar, billing.trialEndsAt) +
+                (ar
+                  ? '. ادفع في أي وقت قبلها عشان محلك يفضل شغال؛ الشهر المدفوع بيبدأ لما التجربة تخلص.'
+                  : '. Pay any time before then to keep your shop running; the paid month starts when the trial ends.')}
+          </p>
+        )}
       {billing.currentPeriodEnd && (
         <p className="muted">
           {(ar ? 'الاشتراك شغال لحد ' : 'Subscription runs until ') +
             day(ar, billing.currentPeriodEnd) +
             '.'}
+        </p>
+      )}
+      {total != null && planMinor != null && total > planMinor && (
+        <p className="muted">
+          {(ar ? 'الباقة ' : 'Plan ') +
+            money(ar, planMinor) +
+            (ar ? ' + المنيو ' : ' + menu ') +
+            money(ar, total - planMinor) +
+            ' = ' +
+            money(ar, total) +
+            (ar ? ' في الشهر' : ' a month')}
         </p>
       )}
       {error != null && (
@@ -193,13 +226,13 @@ export function SelfServeBilling({ merchantId, lang }: { merchantId: string; lan
               <CopyField value={renewalOrder.recipient_account} lang={lang} />
             </li>
             <li>
-              {billing.trial && !billing.trialEnded
-                ? ar
-                  ? 'اكتب رقم العملية وارفع صورة الإيصال. الشهر المدفوع بيتضاف بعد التجربة المجانية على طول، وإحنا بنراجع التحويل بعدها.'
-                  : 'Enter the transaction number and upload the receipt. The paid month is added after your free trial straight away; we review the transfer afterwards.'
-                : ar
-                  ? 'اكتب رقم العملية وارفع صورة الإيصال. الشهر الجديد بيتضاف على طول، وإحنا بنراجع التحويل بعدها.'
-                  : 'Enter the transaction number and upload the receipt. The new month is added straight away; we review the transfer afterwards.'}
+              {ar
+                ? 'اكتب رقم العملية وارفع صورة الإيصال. هنراجع التحويل ونضيف الشهر أول ما نأكده' +
+                  (billing.trial && !billing.trialEnded ? '، وبيبدأ بعد التجربة المجانية.' : '.')
+                : 'Enter the transaction number and upload the receipt. We check it and add the month once confirmed' +
+                  (billing.trial && !billing.trialEnded
+                    ? '; it starts after your free trial.'
+                    : '.')}
             </li>
           </ol>
           <PaymentReceipt

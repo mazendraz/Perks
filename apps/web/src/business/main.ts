@@ -724,7 +724,7 @@ function renderPlans() {
         currency.unit +
         ' في الشهر';
     c.cta.href = selfServe
-      ? '/onboarding/signup?plan=' +
+      ? '/onboarding/signup?lang=ar&plan=' +
         p.key +
         (menuOffer.product === 'both' ? '&product=both&menu=' + menuOffer.kind : '&product=loyalty')
       : chat;

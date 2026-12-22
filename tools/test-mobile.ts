@@ -135,7 +135,7 @@ async function checkLayout(page: Page, label: string) {
 }
 async function login(page: Page, email: string) {
   await page.goto(origin + '/login', { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Mobile number or email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   // Security M4: an admin-set password must be replaced first; keep the same value so the
@@ -381,7 +381,10 @@ try {
     await page.getByRole('button', { name: 'English', exact: true }).click();
     await page.getByLabel('Your name', { exact: true }).fill('Mobile QA');
     await page.getByLabel('Mobile number', { exact: true }).fill(customerPhone);
-    assert.equal(await page.locator('form input[type=email],form input[type=password]').count(), 0);
+    assert.equal(
+      await page.locator('form input[autocomplete=username],form input[type=password]').count(),
+      0,
+    );
     await page
       .getByLabel('I accept the program, reward and privacy terms', { exact: true })
       .check();
@@ -1137,7 +1140,9 @@ try {
     for (const lang of ['en', 'ar']) {
       if (lang === 'ar') await page.getByRole('button', { name: 'العربية', exact: true }).click();
       await page
-        .getByLabel(lang === 'ar' ? 'البريد الإلكتروني' : 'Email', { exact: true })
+        .getByLabel(lang === 'ar' ? 'رقم الموبايل أو الإيميل' : 'Mobile number or email', {
+          exact: true,
+        })
         .waitFor();
       await checkLayout(page, name + ' ' + lang);
       await page.screenshot({
@@ -1165,14 +1170,14 @@ try {
     old = await unsupported.newPage();
   await old.goto(origin + '/login');
   await old.getByText('حدّث المتصفح أو افتح من Chrome.', { exact: true }).waitFor();
-  assert.equal(await old.locator('input[type=email]').count(), 0);
+  assert.equal(await old.locator('input[autocomplete=username]').count(), 0);
   await unsupported.close();
   pass('Unsupported iOS UA receives the Arabic update-browser screen without opening the app');
   phase = 'inline-csp';
   const unsafe = await browser.newContext(),
     up = await unsafe.newPage();
   await up.goto(origin + '/login');
-  await up.locator('input[type=email]').waitFor();
+  await up.locator('input[autocomplete=username]').waitFor();
   const blocked = await up.evaluate(
     () =>
       new Promise<boolean>((resolveResult) => {

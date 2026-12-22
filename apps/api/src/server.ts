@@ -45,6 +45,7 @@ import { redeemRequestsModule } from './modules/redeem-requests.js';
 import { customersModule } from './modules/customers.js';
 import { merchantMenuModule } from './modules/merchant-menu.js';
 import { menuOrdersModule } from './modules/menu-orders.js';
+import { menuDeskModule } from './modules/menu-desk.js';
 import { materialsModule } from './modules/materials.js';
 import { platformModule } from './modules/platform.js';
 import { administrationModule } from './modules/administration.js';
@@ -59,6 +60,8 @@ export async function buildApp(
     monitoringProbes?: MonitoringProbes;
     // Lets tests answer Google Maps short links without the network.
     mapsFetch?: typeof fetch;
+    // Lets tests stand in for Google and Apple sign-in.
+    socialFetch?: typeof fetch;
     // Lets tests answer push-service requests without the network.
     pushTransport?: typeof fetch;
     // The migrations this build requires; defaults to db/migrations under the working directory.
@@ -177,7 +180,7 @@ export async function buildApp(
       },
     });
   });
-  authModule(app, pools, c);
+  authModule(app, pools, c, options.socialFetch);
   readOnlyGuard(app, pools);
   ownerPreviewModule(app, pools);
   platformTeamModule(app, pools, c);
@@ -213,6 +216,7 @@ export async function buildApp(
   materialsModule(app, pools, c);
   merchantMenuModule(app, pools, c);
   menuOrdersModule(app, pools);
+  menuDeskModule(app, pools);
   platformModule(app, pools, c);
   administrationModule(app, pools);
   guidesModule(app, pools);

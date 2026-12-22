@@ -145,7 +145,7 @@ export function renderMenuPlans(box: HTMLElement, view: MenuPlanView) {
     );
     if (selfServe) {
       cta.href =
-        '/onboarding/signup?plan=' +
+        '/onboarding/signup?lang=ar&plan=' +
         (kind === 'order' ? 'menu_orders' : 'menu') +
         '&product=menu&menu=' +
         kind;

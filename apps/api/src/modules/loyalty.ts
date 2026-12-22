@@ -41,6 +41,22 @@ export async function receiptAlreadyUsed(db: DB, merchantId: string, receipt: st
     )
   ).rowCount;
 }
+/** One receipt, one stamp a day: numbering restarts at many tills, so older days do not count. */
+async function receiptUsedToday(db: DB, merchantId: string, receipt: string) {
+  const text = receipt.trim();
+  return !!(
+    await db.query(
+      `SELECT 1 FROM loyalty_transactions t JOIN merchants m ON m.id=t.merchant_id
+        WHERE t.merchant_id=$1 AND t.type='award' AND lower(t.receipt_note)=lower($2)
+          AND (t.at AT TIME ZONE m.timezone)::date=(clock_timestamp() AT TIME ZONE m.timezone)::date
+          AND NOT EXISTS (SELECT 1 FROM loyalty_transactions c WHERE c.original_transaction_id=t.id)
+       UNION ALL SELECT 1 FROM purchase_references p JOIN merchants m ON m.id=p.merchant_id
+        WHERE p.merchant_id=$1 AND p.normalized_reference=$3
+          AND p.business_date=(clock_timestamp() AT TIME ZONE m.timezone)::date LIMIT 1`,
+      [merchantId, text, normalizeReceipt(text)],
+    )
+  ).rowCount;
+}
 export async function award(
   db: DB,
   actor: Actor,
@@ -236,7 +252,18 @@ export async function award(
           )
         ).rows[0];
         requireCondition(purchase, 'PURCHASE_ALREADY_USED', 409);
-      } else receiptUsed = await receiptAlreadyUsed(db, merchantId, receiptNote!);
+      } else {
+        // The lock keeps two cashiers from using one receipt at the same moment.
+        await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
+          'receipt:' + merchantId + ':' + receiptNote!.toLowerCase(),
+        ]);
+        requireCondition(
+          !(await receiptUsedToday(db, merchantId, receiptNote!)),
+          'RECEIPT_USED_TODAY',
+          409,
+        );
+        receiptUsed = await receiptAlreadyUsed(db, merchantId, receiptNote!);
+      }
       const txId = randomUUID(),
         reference = 'TX-' + txId.slice(0, 8).toUpperCase() + '-' + txId.slice(9, 13).toUpperCase();
       await db.query(

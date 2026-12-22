@@ -16,6 +16,7 @@ type Payment = {
   plan_name_en: string;
   owner_name: string | null;
   owner_email: string | null;
+  owner_phone: string | null;
   /** The shop was already published: rejecting pauses a live shop. */
   live: boolean;
   /** A corrected transfer after an earlier rejection. */
@@ -72,6 +73,17 @@ export function OnboardingPayments({ lang }: { lang: Language }) {
     { id: 'verified', label: ar ? 'اتأكدت' : 'Verified' },
     { id: 'rejected', label: ar ? 'اترفضت' : 'Rejected' },
   ];
+  const reopen = async (id: string) => {
+    setError(null);
+    try {
+      await api(endpoint + '/' + id + '/reopen', { method: 'POST', body: {} });
+      setFilter('pending');
+      setOrders(null);
+      setNotice(true);
+    } catch (failure) {
+      setError(failure);
+    }
+  };
   const reviewing = filter === 'pending' || filter === 'live';
   return (
     <section aria-labelledby="onboarding-reviews">
@@ -80,8 +92,8 @@ export function OnboardingPayments({ lang }: { lang: Language }) {
       </h1>
       <p className="muted">
         {ar
-          ? 'المحل بيشتغل أول ما التاجر يبعت الإيصال، ومدة الاشتراك بتبدأ من وقتها. التأكيد مش بيغيّر المدة، والرفض بيوقف الاشتراك لحد ما التاجر يصحّح التحويل وتأكده.'
-          : 'A shop goes live as soon as its owner sends the receipt, and the subscription starts then. Verifying leaves the dates unchanged; rejecting pauses the subscription until the owner corrects the transfer and you verify it.'}
+          ? 'الشهر المدفوع بيتحسب لما إنت تأكد التحويل بس. لو التجديد اترفض المحل بيكمّل اللي فاضل له، والتاجر يقدر يدفع تاني.'
+          : 'A paid month counts only once you confirm the transfer. If a renewal is rejected the shop keeps the time it has left, and the owner can pay again.'}
       </p>
       <div className="segmented payment-filters" role="group" aria-label={ar ? 'فلتر' : 'Filter'}>
         {filters.map((item) => (
@@ -151,7 +163,7 @@ export function OnboardingPayments({ lang }: { lang: Language }) {
                   <td>
                     <bdi>{order.shop_name}</bdi>
                     <br />
-                    <small dir="ltr">{order.owner_email}</small>
+                    <small dir="ltr">{order.owner_email ?? order.owner_phone}</small>
                   </td>
                   <td>{purposeLabel(ar, order)}</td>
                   <td>{(order.amount_minor / 100).toLocaleString('en-US')} EGP</td>
@@ -162,6 +174,18 @@ export function OnboardingPayments({ lang }: { lang: Language }) {
                       : order.rejected_at
                         ? day(ar, order.rejected_at) + ' · ' + (order.rejection_reason ?? '')
                         : ''}
+                    {order.rejected_at && !order.confirmed_at && (
+                      <>
+                        <br />
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => void reopen(order.id)}
+                        >
+                          {ar ? 'رفضته بالغلط؟ رجّعه للمراجعة' : 'By mistake? Back to review'}
+                        </button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -214,6 +238,8 @@ function PaymentReview({
   onConfirmed: () => void;
 }) {
   const ar = lang === 'ar';
+  // Only a running shop's first month: a rejected renewal never stops the shop.
+  const pauses = order.live && order.purpose === 'activation';
   const [reference, setReference] = useState('');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -315,6 +341,20 @@ function PaymentReview({
                 </a>
               </>
             )}
+            {order.owner_phone && (
+              <>
+                {' · '}
+                <a
+                  href={'https://wa.me/' + order.owner_phone.replace(/[^0-9]/g, '')}
+                  target="_blank"
+                  rel="noreferrer"
+                  dir="ltr"
+                >
+                  {order.owner_phone}
+                </a>{' '}
+                ({ar ? 'واتساب' : 'WhatsApp'})
+              </>
+            )}
           </dd>
           {sentAt && (
             <>
@@ -389,14 +429,14 @@ function PaymentReview({
       <details className="payment-review-reject">
         <summary>{ar ? 'التحويل مش مظبوط؟ ارفضه' : 'Transfer not right? Reject it'}</summary>
         <form onSubmit={reject} aria-busy={busy}>
-          <p className={order.live ? 'notice error' : 'muted'}>
-            {order.live
+          <p className={pauses ? 'notice error' : 'muted'}>
+            {pauses
               ? ar
-                ? 'المحل ده شغال دلوقتي. الرفض هيوقف الاشتراك لحد ما التاجر يصحّح التحويل وتأكده إنت، وهيوصله إيميل وإشعار في لوحة المحل بالسبب. بيانات المحل والعملاء والأختام مش هتتمسح.'
-                : 'This shop is live. Rejecting pauses the subscription until the owner corrects the transfer and you verify it; they get an email and a dashboard notice with the reason. No shop, customer or stamp data is deleted.'
+                ? 'المحل ده شغال دلوقتي. الرفض هيوقف المحل لحد ما التاجر يصحّح التحويل وتأكده إنت، والسبب هيظهر له في لوحة المحل. بيانات المحل والعملاء والأختام مش هتتمسح.'
+                : 'This shop is live. Rejecting pauses the shop until the owner corrects the transfer and you confirm it; the reason shows in their dashboard. No shop, customer or stamp data is deleted.'
               : ar
-                ? 'التاجر هيوصله إيميل بالسبب ويقدر يصحّح التحويل.'
-                : 'The owner gets an email with the reason and can correct the transfer.'}
+                ? 'المحل مش هيتوقف. السبب هيظهر للتاجر في «باقتي» ويقدر يبعت تحويل تاني.'
+                : 'The shop is not paused. The owner sees the reason in My plan and can send another transfer.'}
           </p>
           <label>
             {ar ? 'سبب الرفض اللي هيظهر للتاجر' : 'Rejection reason shown to the merchant'}
@@ -411,7 +451,7 @@ function PaymentReview({
           </label>
           <div className="form-actions">
             <button className="danger" disabled={busy || reason.trim().length < 4}>
-              {order.live
+              {pauses
                 ? ar
                   ? 'ارفض ووقّف المحل'
                   : 'Reject and pause shop'

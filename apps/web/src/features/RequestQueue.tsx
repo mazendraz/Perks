@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Grant, Language, AwardResult } from '../../../../packages/contracts/src/index.js';
 import { api, ApiError, errorText } from '../api.js';
 import { useLiveRefresh } from '../live-events.js';
+import { ring, useQueueAlerts } from './queue-alert.js';
 import { useAutoClear } from '../useAutoClear.js';
 import { ActionLabel } from '../../../../packages/ui/src/Icon.js';
 import { arCount } from '../locale.js';
@@ -15,7 +16,14 @@ export interface StampRequestRow {
   default_stamps: number;
   allow_multiple: boolean;
   expires_at: string;
+  /** The customer's previous stamp at this shop, to spot a second try on one receipt. */
+  last_stamp_at?: string | null;
 }
+
+const REJECT_REASONS = {
+  ar: ['مفيش إيصال', 'الإيصال اتحسب قبل كده', 'طلب بالغلط'],
+  en: ['No receipt', 'Receipt already counted', 'Sent by mistake'],
+};
 
 // One idempotency key per request and decision, kept for the tab's life: tapping again after a lost
 // answer replays the same command, so a flaky connection can never give two stamps or two blocks.
@@ -41,6 +49,19 @@ const minutesLeft = (expiresAt: string, now: number, ar: boolean) => {
     : left <= 1
       ? 'Less than a minute left'
       : `${left} minutes left`;
+};
+
+const recent = (at: string, now: number) => now - Date.parse(at) < 2 * 3_600_000;
+const ago = (at: string, now: number, ar: boolean) => {
+  const minutes = Math.max(0, Math.round((now - Date.parse(at)) / 60_000));
+  if (minutes < 1) return ar ? 'دلوقتي حالًا' : 'just now';
+  if (minutes < 60) return ar ? `من ${arCount(minutes, 'minute')}` : `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return ar ? `من ${hours} ساعة` : `${hours} h ago`;
+  return new Date(at).toLocaleDateString(ar ? 'ar-EG' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+  });
 };
 
 // "This receipt was already used": checked while the cashier types, shown as a warning only.
@@ -90,7 +111,6 @@ export function RequestDecision({
   const ar = lang === 'ar';
   const [receipt, setReceipt] = useState(''),
     [quantity, setQuantity] = useState(request.default_stamps),
-    [reason, setReason] = useState(''),
     [blocking, setBlocking] = useState(confirmBlock),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -148,6 +168,11 @@ export function RequestDecision({
         </h3>
         <small className="request-timer">{minutesLeft(request.expires_at, now, ar)}</small>
       </div>
+      {request.last_stamp_at && (
+        <p className={'request-last' + (recent(request.last_stamp_at, now) ? ' recent' : '')}>
+          {(ar ? 'آخر ختم خده: ' : 'Last stamp: ') + ago(request.last_stamp_at, now, ar)}
+        </p>
+      )}
       {error && (
         <p className="error-text" role="alert">
           {error}
@@ -190,8 +215,8 @@ export function RequestDecision({
             {used && (
               <p className="notice warning" role="status">
                 {ar
-                  ? 'الإيصال ده اتستخدم قبل كده. تقدر تكمّل لو متأكد.'
-                  : 'This receipt was already used. You can still continue if you are sure.'}
+                  ? 'رقم الإيصال ده اتستخدم قبل كده. لو كان النهارده مش هيتقبل تاني، ولو من يوم تاني راجعه قبل ما تكمّل.'
+                  : 'This receipt number was used before. The same one is refused within a day; if it is from another day, check it first.'}
               </p>
             )}
             {request.allow_multiple && max > 1 && (
@@ -221,31 +246,29 @@ export function RequestDecision({
               <ActionLabel icon="stamp">{ar ? 'اضف الختم' : 'Grant stamp'}</ActionLabel>
             </button>
           </form>
-          <button className="danger-outline full" disabled={busy} onClick={() => setBlocking(true)}>
-            {ar ? 'رفض وحظر' : 'Reject & Block'}
-          </button>
-          <details>
-            <summary>{ar ? 'رفض بس من غير حظر' : 'Reject without blocking'}</summary>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void decide({ approve: false, reason: reason.trim() }, 'reject');
-              }}
-            >
-              <label>
-                {ar ? 'سبب الرفض' : 'Rejection reason'}
-                <input
-                  required
-                  minLength={4}
-                  maxLength={500}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-              </label>
-              <button className="secondary" disabled={busy}>
-                {ar ? 'ارفض الطلب' : 'Reject this request'}
+          <details className="request-reject">
+            <summary>{ar ? 'ارفض الطلب' : 'Reject this request'}</summary>
+            <div className="menu-desk-choices">
+              {(ar ? REJECT_REASONS.ar : REJECT_REASONS.en).map((reason) => (
+                <button
+                  key={reason}
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => void decide({ approve: false, reason }, 'reject')}
+                >
+                  {reason}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="text-button danger-text"
+                disabled={busy}
+                onClick={() => setBlocking(true)}
+              >
+                {ar ? 'بيزعج المحل؟ رفض وحظر' : 'Abusing it? Reject & block'}
               </button>
-            </form>
+            </div>
           </details>
         </>
       )}
@@ -289,71 +312,23 @@ export function CashierRequests({
   branch,
   lang,
   onCommitted,
+  onWaiting,
 }: {
   grant: Grant;
   branch: string;
   lang: Language;
   onCommitted: () => void;
+  onWaiting?: (count: number) => void;
 }) {
   const ar = lang === 'ar';
   const [requests, setRequests] = useState<StampRequestRow[]>([]),
     [error, setError] = useState(''),
-    [last, setLast] = useState<DecisionOutcome | null>(null),
-    [alerts, setAlerts] = useState(() => {
-      try {
-        // On unless this device turned it off: a waiting customer must be noticed.
-        return localStorage.getItem('nuqta-queue-alerts') !== 'false';
-      } catch {
-        return false;
-      }
-    });
+    [last, setLast] = useState<DecisionOutcome | null>(null);
+  const [alerts, setAlerts] = useQueueAlerts();
   useAutoClear(last, () => setLast(null));
   const generation = useRef(0),
     loadSerial = useRef(0),
-    seen = useRef<Set<string> | null>(null),
-    audio = useRef<AudioContext | null>(null);
-  // Browsers only allow sound after a tap; prime the alert on the first tap anywhere.
-  useEffect(() => {
-    if (!alerts || typeof AudioContext !== 'function') return;
-    const prime = () => {
-      try {
-        audio.current ??= new AudioContext();
-        void audio.current.resume().catch(() => {});
-      } catch {
-        /* Optional feedback. */
-      }
-    };
-    document.addEventListener('pointerdown', prime, { once: true });
-    return () => document.removeEventListener('pointerdown', prime);
-  }, [alerts]);
-  useEffect(
-    () => () => {
-      void audio.current?.close().catch(() => {});
-    },
-    [],
-  );
-  const alert = () => {
-    if (!alerts || document.hidden) return;
-    try {
-      if (audio.current?.state === 'running') {
-        const oscillator = audio.current.createOscillator(),
-          gain = audio.current.createGain();
-        oscillator.frequency.value = 740;
-        gain.gain.value = 0.035;
-        oscillator.connect(gain);
-        gain.connect(audio.current.destination);
-        oscillator.start();
-        oscillator.stop(audio.current.currentTime + 0.1);
-        oscillator.onended = () => {
-          oscillator.disconnect();
-          gain.disconnect();
-        };
-      }
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.(25);
-    } catch {
-      /* Alerts never block approval. */
-    }
-  };
+    seen = useRef<Set<string> | null>(null);
   const load = async () => {
     const current = generation.current,
       serial = ++loadSerial.current;
@@ -362,7 +337,7 @@ export function CashierRequests({
         '/merchants/' + grant.merchant_id + '/stamp-requests?branchId=' + branch,
       );
       if (current !== generation.current || serial !== loadSerial.current) return;
-      if (seen.current && data.requests.some((r) => !seen.current!.has(r.id))) alert();
+      if (seen.current && data.requests.some((r) => !seen.current!.has(r.id))) ring('stamp');
       seen.current = new Set(data.requests.map((r) => r.id));
       setRequests(data.requests);
       setError('');
@@ -370,6 +345,7 @@ export function CashierRequests({
       if (current === generation.current) setError(errorText(e, lang));
     }
   };
+  useEffect(() => onWaiting?.(requests.length), [requests.length]);
   useLiveRefresh('/branches/' + branch + '/events', load);
   useEffect(() => {
     generation.current++;
@@ -390,23 +366,7 @@ export function CashierRequests({
           <span className="badge">{requests.length}</span>
         </h2>
         <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={alerts}
-            onChange={(e) => {
-              const enabled = e.target.checked;
-              setAlerts(enabled);
-              try {
-                localStorage.setItem('nuqta-queue-alerts', String(enabled));
-                if (enabled && typeof AudioContext === 'function') {
-                  audio.current ??= new AudioContext();
-                  void audio.current.resume().catch(() => {});
-                }
-              } catch {
-                /* Optional feedback. */
-              }
-            }}
-          />
+          <input type="checkbox" checked={alerts} onChange={(e) => setAlerts(e.target.checked)} />
           {ar ? 'صوت واهتزاز' : 'Sound and vibration'}
         </label>
       </div>

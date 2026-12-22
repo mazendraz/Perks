@@ -19,18 +19,16 @@ import {
   searchKey,
   type ListLine,
 } from '../merchant-menu-format.js';
-import { errorText } from '../../api.js';
 import { CustomerList, type OrderBranch } from './CustomerList.js';
 import type { MenuEvent } from './menu-track.js';
 import {
-  finalStatus,
-  keepOrder,
-  savedOrder,
-  stampRefusal,
-  statusText,
+  clearDetails,
+  keepOrders,
+  savedOrders,
   type MenuOrdering,
   type SentOrder,
 } from './menu-order.js';
+import { SentOrders } from './SentOrders.js';
 import { ItemDetails, ItemSteps } from './ItemDetails.js';
 import { MenuIcon } from './menu-art.js';
 import { categoryIcon, Marks, pictured, Price, ProductImage, type ImageUrl } from './menu-bits.js';
@@ -78,6 +76,7 @@ export function MenuView({
   branch,
   chooseBranch,
   onStale,
+  onStamped,
 }: {
   menu: MerchantMenu;
   lang: Language;
@@ -105,6 +104,8 @@ export function MenuView({
   chooseBranch?: (id: string) => void;
   /** The menu changed under an order being sent: load it again. */
   onStale?: () => void;
+  /** A stamp was added to the customer's card: show its new balance. */
+  onStamped?: () => void;
 }) {
   const ar = lang === 'ar';
   const style = menuStyle(menu.layout);
@@ -138,108 +139,58 @@ export function MenuView({
   const [stored, setStored] = useState<ListLine[]>(() => readList(listKey, items));
   // In the preview the owner may delete or change an item that is in the order.
   const lines = stored.filter((line) => lineFits(items.get(line.item), line));
+  // Items the shop took off or sold out while they were in the order: said by name, then forgotten,
+  // so they never come back on their own when the item returns.
+  const [dropped, setDropped] = useState<string[]>([]);
+  useEffect(() => {
+    if (!listKey || stored.length === lines.length) return;
+    const gone = stored.filter((line) => !lines.includes(line));
+    setDropped((names) => [
+      ...new Set([
+        ...names,
+        ...gone.map((line) => {
+          const item = items.get(line.item);
+          return item ? menuText(item.name, lang) : lang === 'ar' ? 'صنف من طلبك' : 'an item';
+        }),
+      ]),
+    ]);
+    keepLines(lines);
+  }, [menu]);
   const setLines = (next: ListLine[]) => {
-    setStored(next);
+    setDropped([]);
+    keepLines(next);
     if (!next.length) listDialog.current?.close();
+  };
+  const keepLines = (next: ListLine[]) => {
+    setStored(next);
     try {
       if (listKey) sessionStorage.setItem(listKey, JSON.stringify(next));
     } catch {
       // Private mode: the order lives until the page reloads.
     }
   };
-  const [sent, setSent] = useState<SentOrder | null>(() =>
-    orders ? savedOrder(orders.code) : null,
-  );
-  const sentId = sent?.id;
-  const sentOpen = !!sent && !finalStatus(sent.status);
-  // When the last good answer came, and whether the latest check failed.
-  const [checkedAt, setCheckedAt] = useState<number>();
-  const [checkFailed, setCheckFailed] = useState(false);
-  const [checkRun, checkAgain] = useState(0);
-  // Follow the sent order while it is open: every few seconds while the page is in view.
+  const [sent, setSent] = useState<SentOrder[]>(() => (orders ? savedOrders(orders.code) : []));
+  const updateSent = (change: (list: SentOrder[]) => SentOrder[]) =>
+    setSent((list) => {
+      const next = change(list);
+      if (orders) keepOrders(orders.code, next);
+      return next;
+    });
+  // The last send got no answer (the network dropped, the page was reloaded): ask whether it
+  // arrived before the customer sends it again.
   useEffect(() => {
-    if (!orders || !sent || !sentOpen) return;
+    if (!orders) return;
     let active = true;
-    const check = async () => {
-      if (document.hidden) return;
-      try {
-        const now = await orders.status(sent);
-        if (!active) return;
-        setCheckedAt(Date.now());
-        setCheckFailed(false);
-        setSent((current) => {
-          if (
-            !current ||
-            current.id !== now.id ||
-            (current.status === now.status &&
-              current.paid === now.paid &&
-              current.stamped === now.stamped)
-          )
-            return current;
-          const next = {
-            ...current,
-            status: now.status,
-            paid: now.paid,
-            stamped: now.stamped,
-            branchName: now.branchName ?? current.branchName,
-          };
-          keepOrder(orders.code, next);
-          if (now.status === 'ready' && current.status !== 'ready')
-            navigator.vibrate?.([120, 80, 120]);
-          return next;
-        });
-      } catch {
-        // Shown on the order as "not updated"; the next tick tries again.
-        if (active) setCheckFailed(true);
-      }
-    };
-    void check();
-    const timer = window.setInterval(() => void check(), 5000);
-    const back = () => void check();
-    window.addEventListener('online', back);
-    document.addEventListener('visibilitychange', back);
+    void orders.recover().then((order) => {
+      if (!active || !order) return;
+      updateSent((list) => [order, ...list.filter((entry) => entry.id !== order.id)]);
+      setLines([]);
+      clearDetails(orders.code);
+    });
     return () => {
       active = false;
-      window.clearInterval(timer);
-      window.removeEventListener('online', back);
-      document.removeEventListener('visibilitychange', back);
     };
-  }, [orders, sentId, sentOpen, checkRun]);
-  const [stamping, setStamping] = useState(false);
-  const [stampNote, setStampNote] = useState('');
-  const addStamp = async () => {
-    if (!orders || !sent || !card || stamping) return;
-    setStamping(true);
-    setStampNote('');
-    try {
-      const result = await orders.stamp(sent, card.id);
-      if (result.outcome === 'awarded') {
-        const next = { ...sent, stamped: true };
-        keepOrder(orders.code, next);
-        setSent(next);
-        setStampNote(
-          result.rewardEarned
-            ? ar
-              ? 'الختم اتضاف، وكسبت مكافأة! افتح كارتك.'
-              : 'Stamp added, and you earned a reward! Open your card.'
-            : ar
-              ? 'الختم اتضاف على كارتك.'
-              : 'The stamp was added to your card.',
-        );
-      } else {
-        if (result.reason === 'already_stamped') {
-          const next = { ...sent, stamped: true };
-          keepOrder(orders.code, next);
-          setSent(next);
-        }
-        setStampNote(stampRefusal(result.reason, ar));
-      }
-    } catch (error) {
-      setStampNote(errorText(error, lang));
-    } finally {
-      setStamping(false);
-    }
-  };
+  }, [orders]);
   const count = lines.reduce((total, line) => total + line.count, 0);
   const total = lines.reduce(
     (sum, line) => sum + linePrice(items.get(line.item)!, line) * line.count,
@@ -519,79 +470,34 @@ export function MenuView({
           </div>
         </>
       )}
-      {sent && (
-        <div className={'mv-sent-order ' + sent.status} role="status" aria-live="polite">
-          <span className="mv-sent-number">
-            <small>{ar ? 'طلب رقم' : 'Order'}</small>
-            <b>#{sent.number}</b>
-          </span>
-          <span className="mv-sent-copy">
-            <strong>{statusText[sent.status][lang]}</strong>
-            <bdi>
-              {formatPrice(sent.total, lang)}
-              {sent.paid ? (ar ? ' · اتدفع' : ' · Paid') : ''}
-              {sent.branchName ? ' · ' + sent.branchName : ''}
-            </bdi>
-            {sentOpen && checkFailed && (
-              <small className="mv-sent-stale" role="alert">
-                {ar ? 'مش قادرين نحدّث حالة الطلب' : 'Could not update the order'}
-                {checkedAt
-                  ? (ar ? '، آخر تحديث ' : ', last updated ') +
-                    new Date(checkedAt).toLocaleTimeString(ar ? 'ar-EG' : 'en-GB', {
-                      hour: 'numeric',
-                      minute: '2-digit',
-                    })
-                  : ''}{' '}
-                <button
-                  type="button"
-                  className="mv-sent-retry"
-                  onClick={() => checkAgain((n) => n + 1)}
-                >
-                  {ar ? 'حاول تاني' : 'Try again'}
-                </button>
-              </small>
-            )}
-            {sent.paid && !sent.stamped && card && orders && (
+      {(sent.length > 0 || (ordering && count > 0)) && (
+        <div className="mv-dock">
+          {orders && (
+            <SentOrders
+              orders={orders}
+              sent={sent}
+              update={updateSent}
+              lang={lang}
+              card={card}
+              joinLink={live && loyalty?.slug ? '/join/' + loyalty.slug : undefined}
+              onStamped={onStamped}
+            />
+          )}
+          {ordering && count > 0 && (
+            <div className="mv-list-bar">
               <button
                 type="button"
-                className="mv-sent-stamp"
-                disabled={stamping}
-                aria-busy={stamping}
-                onClick={() => void addStamp()}
+                className="mv-main-button"
+                onClick={() => listDialog.current?.showModal()}
               >
-                {ar ? 'ضيف ختم الطلب ده على كارتي' : 'Add this order’s stamp to my card'}
+                <span>{ar ? 'شوف طلبك' : 'View order'}</span>
+                <span className="mv-list-sum">
+                  <b>{count}</b>
+                  <bdi>{formatPrice(total, lang)}</bdi>
+                </span>
               </button>
-            )}
-            {stampNote && <small className="mv-sent-note">{stampNote}</small>}
-          </span>
-          {finalStatus(sent.status) && (
-            <button
-              type="button"
-              className="mv-sent-close"
-              aria-label={ar ? 'اقفل' : 'Close'}
-              onClick={() => {
-                if (orders) keepOrder(orders.code, null);
-                setSent(null);
-              }}
-            >
-              <MenuIcon name="close" size={18} />
-            </button>
+            </div>
           )}
-        </div>
-      )}
-      {ordering && count > 0 && (
-        <div className="mv-list-bar">
-          <button
-            type="button"
-            className="mv-main-button"
-            onClick={() => listDialog.current?.showModal()}
-          >
-            <span>{ar ? 'شوف طلبك' : 'View order'}</span>
-            <span className="mv-list-sum">
-              <b>{count}</b>
-              <bdi>{formatPrice(total, lang)}</bdi>
-            </span>
-          </button>
         </div>
       )}
       <dialog
@@ -645,8 +551,29 @@ export function MenuView({
         }}
       >
         <div className="mv-dialog-body">
+          {dropped.length > 0 && !lines.length && (
+            <div className="mv-dialog-copy mv-dropped" role="alert">
+              <h3>{ar ? 'الصنف خلص' : 'Sold out'}</h3>
+              <p>
+                {ar
+                  ? `${dropped.join('، ')} خلص وإنت بتطلب، فاتشال من طلبك. اختار حاجة تانية.`
+                  : `${dropped.join(', ')} ran out while you were ordering, so it was taken off. Choose something else.`}
+              </p>
+              <button
+                type="button"
+                className="mv-main-button"
+                onClick={() => {
+                  setDropped([]);
+                  listDialog.current?.close();
+                }}
+              >
+                <span>{ar ? 'ارجع للمنيو' : 'Back to the menu'}</span>
+              </button>
+            </div>
+          )}
           {lines.length > 0 && (
             <CustomerList
+              dropped={dropped}
               lines={lines}
               items={items}
               lang={lang}
@@ -657,9 +584,10 @@ export function MenuView({
               chooseBranch={chooseBranch}
               onStale={onStale}
               onSent={(order) => {
-                setSent(order);
+                updateSent((list) => [order, ...list]);
                 setLines([]);
               }}
+              detailsKey={orders?.code}
               onConfirm={() =>
                 onEvent?.({
                   kind: 'order',

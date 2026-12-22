@@ -71,7 +71,7 @@ async function createAccount(
   db: DB,
   actor: Actor,
   mid: string,
-  p: { email: string; role: string; maxQty: number; branchIds: string[] },
+  p: { email: string; name?: string; role: string; maxQty: number; branchIds: string[] },
   hash: string,
 ) {
   // Replace only this business's pending invitation after the operator explicitly
@@ -90,6 +90,12 @@ async function createAccount(
       p.branchIds,
     ])
   ).rows[0].account;
+  if (p.name)
+    await db.query('UPDATE staff_memberships SET name=$3 WHERE merchant_id=$1 AND id=$2', [
+      mid,
+      account.id,
+      p.name,
+    ]);
   for (const invite of revoked.rows)
     await audit(db, actor, 'invitation.revoke', mid, invite.id, {
       reason: 'Replaced by an explicitly created password account',
@@ -598,6 +604,8 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
       body = z
         .object({
           email: z.email().transform((e) => e.toLowerCase()),
+          /** Shown on the team page and beside what this person did; the email's name without one. */
+          name: z.string().trim().min(2).max(120).optional(),
           role: z.enum(['owner', 'manager', 'cashier']),
           password: z.string().min(10).max(128).optional(),
           branchIds: z.array(z.uuid()).min(1).max(10),

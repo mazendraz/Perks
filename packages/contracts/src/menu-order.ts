@@ -59,8 +59,24 @@ export type MenuOrderLine = {
   /** One unit, in piasters. */
   unit: number;
 };
-export const menuOrderStatuses = ['new', 'accepted', 'ready', 'completed', 'rejected'] as const;
+export const menuOrderStatuses = [
+  'new',
+  'accepted',
+  'ready',
+  'completed',
+  'rejected',
+  /** Taken back by the customer before anyone at the shop touched it. */
+  'cancelled',
+] as const;
 export type MenuOrderStatus = (typeof menuOrderStatuses)[number];
+
+/** Why the shop turned an order down, told to the customer. */
+export const menuRejectReasons = ['sold_out', 'closed', 'busy', 'other'] as const;
+export type MenuRejectReason = (typeof menuRejectReasons)[number];
+/** Minutes the cashier can promise when accepting. */
+export const menuReadyMinutes = [5, 10, 15, 20, 30, 45] as const;
+/** Whether a branch takes menu orders right now. */
+export type BranchOrdersState = 'open' | 'paused' | 'closed';
 
 /** What the customer's phone sees about its own order. */
 export type PublicMenuOrder = {
@@ -76,6 +92,38 @@ export type PublicMenuOrder = {
   paid: boolean;
   /** A loyalty stamp was added for this order. */
   stamped: boolean;
+  rejectReason: MenuRejectReason | null;
+  /** When the shop said it would be ready. */
+  readyAt: string | null;
+};
+/** The branches' switches and the live menu's items, for the team's screens. */
+export type MenuDesk = {
+  branches: {
+    id: string;
+    name: string;
+    state: BranchOrdersState;
+    /** Null when not paused, or paused until someone resumes it. */
+    pausedUntil: string | null;
+    openAt: string | null;
+    closeAt: string | null;
+  }[];
+  items: {
+    id: string;
+    name: { ar: string; en: string };
+    category: { ar: string; en: string };
+    /** Off in the menu itself (the owner's switch). */
+    available: boolean;
+    /** Marked sold out by the team. */
+    soldOut: boolean;
+  }[];
+};
+/** Money recorded on menu orders today, for the owner and managers. */
+export type MenuSales = {
+  total: number;
+  count: number;
+  unpaid: number;
+  staff: { name: string; total: number; count: number }[];
+  branches: { name: string; total: number; count: number }[];
 };
 /** The order on the cashier's and owner's screen. */
 export type StaffMenuOrder = PublicMenuOrder & {
@@ -92,6 +140,7 @@ export const menuOrderNext: Record<MenuOrderStatus, MenuOrderStatus[]> = {
   ready: ['completed'],
   completed: [],
   rejected: [],
+  cancelled: [],
 };
 /**
  * The steps open to the cashier for this order: handing over needs the payment first, and a paid
@@ -105,6 +154,15 @@ export function menuOrderSteps(order: {
     next === 'completed' ? order.paid : next === 'rejected' ? !order.paid : true,
   );
 }
+/** A payment tapped by mistake is taken back while the order is open and gave no stamp. */
+export const menuOrderPaymentUndoable = (order: {
+  status: MenuOrderStatus;
+  paid: boolean;
+  stamped: boolean;
+}) =>
+  order.paid &&
+  !order.stamped &&
+  (order.status === 'new' || order.status === 'accepted' || order.status === 'ready');
 /** Payment can be recorded while the order is open. */
 export const menuOrderPayable = (order: { status: MenuOrderStatus; paid: boolean }) =>
   !order.paid &&

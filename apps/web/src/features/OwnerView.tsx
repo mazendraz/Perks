@@ -1,3 +1,4 @@
+import { deliverableEmail } from '../../../../packages/contracts/src/auth.js';
 import { useEffect, useState } from 'react';
 import type { Grant, Language } from '../../../../packages/contracts/src/index.js';
 import { Icon } from '../../../../packages/ui/src/Icon.js';
@@ -72,7 +73,14 @@ export function OwnerView({ merchantId, lang }: { merchantId: string; lang: Lang
             <p>
               {data && (
                 <>
-                  <bdi>{data.owner.name}</bdi> · <bdi>{data.owner.email}</bdi> —{' '}
+                  <bdi>{data.owner.name}</bdi>
+                  {deliverableEmail(data.owner.email) && (
+                    <>
+                      {' '}
+                      · <bdi>{data.owner.email}</bdi>
+                    </>
+                  )}{' '}
+                  —{' '}
                 </>
               )}
               {ar

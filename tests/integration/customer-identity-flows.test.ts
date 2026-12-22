@@ -253,7 +253,10 @@ test('only the requesting browser and a signed message from a previously verifie
   assert.equal((await deliverWhatsApp(message, number, whatsappNumberId, false)).statusCode, 403);
   assert.equal((await deliverWhatsApp(message, phone())).statusCode, 200);
   assert.equal((await deliverWhatsApp(message, number, '1234567891')).statusCode, 200);
-  assert.equal((await deliverWhatsApp(message.replace('RESTORE', 'PHONE'), number)).statusCode, 200);
+  assert.equal(
+    (await deliverWhatsApp(message.replace('RESTORE', 'PHONE'), number)).statusCode,
+    200,
+  );
   assert.deepEqual((await whatsappFinish(fresh, number, proof.code)).json(), { status: 'waiting' });
   assert.equal((await deliverWhatsApp(message, number)).statusCode, 200);
   assert.equal((await deliverWhatsApp(message, number)).statusCode, 200, 'Meta can retry delivery');

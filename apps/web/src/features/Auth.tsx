@@ -3,6 +3,7 @@ import type { Language, CardData } from '../../../../packages/contracts/src/inde
 import { LoyaltyCard } from '../../../../packages/ui/src/LoyaltyCard.js';
 import { Icon } from '../../../../packages/ui/src/Icon.js';
 import { api, ApiError, errorText, setCsrf } from '../api.js';
+import { addressValue, SocialButtons, useSocialAnswer } from './SocialSignIn.js';
 import { PasswordField } from '../controls/PasswordField.js';
 import { portalInfo, type Portal } from '../portals.js';
 
@@ -35,7 +36,9 @@ export function Login({
   portal?: Portal;
 }) {
   const ar = lang === 'ar',
-    [mode, setMode] = useState<'login' | 'reset'>('login'),
+    [mode, setMode] = useState<'login' | 'reset'>(() =>
+      addressValue('reset') !== null ? 'reset' : 'login',
+    ),
     [email, setEmail] = useState(''),
     [password, setPassword] = useState(''),
     [visible, setVisible] = useState(false),
@@ -44,6 +47,7 @@ export function Login({
     [sent, setSent] = useState(false),
     [local, setLocal] = useState(false),
     [mails, setMails] = useState<Mail[] | null>(null);
+  const social = useSocialAnswer(lang);
   useEffect(() => {
     void api<{ localMailAvailable: boolean }>('/auth/config')
       .then((config) =>
@@ -193,20 +197,37 @@ export function Login({
                 ? 'اكتب بريدك وهنبعت لك رابط تعيين باسورد جديد.'
                 : 'Enter your email for a link to choose a new password.'
               : ar
-                ? 'ادخل بإيميلك وباسوردك. هنفتح لك مساحة حسابك تلقائيًا.'
-                : 'Sign in with your email and password. Your account opens the right workspace automatically.'}
+                ? 'ادخل برقمك أو إيميلك وباسوردك. هنفتح لك مساحة حسابك تلقائيًا.'
+                : 'Sign in with your number or email and password. Your account opens the right workspace automatically.'}
           </p>
+          {social && !error && (
+            <p role="alert" className="notice error">
+              {social.text}
+            </p>
+          )}
+          {/* The till and the Perks team sign in with an email and password. */}
+          {mode === 'login' && !invited && portal !== 'cashier' && portal !== 'platform' && (
+            <SocialButtons lang={lang} />
+          )}
           <form onSubmit={(event) => void submit(event)}>
             <label>
-              {ar ? 'البريد الإلكتروني' : 'Email'}
+              {mode === 'reset'
+                ? ar
+                  ? 'البريد الإلكتروني'
+                  : 'Email'
+                : ar
+                  ? 'رقم الموبايل أو الإيميل'
+                  : 'Mobile number or email'}
               <input
                 required
-                type="email"
+                type={mode === 'reset' ? 'email' : 'text'}
+                autoCapitalize="none"
+                spellCheck={false}
                 autoComplete="username"
                 dir="ltr"
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@company.com"
+                onChange={(event) => setEmail(event.target.value.trim())}
+                placeholder={mode === 'reset' ? 'you@company.com' : undefined}
               />
             </label>
             {mode === 'login' && (
@@ -272,6 +293,14 @@ export function Login({
               <span aria-hidden="true">{ar ? '←' : '→'}</span>
             </button>
           </form>
+          {mode === 'reset' && (
+            <p className="muted">
+              {ar ? 'سجّلت برقمك من غير إيميل؟ ' : 'Signed up with your number and no email? '}
+              <a href="https://wa.me/201006111380" target="_blank" rel="noopener noreferrer">
+                {ar ? 'كلّمنا على واتساب ونرجّعلك الحساب' : 'Message us on WhatsApp to get back in'}
+              </a>
+            </p>
+          )}
           <div className="auth-switch">
             <button
               className="text-button"
@@ -455,9 +484,7 @@ export function ResetPassword({ token, lang }: { token: string; lang: Language }
                   <>
                     {' '}
                     {ar ? 'لو لسه ماختارتش باسورد، ' : 'Not chosen a password yet? '}
-                    <a href="/onboarding/signup">
-                      {ar ? 'سجّل تاني بكود جديد' : 'Sign up again with a new code'}
-                    </a>
+                    <a href="/onboarding/signup">{ar ? 'سجّل من جديد' : 'Sign up again'}</a>
                     {ar ? '. ولو اخترته قبل كده، ' : '. Already chose one? '}
                     <a href="/login">{ar ? 'سجّل دخول' : 'Sign in'}</a>.
                   </>

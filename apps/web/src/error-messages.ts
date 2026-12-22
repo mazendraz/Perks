@@ -83,6 +83,30 @@ const messages: Record<string, Line> = {
     'الطلب ده اتغيّرت حالته من جهاز تاني. القايمة اتحدّثت.',
     'This order was already updated on another device. The list is up to date now.',
   ],
+  MENU_ORDER_OFFLINE: [
+    'النت قطع. دوس تاني لما يرجع، والطلب مش هيتكرر.',
+    'The connection dropped. Tap again once it is back; the order is never sent twice.',
+  ],
+  MENU_ORDERS_PAUSED: [
+    'المحل موقّف الطلبات من المنيو شوية. جرّب كمان شوية أو اطلب من الكاشير.',
+    'The shop paused menu orders for a little while. Try again soon or order at the counter.',
+  ],
+  MENU_ORDERS_OUTSIDE_HOURS: [
+    'الطلب من المنيو مقفول دلوقتي، برّه مواعيد المحل.',
+    'Menu orders are closed now, outside the shop’s hours.',
+  ],
+  MENU_ORDER_TOO_LATE: [
+    'المحل بدأ في الطلب، فمينفعش يتلغي من هنا. كلّم الكاشير.',
+    'The shop already started this order, so it cannot be cancelled here. Talk to the cashier.',
+  ],
+  MENU_ORDER_PAYMENT_FINAL: [
+    'الدفع ده مينفعش يتلغي: الطلب اتسلّم أو اتضاف له ختم.',
+    'This payment can no longer be undone: the order was handed over or gave a stamp.',
+  ],
+  RECEIPT_USED_TODAY: [
+    'رقم الإيصال ده اتاخد بيه ختم النهارده. راجع الرقم مع العميل.',
+    'This receipt number already gave a stamp today. Check the number with the customer.',
+  ],
   CSRF_REJECTED: [
     'الصفحة قديمة شوية. اعمل تحديث للصفحة وكمّل.',
     'This page is out of date. Refresh it and continue.',
@@ -120,12 +144,12 @@ const messages: Record<string, Line> = {
     'This transaction number or receipt was already used. Send the details of this exact transfer.',
   ],
   ONBOARDING_REVIEW_REQUIRED: [
-    'تحويلك تحت المراجعة. هنبعتلك إيميل أول ما يتأكد، وساعتها تقدر تنشر محلك.',
-    'Your transfer is being reviewed. We will email you once it is verified, then you can publish.',
+    'تحويلك تحت المراجعة. أول ما نأكده تقدر تفتح محلك.',
+    'Your transfer is being reviewed. You can open your shop once we confirm it.',
   ],
   ONBOARDING_RENEWAL_BLOCKED: [
-    'التجديد مش متاح دلوقتي: لازم التحويلات اللي قبله تكون اتأكدت والمحل شغال. كلّمنا لو محتاج مساعدة.',
-    'Renewal is not available yet: earlier transfers must be verified and the shop active. Contact us if you need help.',
+    'فيه تحويل ليك لسه بنراجعه. استنى نتيجته الأول.',
+    'One of your transfers is still being reviewed. Wait for its result first.',
   ],
   ONBOARDING_RENEWAL_TOO_EARLY: [
     'التجديد بيفتح قبل نهاية الاشتراك بأسبوع.',
@@ -166,8 +190,8 @@ const messages: Record<string, Line> = {
 
   // ---- sign in and accounts
   INVALID_CREDENTIALS: [
-    'الإيميل أو الباسورد مش مظبوط. راجعهم، أو اعمل باسورد جديد من "نسيت كلمة المرور؟".',
-    'The email or password is not right. Check them, or reset your password.',
+    'الرقم أو الإيميل أو الباسورد مش مظبوط. راجعهم، أو اعمل باسورد جديد من "نسيت كلمة المرور؟".',
+    'The number, email or password is not right. Check them, or reset your password.',
   ],
   LOGIN_LOCKED: [
     'الحساب اتقفل ربع ساعة علشان محاولات غلط كتير. استنى شوية وجرّب تاني، أو اعمل باسورد جديد من "نسيت كلمة المرور؟".',
@@ -176,6 +200,30 @@ const messages: Record<string, Line> = {
   ACCOUNT_UNAVAILABLE: [
     'الإيميل ده عليه حساب بالفعل. سجّل دخولك، أو اعمل باسورد جديد من "نسيت كلمة المرور؟".',
     'This email already has an account. Sign in or reset your password.',
+  ],
+  SOCIAL_EXPIRED: [
+    'المحاولة خلص وقتها. ارجع ودوس على الزرار تاني.',
+    'That took too long. Go back and tap the button again.',
+  ],
+  SOCIAL_NOT_AVAILABLE: [
+    'الدخول ده مش متاح دلوقتي. ادخل برقمك وباسوردك.',
+    'This sign-in is not available right now. Use your number and password.',
+  ],
+  SOCIAL_ALREADY_USED: [
+    'الحساب ده مربوط بحساب Perks بالفعل. ارجع وادخل بيه.',
+    'That account is already connected to Perks. Go back and sign in with it.',
+  ],
+  SOCIAL_LAST_METHOD: [
+    'دي الطريقة الوحيدة اللي بتدخل بيها. اعمل باسورد الأول، وبعدها فك الربط.',
+    'This is your only way to sign in. Add a password first, then disconnect it.',
+  ],
+  PHONE_ALREADY_REGISTERED: [
+    'الرقم ده عليه حساب بالفعل. سجّل دخولك بيه.',
+    'This number already has an account. Sign in with it.',
+  ],
+  EMAIL_ALREADY_REGISTERED: [
+    'الإيميل ده عليه حساب بالفعل. سجّل دخولك بيه، أو اكتب إيميل تاني.',
+    'This email already has an account. Sign in with it, or use another email.',
   ],
   RESET_LINK_INVALID: [
     'رابط تغيير الباسورد خلص أو اتستخدم. اطلب رابط جديد.',

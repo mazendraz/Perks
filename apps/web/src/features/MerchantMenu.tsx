@@ -25,6 +25,7 @@ export function PublicMerchantMenu({ code }: { code: string }) {
   const [card, setCard] = useState<MenuCard>();
   const [failure, setFailure] = useState<number>();
   const [attempt, retry] = useState(0);
+  const [cardRun, reloadCard] = useState(0);
   const tracked = useRef(false);
   // The branch printed on the QR (?b=), or the one the customer picked on this phone.
   const branchKey = 'perks.menu-branch.' + code;
@@ -89,7 +90,7 @@ export function PublicMerchantMenu({ code }: { code: string }) {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, cardRun]);
   useEffect(() => {
     const root = document.documentElement;
     const previous = [root.lang, root.dir, document.title] as const;
@@ -131,6 +132,7 @@ export function PublicMerchantMenu({ code }: { code: string }) {
           chooseBranch={chooseBranch}
           // The order met a changed menu: load the live one again (the order list keeps its lines).
           onStale={() => retry((n) => n + 1)}
+          onStamped={() => reloadCard((n) => n + 1)}
           logoUrl={
             data.merchant.logoAssetId
               ? '/api/v1/public/merchants/' +

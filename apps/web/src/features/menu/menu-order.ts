@@ -1,9 +1,11 @@
 import type {
   MenuOrderStatus,
+  MenuRejectReason,
   PublicMenuOrder,
 } from '../../../../../packages/contracts/src/menu-order.js';
 import { api, ApiError } from '../../api.js';
 import type { ListLine } from '../merchant-menu-format.js';
+import { arCount } from '../../locale.js';
 import { visitor } from './menu-track.js';
 
 /** An order this phone sent, kept so a reload still follows it. */
@@ -18,6 +20,8 @@ export type SentOrder = {
   branchName?: string | null;
   paid?: boolean;
   stamped?: boolean;
+  rejectReason?: MenuRejectReason | null;
+  readyAt?: string | null;
 };
 /** Why a paid order gave no stamp, as the server says it. */
 export type OrderStampResult =
@@ -31,33 +35,68 @@ export type MenuOrdering = {
     details: { label?: string; note?: string; total: number; branch?: string; located?: boolean },
   ) => Promise<SentOrder>;
   status: (order: SentOrder) => Promise<PublicMenuOrder>;
+  /** Takes back an order the shop has not touched yet. */
+  cancel: (order: SentOrder) => Promise<void>;
+  /** An order whose answer was lost, when it did reach the shop. */
+  recover: () => Promise<SentOrder | null>;
   stamp: (order: SentOrder, membershipId: string) => Promise<OrderStampResult>;
 };
 
 // The shop's team keeps a handled order on its screen for two days; the phone follows as long.
 const FOLLOW_MS = 2 * 24 * 3600_000;
+const MAX_KEPT = 10;
 const storeKey = (code: string) => 'perks.menu-order.' + code;
 const pendingKey = (code: string) => 'perks.menu-order-pending.' + code;
 export const finalStatus = (status: MenuOrderStatus) =>
-  status === 'completed' || status === 'rejected';
+  status === 'completed' || status === 'rejected' || status === 'cancelled';
 
-export function savedOrder(code: string): SentOrder | null {
+/** Orders this phone sent that are still open, or finished a short while ago; newest first. */
+export function savedOrders(code: string): SentOrder[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(storeKey(code)) ?? 'null') as SentOrder | null;
+    const saved = JSON.parse(localStorage.getItem(storeKey(code)) ?? '[]') as
+      SentOrder[] | SentOrder | null;
+    // Phones that ordered before several orders were followed kept a single one.
+    const list = Array.isArray(saved) ? saved : saved ? [saved] : [];
     // A finished order from days ago is history; an open one is followed until handled.
-    if (!saved || (finalStatus(saved.status) && Date.now() - Date.parse(saved.sentAt) > FOLLOW_MS))
-      return null;
-    return saved;
+    return list.filter(
+      (order) => !finalStatus(order.status) || Date.now() - Date.parse(order.sentAt) <= FOLLOW_MS,
+    );
   } catch {
-    return null;
+    return [];
   }
 }
-export function keepOrder(code: string, order: SentOrder | null) {
+export function keepOrders(code: string, orders: SentOrder[]) {
   try {
-    if (order) localStorage.setItem(storeKey(code), JSON.stringify(order));
+    if (orders.length)
+      localStorage.setItem(storeKey(code), JSON.stringify(orders.slice(0, MAX_KEPT)));
     else localStorage.removeItem(storeKey(code));
   } catch {
     /* Private mode: followed until the page reloads. */
+  }
+}
+
+/** The table and note typed for the order, kept with it until it is sent. */
+const detailsStore = (code: string) => 'perks.menu-details.' + code;
+export function readDetails(code: string | undefined): { label: string; note: string } {
+  try {
+    const saved = JSON.parse((code && sessionStorage.getItem(detailsStore(code))) || '{}');
+    return { label: String(saved.label ?? ''), note: String(saved.note ?? '') };
+  } catch {
+    return { label: '', note: '' };
+  }
+}
+export function keepDetails(code: string | undefined, details: { label: string; note: string }) {
+  try {
+    if (code) sessionStorage.setItem(detailsStore(code), JSON.stringify(details));
+  } catch {
+    /* Private mode: kept while the page is open. */
+  }
+}
+export function clearDetails(code: string | undefined) {
+  try {
+    if (code) sessionStorage.removeItem(detailsStore(code));
+  } catch {
+    /* Nothing was kept. */
   }
 }
 
@@ -114,7 +153,7 @@ async function call<T>(url: string, init: RequestInit): Promise<T> {
     // No cookies: the menu is anonymous, whoever holds the phone.
     response = await fetch(url, { ...init, credentials: 'omit', cache: 'no-store' });
   } catch {
-    throw new ApiError('NETWORK_ERROR', 0);
+    throw new ApiError('MENU_ORDER_OFFLINE', 0);
   }
   const body = (await response.json().catch(() => ({}))) as {
     error?: { code?: string; requestId?: string };
@@ -195,8 +234,46 @@ export function menuOrdering(code: string): MenuOrdering {
         paid: false,
         stamped: false,
       };
-      keepOrder(code, order);
       return order;
+    },
+    cancel: async (order) => {
+      await call(base + '/' + encodeURIComponent(order.id) + '/cancel', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token: order.token }),
+      });
+    },
+    async recover() {
+      if (!pending) return null;
+      const { key, token, at } = pending;
+      try {
+        const found = await call<PublicMenuOrder>(base + '/' + encodeURIComponent(key), {
+          headers: { 'x-order-token': token },
+        });
+        pending = undefined;
+        writePending(code, undefined);
+        return {
+          code,
+          id: found.id,
+          number: found.number,
+          token,
+          total: found.total,
+          status: found.status,
+          sentAt: new Date(at).toISOString(),
+          branchName: found.branchName,
+          paid: found.paid,
+          stamped: found.stamped,
+          rejectReason: found.rejectReason,
+          readyAt: found.readyAt,
+        };
+      } catch (error) {
+        // It never arrived: the order list is still there to send again.
+        if (error instanceof ApiError && error.status === 404) {
+          pending = undefined;
+          writePending(code, undefined);
+        }
+        return null;
+      }
     },
     status: (order) =>
       call<PublicMenuOrder>(base + '/' + encodeURIComponent(order.id), {
@@ -228,7 +305,36 @@ export const statusText: Record<MenuOrderStatus, { ar: string; en: string }> = {
     ar: 'المحل اعتذر عن الطلب. كلّم الكاشير',
     en: 'The shop could not take this order. Talk to the cashier',
   },
+  cancelled: { ar: 'لغيت الطلب ده', en: 'You cancelled this order' },
 };
+const rejectText: Record<MenuRejectReason, { ar: string; en: string } | null> = {
+  sold_out: {
+    ar: 'فيه صنف في طلبك خلص. اختار حاجة تانية',
+    en: 'Something in your order ran out. Choose something else',
+  },
+  closed: { ar: 'المحل قفل الطلبات دلوقتي', en: 'The shop has closed orders for now' },
+  busy: {
+    ar: 'المحل زحمة دلوقتي ومش هيلحق طلبك',
+    en: 'The shop is too busy to take your order right now',
+  },
+  other: null,
+};
+/** The order's state in the customer's words, with the reason or the time when the shop gave one. */
+export function orderText(order: SentOrder, ar: boolean, now = Date.now()): string {
+  const lang = ar ? 'ar' : 'en';
+  if (order.status === 'rejected' && order.rejectReason) {
+    const reason = rejectText[order.rejectReason];
+    if (reason) return reason[lang];
+  }
+  if (order.status === 'accepted' && order.readyAt) {
+    const minutes = Math.ceil((Date.parse(order.readyAt) - now) / 60_000);
+    if (minutes > 0)
+      return ar
+        ? `بيتجهّز، جاهز خلال ${arCount(minutes, 'minute')} تقريبًا`
+        : `Preparing, ready in about ${minutes} min`;
+  }
+  return statusText[order.status][lang];
+}
 
 /** Why a paid order gave no stamp, in the customer's words. */
 export function stampRefusal(reason: string, ar: boolean): string {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import type { MenuDesk } from '../../../../../packages/contracts/src/menu-order.js';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
 import type {
   MenuItem,
@@ -142,6 +143,23 @@ export function MenuEditor({
   const [sample, setSample] = useState<SampleKind | 'mine'>('mine');
   const [screen, setScreen] = useState<'small' | 'medium' | 'large'>('medium');
   useEffect(() => setPreview(lang), [lang]);
+  // What the team marked sold out during the shift, kept beside the menu itself.
+  const [soldOut, setSoldOut] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (draft || !merchantId) return;
+    let active = true;
+    void api<MenuDesk>('/merchants/' + merchantId + '/menu-desk')
+      .then(
+        (desk) =>
+          active && setSoldOut(new Set(desk.items.filter((i) => i.soldOut).map((i) => i.id))),
+      )
+      .catch(() => {
+        /* A marker only: the editor works without it. */
+      });
+    return () => {
+      active = false;
+    };
+  }, [merchantId, draft]);
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
   const [conflict, setConflict] = useState(false);
@@ -949,6 +967,11 @@ export function MenuEditor({
                       onClick={() => setSheet({ mode: 'edit', itemId: item.id })}
                     >
                       <strong dir="auto">{name || (ar ? 'من غير اسم' : 'No name yet')}</strong>
+                      {soldOut.has(item.id) && (
+                        <small className="me-error">
+                          {ar ? 'الفرع علّم عليه إنه خلص' : 'Marked sold out by the team'}
+                        </small>
+                      )}
                       {upload?.status === 'failed' && !item.image ? (
                         <small className="me-error">
                           {ar ? 'الصورة ماترفعتش' : 'Photo not uploaded'}

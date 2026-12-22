@@ -79,6 +79,9 @@ async function planState(db: DB, mid: string) {
   ).rows;
   return {
     entitlements,
+    // False only for a self-service shop whose trial or paid month ended unpaid.
+    serviceOpen: (await db.query('SELECT merchant_service_open($1) AS open', [mid])).rows[0]
+      .open as boolean,
     subscription: {
       status: s.status,
       currency: s.currency,

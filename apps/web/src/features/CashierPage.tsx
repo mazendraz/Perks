@@ -53,7 +53,12 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
       () => !window.matchMedia?.('(max-width: 760px)').matches,
     ),
     [correction, setCorrection] = useState<{ tx: Recent; reason: string } | null>(null),
-    [notice, setNotice] = useState('');
+    [notice, setNotice] = useState(''),
+    // Orders and stamps each get the whole screen, so neither buries the other. Null: no orders here.
+    [ordersWaiting, setOrdersWaiting] = useState<number | null>(null),
+    [stampsWaiting, setStampsWaiting] = useState(0),
+    [tab, setTab] = useState<'orders' | 'stamps'>('orders');
+  const tabs = ordersWaiting !== null;
   const refreshRecent = async () => {
     if (menuOnly) return;
     try {
@@ -141,100 +146,140 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
         </div>
       ) : (
         <div className="action-stack">
-          {hasMenu && <MenuOrders merchantId={grant.merchant_id} lang={lang} branch={branch} />}
-          <CashierRedeemQueue
-            grant={grant}
-            branch={branch}
-            lang={lang}
-            onRedeemed={() => void refreshRecent()}
-          />
-          <CashierRequests
-            grant={grant}
-            branch={branch}
-            lang={lang}
-            onCommitted={() => void refreshRecent()}
-          />
-          <TeamCustomerRecovery
-            key={grant.id + ':' + branch}
-            grant={grant}
-            branchId={branch}
-            lang={lang}
-          />
-          <AutoStampFeed
-            grant={grant}
-            branch={branch}
-            lang={lang}
-            onChanged={() => void refreshRecent()}
-          />
-          <section
-            className="panel cashier-recent"
-            data-guide="cashier-recent"
-            aria-labelledby="cashier-recent-heading"
-          >
-            <h2 id="cashier-recent-heading" className="cashier-recent-heading">
+          {tabs && (
+            <div
+              className="menu-stages cashier-tabs"
+              role="group"
+              aria-label={ar ? 'شغل الكاشير' : 'Counter work'}
+            >
               <button
                 type="button"
-                className="cashier-recent-toggle"
-                aria-expanded={recentOpen}
-                aria-controls="cashier-recent-body"
-                onClick={() => setRecentOpen((open) => !open)}
+                aria-pressed={tab === 'orders'}
+                onClick={() => setTab('orders')}
               >
-                <span className="cashier-recent-title">
-                  {ar ? 'آخر العمليات' : 'Recent activity'}
-                </span>
-                <span className="badge" aria-hidden="true">
-                  {Math.min(recent.length, 8)}
-                </span>
-                <span className="cashier-recent-action">
-                  {recentOpen ? (ar ? 'إخفاء' : 'Hide') : ar ? 'عرض' : 'Show'}
-                  <Icon name="chevronDown" size={18} />
-                </span>
+                {ar ? 'طلبات المنيو' : 'Menu orders'} {ordersWaiting > 0 && <b>{ordersWaiting}</b>}
               </button>
-            </h2>
-            <div id="cashier-recent-body" className="cashier-recent-body" hidden={!recentOpen}>
-              <ShiftSummary merchantId={grant.merchant_id} lang={lang} />
-              {recent.length ? (
-                recent.slice(0, 8).map((t) => (
-                  <div className="activity-row" key={t.id}>
-                    <div>
-                      <strong>
-                        <bdi>{t.alias || (ar ? 'عميل' : 'Customer')}</bdi>
-                      </strong>
-                      <small>
-                        {dayLabel(t.at, lang)} ·{' '}
-                        {new Date(t.at).toLocaleTimeString(intlLocale(lang), {
-                          hour: 'numeric',
-                          minute: '2-digit',
-                        })}
-                      </small>
-                    </div>
-                    <div className="activity-end">
-                      <strong>
-                        {t.type === 'redeem' ? '★' : (t.quantity > 0 ? '+' : '') + t.quantity}
-                      </strong>
-                      {t.type === 'award' && (
-                        <button
-                          className="text-button small correction-link"
-                          aria-label={
-                            (ar ? 'طلب تصحيح: ' : 'Request correction: ') +
-                            (t.alias || (ar ? 'عميل' : 'Customer'))
-                          }
-                          onClick={() => setCorrection({ tx: t, reason: '' })}
-                        >
-                          <ActionLabel icon="refresh">{ar ? 'تصحيح' : 'Correct'}</ActionLabel>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <p className="muted">
-                  {ar ? 'لسه مفيش عمليات في الفرع ده.' : 'No transactions at this branch yet.'}
-                </p>
-              )}
+              <button
+                type="button"
+                aria-pressed={tab === 'stamps'}
+                onClick={() => setTab('stamps')}
+              >
+                {ar ? 'الأختام والمكافآت' : 'Stamps and rewards'}{' '}
+                {stampsWaiting > 0 && <b>{stampsWaiting}</b>}
+              </button>
             </div>
-          </section>
-          {hasMenu && <MenuGlance merchantId={grant.merchant_id} lang={lang} view="cashier" />}
+          )}
+          {/* Both stay on the page, so either one still rings while the other is open. */}
+          {hasMenu && (
+            <div hidden={tabs && tab !== 'orders'}>
+              <MenuOrders
+                merchantId={grant.merchant_id}
+                lang={lang}
+                branch={branch}
+                onWaiting={setOrdersWaiting}
+              />
+            </div>
+          )}
+          <div className="action-stack" hidden={tabs && tab !== 'stamps'}>
+            <CashierRedeemQueue
+              grant={grant}
+              branch={branch}
+              lang={lang}
+              onRedeemed={() => void refreshRecent()}
+            />
+            <CashierRequests
+              grant={grant}
+              branch={branch}
+              lang={lang}
+              onCommitted={() => void refreshRecent()}
+              onWaiting={setStampsWaiting}
+            />
+            <TeamCustomerRecovery
+              key={grant.id + ':' + branch}
+              grant={grant}
+              branchId={branch}
+              lang={lang}
+            />
+            <AutoStampFeed
+              grant={grant}
+              branch={branch}
+              lang={lang}
+              onChanged={() => void refreshRecent()}
+            />
+            <section
+              className="panel cashier-recent"
+              data-guide="cashier-recent"
+              aria-labelledby="cashier-recent-heading"
+            >
+              <h2 id="cashier-recent-heading" className="cashier-recent-heading">
+                <button
+                  type="button"
+                  className="cashier-recent-toggle"
+                  aria-expanded={recentOpen}
+                  aria-controls="cashier-recent-body"
+                  onClick={() => setRecentOpen((open) => !open)}
+                >
+                  <span className="cashier-recent-title">
+                    {ar ? 'آخر العمليات' : 'Recent activity'}
+                  </span>
+                  <span className="badge" aria-hidden="true">
+                    {Math.min(recent.length, 8)}
+                  </span>
+                  <span className="cashier-recent-action">
+                    {recentOpen ? (ar ? 'إخفاء' : 'Hide') : ar ? 'عرض' : 'Show'}
+                    <Icon name="chevronDown" size={18} />
+                  </span>
+                </button>
+              </h2>
+              <div id="cashier-recent-body" className="cashier-recent-body" hidden={!recentOpen}>
+                <ShiftSummary merchantId={grant.merchant_id} lang={lang} />
+                {recent.length ? (
+                  recent.slice(0, 8).map((t) => (
+                    <div className="activity-row" key={t.id}>
+                      <div>
+                        <strong>
+                          <bdi>{t.alias || (ar ? 'عميل' : 'Customer')}</bdi>
+                        </strong>
+                        <small>
+                          {dayLabel(t.at, lang)} ·{' '}
+                          {new Date(t.at).toLocaleTimeString(intlLocale(lang), {
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          })}
+                        </small>
+                      </div>
+                      <div className="activity-end">
+                        <strong>
+                          {t.type === 'redeem' ? '★' : (t.quantity > 0 ? '+' : '') + t.quantity}
+                        </strong>
+                        {t.type === 'award' && (
+                          <button
+                            className="text-button small correction-link"
+                            aria-label={
+                              (ar ? 'طلب تصحيح: ' : 'Request correction: ') +
+                              (t.alias || (ar ? 'عميل' : 'Customer'))
+                            }
+                            onClick={() => setCorrection({ tx: t, reason: '' })}
+                          >
+                            <ActionLabel icon="refresh">{ar ? 'تصحيح' : 'Correct'}</ActionLabel>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="muted">
+                    {ar ? 'لسه مفيش عمليات في الفرع ده.' : 'No transactions at this branch yet.'}
+                  </p>
+                )}
+              </div>
+            </section>
+          </div>
+          {hasMenu && (
+            <div hidden={tabs && tab !== 'orders'}>
+              <MenuGlance merchantId={grant.merchant_id} lang={lang} view="cashier" />
+            </div>
+          )}
         </div>
       )}
       {correction && (

@@ -50,7 +50,30 @@
   background-size: 500% auto;
   aspect-ratio: 1;
 }
-/* On a narrow cashier phone the button is just his face. */
+/* Never over a dialog's own buttons, and above any bar that saves the page. */
+html:has(dialog[open], .modal-backdrop, [role='alertdialog']) .guide-fab {
+  display: none;
+}
+html:has(.brand-savebar) .guide-fab {
+  inset-block-end: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+/* On a phone the button is just his face, and the page ends above it. */
+@media (max-width: 760px) {
+  .workspace-content:has(.guide-fab) {
+    padding-block-end: 96px;
+  }
+  .guide-fab .guide-fab-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .guide-fab,
+  [dir='rtl'] .guide-fab {
+    padding: 3px;
+  }
+}
 @media (max-width: 520px) {
   .compact-workspace .guide-fab-label {
     position: absolute;

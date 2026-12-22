@@ -1,4 +1,10 @@
-import { prepareLogo } from '../controls/image-prepare.js';
+import {
+  ImageProblem,
+  imageProblemText,
+  prepareLogo,
+  prepareReceipt,
+} from '../controls/image-prepare.js';
+import { useStepDraft } from './step-draft.js';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { CardData, Language } from '../../../../packages/contracts/src/index.js';
 import { LoyaltyCard } from '../../../../packages/ui/src/LoyaltyCard.js';
@@ -86,14 +92,6 @@ function rememberedServices(): OnboardingServices {
   return 'loyalty';
 }
 const endpoint = '/merchant-onboarding/draft';
-function readImage(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
 export const money = (ar: boolean, minor: number) =>
   new Intl.NumberFormat(ar ? 'ar-EG-u-nu-latn' : 'en-EG', {
     style: 'currency',
@@ -379,8 +377,8 @@ export function MerchantOnboarding({
               ? `أول ${arCount(trialDays, 'day')} مجانًا، ومش محتاج تدفع حاجة دلوقتي. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.`
               : `The first ${trialDays} days are free, with nothing to pay now. Everything is saved as you go.`
             : ar
-              ? 'أول ما تبعت إيصال التحويل محلك بيشتغل على طول. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.'
-              : 'Your shop goes live as soon as you send the transfer receipt. Everything is saved as you go.'}
+              ? 'محلك بيفتح أول ما نأكد التحويل. كل حاجة بتتحفظ أول بأول، وتقدر تكمّل في أي وقت.'
+              : 'Your shop opens once we confirm your transfer. Everything is saved as you go.'}
         </p>
       </header>
       <ol className="onboarding-steps" aria-label={ar ? 'خطوات التجهيز' : 'Setup steps'}>
@@ -507,11 +505,15 @@ function NameStep({
   onConflict: () => void;
 }) {
   const ar = lang === 'ar';
-  const [name, setName] = useState(draft?.details.name ?? '');
-  const [services, setServices] = useState<OnboardingServices>(
-    () => draft?.details.services ?? rememberedServices(),
+  const [typed, setTyped, forget] = useStepDraft(
+    'name:' + (draft?.id ?? 'new'),
+    (): { name: string; services: OnboardingServices; shopType: ShopType | null } => ({
+      name: draft?.details.name ?? '',
+      services: draft?.details.services ?? rememberedServices(),
+      shopType: draft?.details.shopType ?? null,
+    }),
   );
-  const [shopType, setShopType] = useState<ShopType | null>(draft?.details.shopType ?? null);
+  const { name, services, shopType } = typed;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const choices: { key: OnboardingServices; title: string; line: string }[] = [
@@ -549,6 +551,7 @@ function NameStep({
         method: 'PATCH',
         body: { name, revision: current.revision, services, shopType },
       });
+      forget();
       onSaved(result.draft);
     } catch (failure) {
       setError(failure);
@@ -568,7 +571,7 @@ function NameStep({
       <input
         id="merchant-onboarding-name"
         value={name}
-        onChange={(event) => setName(event.target.value)}
+        onChange={(event) => setTyped({ ...typed, name: event.target.value })}
         placeholder={ar ? 'مثلًا: كافيه الياسمين' : 'e.g. Jasmine Café'}
         maxLength={120}
         disabled={busy}
@@ -584,7 +587,7 @@ function NameStep({
               type="button"
               className={'chip' + (shopType === type ? ' active' : '')}
               aria-pressed={shopType === type}
-              onClick={() => setShopType(type)}
+              onClick={() => setTyped({ ...typed, shopType: type })}
             >
               {shopSuggestions[type].label[ar ? 'ar' : 'en']}
             </button>
@@ -600,7 +603,7 @@ function NameStep({
               name="onboarding-services"
               value={choice.key}
               checked={services === choice.key}
-              onChange={() => setServices(choice.key)}
+              onChange={() => setTyped({ ...typed, services: choice.key })}
             />
             <span className="plan-choice-body">
               <strong>{choice.title}</strong>
@@ -649,19 +652,22 @@ function ShopSetup({
 }) {
   const ar = lang === 'ar';
   const suggestion = shopSuggestions[draft.details.shopType ?? 'other'];
-  const [setup, setSetup] = useState<MerchantOnboardingSetup>(() => {
-    const saved = draft.details.setup ?? {
-      branchName: '',
-      branchAddress: '',
-      cardColor: '#173d37',
-    };
-    // The reward the kind of shop usually gives, ready to change.
-    return {
-      ...saved,
-      rewardTitle: saved.rewardTitle ?? (ar ? suggestion.reward.ar : suggestion.reward.en),
-      threshold: saved.threshold ?? suggestion.threshold,
-    };
-  });
+  const [setup, setSetup, forget] = useStepDraft(
+    'card:' + draft.id,
+    (): MerchantOnboardingSetup => {
+      const saved = draft.details.setup ?? {
+        branchName: '',
+        branchAddress: '',
+        cardColor: '#173d37',
+      };
+      // The reward the kind of shop usually gives, ready to change.
+      return {
+        ...saved,
+        rewardTitle: saved.rewardTitle ?? (ar ? suggestion.reward.ar : suggestion.reward.en),
+        threshold: saved.threshold ?? suggestion.threshold,
+      };
+    },
+  );
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
@@ -706,6 +712,7 @@ function ShopSetup({
           setup: hasCard ? setup : { ...setup, rewardTitle: undefined, threshold: undefined },
         },
       });
+      forget();
       onSaved(result.draft);
     } catch (failure) {
       setError(failure);
@@ -1153,11 +1160,11 @@ function PaymentStep({
         </li>
         <li>
           {ar
-            ? 'اكتب رقم العملية وارفع الصورة هنا. محلك هيتفعّل على طول، وإحنا هنراجع التحويل بعدها ونبعتلك إيميل بالنتيجة.'
-            : 'Enter the transaction number and upload the screenshot here. Your shop goes live straight away; we review the transfer afterwards and email you the result.'}
+            ? 'اكتب رقم العملية وارفع الصورة هنا. هنراجع التحويل، وأول ما نأكده محلك يفتح.'
+            : 'Enter the transaction number and upload the screenshot here. We check the transfer and your shop opens once it is confirmed.'}
         </li>
       </ol>
-      <PaymentReceipt activates order={order} onSaved={onOrder} lang={lang} />
+      <PaymentReceipt order={order} onSaved={onOrder} lang={lang} />
     </>
   );
 }
@@ -1217,8 +1224,21 @@ function PublishStep({
   const [error, setError] = useState<unknown>(null);
   const setup = draft.details.setup;
   const started = useRef(false);
-  // An owner with an unresolved rejected transfer waits for the admin before going live.
-  const needsReview = error instanceof ApiError && error.code === 'ONBOARDING_REVIEW_REQUIRED';
+  // A paid shop opens once the transfer is confirmed; the page asks again by itself until then.
+  const needsReview =
+    !trialDays &&
+    !order.confirmed_at &&
+    (error == null || (error instanceof ApiError && error.code === 'ONBOARDING_REVIEW_REQUIRED'));
+  useEffect(() => {
+    if (!needsReview) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) onRefresh();
+    }, 20_000);
+    return () => window.clearInterval(timer);
+  }, [needsReview]);
+  useEffect(() => {
+    if (order.confirmed_at && started.current) void publish();
+  }, [order.confirmed_at]);
   useEffect(() => {
     if (!auto || started.current) return;
     started.current = true;
@@ -1265,8 +1285,8 @@ function PublishStep({
         <div className="notice onboarding-review-status" role="status">
           <p>
             {ar
-              ? 'عشان كان فيه تحويل قبل كده اترفض، المحل هيتفعّل بعد ما نأكد التحويل ده. هيوصلك إيميل أول ما يتأكد، وساعتها تنشر محلك بضغطة.'
-              : 'Because an earlier transfer was rejected, this shop goes live once we verify this transfer. We will email you as soon as it is verified; then publish with one click.'}
+              ? 'الإيصال وصلنا وبنراجعه. أول ما نأكد التحويل محلك هيفتح لوحده، وتقدر تقفل الصفحة وترجع في أي وقت.'
+              : 'We have your receipt and are checking it. Your shop opens by itself once we confirm it; you can close this page and come back any time.'}
           </p>
           <button type="button" className="text-button" onClick={onRefresh}>
             {ar ? 'حدّث حالة الدفع' : 'Refresh payment status'}
@@ -1283,21 +1303,7 @@ function PublishStep({
         <p className="notice success" role="status">
           <Icon name="check" size={18} /> {ar ? 'التحويل اتأكد.' : 'Your payment is confirmed.'}
         </p>
-      ) : (
-        <div className="notice onboarding-review-status" role="status">
-          <p>
-            <strong>
-              {ar ? 'الإيصال وصلنا وبنراجعه.' : 'We have your receipt and are reviewing it.'}
-            </strong>{' '}
-            {ar
-              ? 'هيوصلك إيميل أول ما نأكد التحويل.'
-              : 'You will get an email as soon as the transfer is confirmed.'}
-          </p>
-          <button type="button" className="text-button" onClick={onRefresh}>
-            {ar ? 'حدّث حالة الدفع' : 'Refresh payment status'}
-          </button>
-        </div>
-      )}
+      ) : null}
       <dl className="onboarding-summary">
         <dt>{ar ? 'المحل' : 'Shop'}</dt>
         <dd>
@@ -1329,15 +1335,8 @@ function PublishStep({
       {trialDays > 0 && !needsReview && (
         <p className="muted">
           {ar
-            ? `بعد الـ${arCount(trialDays, 'day')}، الاشتراك ${money(ar, order.amount_minor)} في الشهر بـ InstaPay. تقدر تدفع من «باقتي» في لوحة المحل في أي وقت أثناء التجربة، والشهر المدفوع بيبدأ لما التجربة تخلص. لو التجربة خلصت من غير دفع، الأختام الجديدة بتقف لحد ما تدفع، وكل بيانات المحل وكروت زباينك وأختامهم محفوظة.`
-            : `After the ${trialDays} days the plan is ${money(ar, order.amount_minor)} a month by InstaPay. Pay from My plan in the dashboard any time during the trial; the paid month starts when the trial ends. If the trial ends unpaid, new stamps stop until you pay. All shop data, customer cards and stamps are kept.`}
-        </p>
-      )}
-      {!trialDays && !order.confirmed_at && !needsReview && (
-        <p className="muted">
-          {ar
-            ? 'مش لازم تستنى المراجعة: محلك بيتفعّل دلوقتي وزباينك يبدأوا ياخدوا أختام على طول، ومدة الاشتراك بتبدأ من لحظة التفعيل. لو طلعت مشكلة في التحويل، هنبعتلك إيميل بالسبب والاشتراك هيتوقف مؤقتًا لحد ما تصلّحها، وكل بيانات المحل وكروت زباينك وأختامهم محفوظة.'
-            : 'No need to wait for the review: your shop goes live now and customers can start collecting stamps; the subscription period starts at activation. If there is a problem with the transfer, we will email you the reason and pause the subscription until it is fixed. All shop data, customer cards and stamps are kept.'}
+            ? `بعد الـ${arCount(trialDays, 'day')}، الاشتراك ${money(ar, order.amount_minor)} في الشهر بـ InstaPay. تقدر تدفع من «باقتي» في لوحة المحل في أي وقت أثناء التجربة، والشهر المدفوع بيبدأ لما التجربة تخلص. لو التجربة خلصت من غير دفع، الأختام والطلبات الجديدة بتقف لحد ما تدفع، وكل بيانات المحل وكروت زباينك وأختامهم محفوظة.`
+            : `After the ${trialDays} days the plan is ${money(ar, order.amount_minor)} a month by InstaPay. Pay from My plan in the dashboard any time during the trial; the paid month starts when the trial ends. If the trial ends unpaid, new stamps and orders stop until you pay. All shop data, customer cards and stamps are kept.`}
         </p>
       )}
       {error != null && !needsReview && (
@@ -1591,10 +1590,7 @@ export function PaymentReceipt({
   order,
   onSaved,
   lang,
-  activates = false,
 }: {
-  /** Sending this receipt turns the shop on (first payment), rather than only asking for review. */
-  activates?: boolean;
   order: Order;
   onSaved: (order: Order) => void;
   lang: Language;
@@ -1619,21 +1615,21 @@ export function PaymentReceipt({
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!file || busy) return;
-    if (file.size > 2_000_000) {
-      setError(ar ? 'اختار صورة حجمها أقل من 2 ميجابايت.' : 'Choose an image under 2 MB.');
-      return;
-    }
     setBusy(true);
     setError('');
     try {
-      const image = (await readImage(file)).split(',')[1];
+      const image = await prepareReceipt(file);
       const result = await api<{ order: Order }>(
         '/merchant-onboarding/order/' + order.id + '/receipt',
         { method: 'POST', body: { reference, image } },
       );
       onSaved({ ...order, ...result.order });
     } catch (failure) {
-      setError(errorText(failure, lang));
+      setError(
+        failure instanceof ImageProblem
+          ? imageProblemText(failure.reason, ar)
+          : errorText(failure, lang),
+      );
     } finally {
       setBusy(false);
     }
@@ -1645,8 +1641,8 @@ export function PaymentReceipt({
     return (
       <p role="status" className="notice">
         {ar
-          ? 'الإيصال وصلنا وبنراجعه. هيوصلك إيميل أول ما نأكد التحويل.'
-          : 'Receipt received and under review. We will email you once it is confirmed.'}
+          ? 'الإيصال وصلنا وبنراجعه. هتلاقي النتيجة هنا أول ما نخلّص.'
+          : 'Receipt received and under review. The result will show here.'}
       </p>
     );
   return (
@@ -1673,7 +1669,7 @@ export function PaymentReceipt({
       <label htmlFor="onboarding-receipt">{ar ? 'صورة الإيصال' : 'Receipt screenshot'}</label>
       <FileUpload
         id="onboarding-receipt"
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/*"
         required
         disabled={busy}
         onChange={(e) => setFile(e.target.files?.[0] ?? null)}
@@ -1696,13 +1692,9 @@ export function PaymentReceipt({
             ? ar
               ? 'بنرفع الإيصال…'
               : 'Uploading receipt…'
-            : activates
-              ? ar
-                ? 'ابعت الإيصال وفعّل محلك'
-                : 'Send receipt and go live'
-              : ar
-                ? 'ابعت الإيصال'
-                : 'Submit receipt'}
+            : ar
+              ? 'ابعت الإيصال'
+              : 'Submit receipt'}
         </button>
       </div>
     </form>

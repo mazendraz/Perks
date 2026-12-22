@@ -117,7 +117,7 @@ test('self-service onboarding mail welcomes, reports the review outcome and esca
     business: 'كافيه غزال',
   });
   assert.ok(review.text.includes('كافيه غزال رفع إيصال تحويل الاشتراك'));
-  assert.ok(review.text.includes('والمحل بيشتغل ومستني المراجعة'));
+  assert.ok(review.text.includes('والمحل مستني موافقتك عشان يشتغل'));
 });
 test('the verification code email shows the code, no link, and the shared brand layout', () => {
   const mail = mailTemplate('email_verification', 'ar', {

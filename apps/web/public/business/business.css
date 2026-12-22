@@ -273,9 +273,37 @@ a {
 }
 @media (max-width: 720px) {
   .topnav {
-    order: 3;
-    width: 100%;
-    justify-content: space-between;
+    /* A phone gets to the offer first: the sections are a scroll away anyway. */
+    display: none;
+  }
+  .topbar {
+    padding: 10px 0;
+  }
+  .topbar-row {
+    flex-wrap: nowrap;
+  }
+  .brand img {
+    height: 32px;
+  }
+  .topbar-actions {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .topbar-actions .btn {
+    padding-inline: 12px;
+    white-space: nowrap;
+  }
+  .topbar-actions [data-wa],
+  .topbar-actions [data-sound-label] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .hero {
+    padding-top: 12px;
   }
 }
 

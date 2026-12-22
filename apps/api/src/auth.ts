@@ -1,6 +1,8 @@
 import { APPLE_SERVICE_PREFIX } from './wallet/constants.js';
 import { WHATSAPP_RECOVERY_WEBHOOK } from './modules/customer-whatsapp.js';
 import { passwordAuth } from './password-auth.js';
+import { SOCIAL_CALLBACK, socialAuth } from './social-auth.js';
+import { socialEnabled } from './social-providers.js';
 import { requestPortal, portalCookies, portalAllowed } from './portal-auth.js';
 import { authenticated } from './actor.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -30,7 +32,12 @@ type Mail = {
   expiresAt: string;
   createdAt: string;
 };
-export function authModule(app: FastifyInstance, pools: Pools, c: Config) {
+export function authModule(
+  app: FastifyInstance,
+  pools: Pools,
+  c: Config,
+  socialFetch?: typeof fetch,
+) {
   const localMail = new Map<string, Mail>();
   const sessionCookie = c.COOKIE_SECURE === 'true' ? '__Host-nq_session' : 'nq_session';
   const csrfCookie = c.COOKIE_SECURE === 'true' ? '__Host-nq_csrf' : 'nq_csrf';
@@ -52,6 +59,9 @@ export function authModule(app: FastifyInstance, pools: Pools, c: Config) {
       req.routeOptions.url === WHATSAPP_RECOVERY_WEBHOOK
     )
       return;
+    // Google and Apple send the person back here from their own site. The answer only counts with the
+    // state and the short-lived cookie this browser was given, and never acts as a signed-in user.
+    if (SOCIAL_CALLBACK.test(req.url)) return;
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method))
       requireCondition(req.headers.origin === c.PUBLIC_APP_ORIGIN, 'ORIGIN_REJECTED', 403);
     const portal = requestPortal(
@@ -154,8 +164,17 @@ export function authModule(app: FastifyInstance, pools: Pools, c: Config) {
       if (!(csrf && safeEqual(tokenHash(csrf), row.csrf_hash))) {
         // Signing in presents fresh credentials (and the origin check still applies), so a leftover
         // session from another portal must not block it: /login sends no portal and never loaded
-        // that session's CSRF token. The request carries on as anonymous; every other route rejects.
-        requireCondition(req.url.split('?')[0] === '/api/v1/auth/login', 'CSRF_REJECTED', 403);
+        // that session's CSRF token. Creating a shop account is the same. The request carries on as anonymous; every other route rejects.
+        requireCondition(
+          [
+            '/api/v1/auth/login',
+            '/api/v1/auth/merchant-register',
+            '/api/v1/auth/social/join',
+            '/api/v1/auth/social/complete',
+          ].includes(req.url.split('?')[0]!),
+          'CSRF_REJECTED',
+          403,
+        );
         req.actor = null;
         return;
       }
@@ -220,6 +239,13 @@ export function authModule(app: FastifyInstance, pools: Pools, c: Config) {
   }
   passwordAuth(app, pools, c, (reply, id, version) =>
     issue(reply, id, false, 8 * 60 * 60, 'password', version),
+  );
+  socialAuth(
+    app,
+    pools,
+    c,
+    (reply, id, version) => issue(reply, id, false, 8 * 60 * 60, 'password', version),
+    socialFetch,
   );
   app.post(
     '/api/v1/auth/challenges',
@@ -307,6 +333,7 @@ export function authModule(app: FastifyInstance, pools: Pools, c: Config) {
   app.get('/api/v1/auth/config', async () => ({
     provider: c.AUTH_PROVIDER,
     loginMethod: 'password',
+    social: socialEnabled(c),
     localMailAvailable:
       c.AUTH_PROVIDER === 'local' &&
       c.MAIL_TRANSPORT === 'file' &&

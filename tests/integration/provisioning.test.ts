@@ -339,6 +339,24 @@ test('onboarding orders quote the server catalog and reuse a quote on retry', as
     headers,
     payload: { revision: draft.revision },
   };
+  // An uploaded receipt opens nothing: the shop goes live after the transfer is verified.
+  const waiting = await app.inject(publish);
+  assert.equal(waiting.statusCode, 409, waiting.body);
+  assert.equal(waiting.json().error.code, 'ONBOARDING_REVIEW_REQUIRED');
+  const confirmation = {
+    method: 'POST' as const,
+    url: reviewPath + '/' + id + '/confirm',
+    headers: pa,
+    payload: {
+      reference: 'ORDER-123',
+      receiptKey: queued.receipt_key,
+      amountMinor: plan.amount_minor,
+      recipientAccountId: queued.recipient_account,
+    },
+  };
+  const confirmed = await app.inject(confirmation);
+  assert.equal(confirmed.statusCode, 200, confirmed.body);
+  assert.equal((await app.inject(confirmation)).statusCode, 200);
   const published = await app.inject(publish);
   assert.equal(published.statusCode, 200, published.body);
   assert.deepEqual((await app.inject(publish)).json(), published.json());
@@ -358,20 +376,6 @@ test('onboarding orders quote the server catalog and reuse a quote on retry', as
   );
   const placement = await db.query('SELECT resolve_placement($1) AS value', [publication.code]);
   assert.equal(placement.rows[0].value.status, 'active');
-  const confirmation = {
-    method: 'POST' as const,
-    url: reviewPath + '/' + id + '/confirm',
-    headers: pa,
-    payload: {
-      reference: 'ORDER-123',
-      receiptKey: queued.receipt_key,
-      amountMinor: plan.amount_minor,
-      recipientAccountId: queued.recipient_account,
-    },
-  };
-  const confirmed = await app.inject(confirmation);
-  assert.equal(confirmed.statusCode, 200, confirmed.body);
-  assert.equal((await app.inject(confirmation)).statusCode, 200);
   const ledger = await db.query(
     'SELECT amount_minor,payment_reference FROM subscription_payments WHERE merchant_id=$1',
     [publication.merchantId],
@@ -403,7 +407,7 @@ test('onboarding orders quote the server catalog and reuse a quote on retry', as
   assert.deepEqual(await mailFor('onboarding_payment_confirmed', `onboarding-confirmed:${id}`), [
     {
       email: 'owner@bunn.test',
-      payload: { shopName: draft.details.name, live: true, renewal: false },
+      payload: { shopName: draft.details.name, live: false, renewal: false },
     },
   ]);
 
@@ -423,86 +427,79 @@ test('onboarding orders quote the server catalog and reuse a quote on retry', as
     payload: { reference: 'ORDER-456', image: await freshImage() },
   });
   assert.equal(secondReceipt.statusCode, 200, secondReceipt.body);
-  const secondPublished = await app.inject({
+  const secondPublish = {
     ...publish,
     url: draftUrl + '/' + newDraft.id + '/publish',
     payload: { revision: newSetup.json().draft.revision },
-  });
-  assert.equal(secondPublished.statusCode, 200, secondPublished.body);
-  const pending = (await app.inject({ url: reviewPath, headers: pa })).json().orders;
-  const secondReview = pending.find((row: { id: string }) => row.id === secondOrder.id);
-  const rejected = await app.inject({
-    method: 'POST',
-    url: reviewPath + '/' + secondOrder.id + '/reject',
-    headers: pa,
-    payload: { receiptKey: secondReview.receipt_key, reason: 'Transfer not received' },
-  });
+  };
+  assert.equal((await app.inject(secondPublish)).statusCode, 409);
+  const review = async () =>
+    (await app.inject({ url: reviewPath, headers: pa }))
+      .json()
+      .orders.find((row: { id: string }) => row.id === secondOrder.id);
+  const reject = async () =>
+    app.inject({
+      method: 'POST',
+      url: reviewPath + '/' + secondOrder.id + '/reject',
+      headers: pa,
+      payload: { receiptKey: (await review()).receipt_key, reason: 'Transfer not received' },
+    });
+  const rejected = await reject();
   assert.equal(rejected.statusCode, 200, rejected.body);
   assert.deepEqual(
-    await mailFor('onboarding_payment_rejected', `onboarding-rejected:${secondOrder.id}`),
+    await mailFor('onboarding_payment_rejected', `onboarding-rejected:${secondOrder.id}:%`),
     [
       {
         email: 'owner@bunn.test',
         payload: {
           shopName: 'Second café',
           reason: 'Transfer not received',
-          suspended: true,
+          suspended: false,
           renewal: false,
         },
       },
     ],
   );
-  const stopped = await db.query('SELECT resolve_placement($1) AS value', [
-    secondPublished.json().publication.code,
-  ]);
-  assert.equal(stopped.rows[0].value.status, 'unavailable');
-  const suspendedDraft = (await app.inject({ url: draftUrl, headers })).json().draft;
-  assert.equal(suspendedDraft.rejection_reason, 'Transfer not received');
-  // An open draft for another shop must not hide the paused one from its own notice.
-  const pausedId = secondPublished.json().publication.merchantId;
-  await app.inject({ method: 'POST', url: draftUrl, headers });
-  assert.equal((await app.inject({ url: draftUrl, headers })).json().draft.publication, null);
-  const paused = (await app.inject({ url: draftUrl + '?merchantId=' + pausedId, headers })).json()
-    .draft;
-  assert.equal(paused.publication.merchantId, pausedId);
-  assert.equal(paused.rejection_reason, 'Transfer not received');
-  const correction = await app.inject({
+  // Rejected by mistake: only an admin takes it back, and the same transfer is reviewed again.
+  const reopen = (who: Record<string, string>) =>
+    app.inject({
+      method: 'POST',
+      url: reviewPath + '/' + secondOrder.id + '/reopen',
+      headers: who,
+      payload: {},
+    });
+  assert.equal((await reopen(headers)).statusCode, 403);
+  assert.equal((await reopen(pa)).statusCode, 200);
+  assert.equal((await reopen(pa)).statusCode, 409);
+  assert.equal((await review()).submitted_reference, 'ORDER-456');
+  assert.equal((await reject()).statusCode, 200);
+  // The owner may also send the very same transfer again after a rejection.
+  const retryOrder = (await app.inject(request)).json().order;
+  assert.notEqual(retryOrder.id, secondOrder.id);
+  const retried = await app.inject({
     method: 'POST',
-    url: draftUrl + '/' + newDraft.id + '/correction',
+    url: request.url + '/' + retryOrder.id + '/receipt',
     headers,
+    payload: { reference: 'ORDER-456', image: await freshImage() },
   });
-  assert.equal(correction.statusCode, 200, correction.body);
-  const correctedOrder = correction.json().order;
-  const corrected = await app.inject({
-    method: 'POST',
-    url: request.url + '/' + correctedOrder.id + '/receipt',
-    headers,
-    payload: { reference: 'ORDER-789', image: await freshImage() },
-  });
-  assert.equal(corrected.statusCode, 200, corrected.body);
-  const corrections = (await app.inject({ url: reviewPath, headers: pa })).json().orders;
-  const correctionReview = corrections.find((row: { id: string }) => row.id === correctedOrder.id);
-  // The shop is paused while the correction waits: the reviewer must not see it as live.
-  assert.equal(correctionReview.correction, true);
-  assert.equal(correctionReview.live, false);
-  const approvedCorrection = await app.inject({
+  assert.equal(retried.statusCode, 200, retried.body);
+  // The rejection was answered with a newer transfer: that one is reviewed instead.
+  assert.equal((await reopen(pa)).statusCode, 409);
+  const retryReview = (await app.inject({ url: reviewPath, headers: pa }))
+    .json()
+    .orders.find((row: { id: string }) => row.id === retryOrder.id);
+  const accepted = await app.inject({
     ...confirmation,
-    url: reviewPath + '/' + correctedOrder.id + '/confirm',
+    url: reviewPath + '/' + retryOrder.id + '/confirm',
     payload: {
       ...confirmation.payload,
-      receiptKey: correctionReview.receipt_key,
-      reference: 'ORDER-789',
+      receiptKey: retryReview.receipt_key,
+      reference: 'ORDER-456',
     },
   });
-  assert.equal(approvedCorrection.statusCode, 200, approvedCorrection.body);
-  const restored = (await app.inject({ url: draftUrl + '?merchantId=' + pausedId, headers })).json()
-    .draft;
-  assert.deepEqual(restored.publication, secondPublished.json().publication);
-  assert.equal(restored.rejection_reason, null);
-  const reopened = await db.query('SELECT resolve_placement($1) AS value', [
-    restored.publication.code,
-  ]);
-  assert.equal(reopened.rows[0].value.status, 'active');
+  assert.equal(accepted.statusCode, 200, accepted.body);
+  const secondPublished = await app.inject(secondPublish);
+  assert.equal(secondPublished.statusCode, 200, secondPublished.body);
 });
 /** Signs up a new shop owner through the emailed code and returns their signed-in headers. */
 async function newOwner() {
@@ -589,16 +586,36 @@ const reviewRow = async (status: string, id: string) => {
   return list.json().orders.find((row: { id: string }) => row.id === id);
 };
 
-test('a transfer activates the shop at once; the review verifies or pauses it, and renewals follow the same rules', async () => {
+test('a month is added when the transfer is verified; a rejection never closes a paid or trial shop', async () => {
   const a = await newOwner();
   const first = await readyDraft(a.headers, 'Instant café');
   const imageA = await freshImage();
   const reference = 'IPN-' + randomUUID().slice(0, 8);
   assert.equal((await sendReceipt(a.headers, first.order.id, reference, imageA)).statusCode, 200);
+  assert.equal((await publishDraft(a.headers, first.draft)).statusCode, 409);
+  const verify = async (orderId: string, statement: string) => {
+    const row = await reviewRow('pending', orderId);
+    return app.inject({
+      method: 'POST',
+      url: reviewUrl + '/' + orderId + '/confirm',
+      headers: pa,
+      payload: {
+        reference: statement,
+        receiptKey: row.receipt_key,
+        amountMinor: row.amount_minor,
+        recipientAccountId: row.recipient_account,
+      },
+    });
+  };
+  const queued = await reviewRow('pending', first.order.id);
+  assert.equal(queued.payment_status, 'pending_review');
+  assert.equal(queued.purpose, 'activation');
+  const confirmed = await verify(first.order.id, reference);
+  assert.equal(confirmed.statusCode, 200, confirmed.body);
   const published = await publishDraft(a.headers, first.draft);
   assert.equal(published.statusCode, 200, published.body);
   const merchantId = published.json().publication.merchantId;
-  // Live straight away: the subscription is active and its period started at activation.
+  // The subscription is active and its period started at activation.
   const live = await db.query(
     `SELECT m.status,s.status AS sub,s.current_period_start,s.current_period_end,o.period_start,o.period_end
      FROM merchants m JOIN merchant_subscriptions s ON s.merchant_id=m.id
@@ -610,8 +627,9 @@ test('a transfer activates the shop at once; the review verifies or pauses it, a
   assert.equal(live.rows[0].period_start.getTime(), live.rows[0].current_period_start.getTime());
   const billingUrl = '/api/v1/merchant-onboarding/billing?merchantId=' + merchantId;
   const pending = (await app.inject({ url: billingUrl, headers: a.headers })).json().billing;
-  assert.equal(pending.paymentStatus, 'pending_review');
-  assert.equal(pending.renewal, 'blocked');
+  assert.equal(pending.paymentStatus, 'verified');
+  assert.equal(pending.renewal, 'too_early');
+  assert.equal(pending.serviceOpen, true);
   // Another owner cannot read this shop's billing.
   const b = await newOwner();
   assert.equal((await app.inject({ url: billingUrl, headers: b.headers })).json().billing, null);
@@ -625,29 +643,8 @@ test('a transfer activates the shop at once; the review verifies or pauses it, a
   assert.equal(reusedImage.json().error.code, 'ONBOARDING_TRANSFER_REUSED');
   assert.equal((await sendReceipt(b.headers, second.order.id, 'IPN-other-2')).statusCode, 200);
 
-  // Admin filter: live shops whose transfer is still under review.
-  const queued = await reviewRow('live', first.order.id);
-  assert.ok(queued);
-  assert.equal(queued.payment_status, 'pending_review');
-  assert.equal(queued.purpose, 'activation');
-  assert.equal(await reviewRow('live', second.order.id), undefined);
   assert.ok(await reviewRow('pending', second.order.id));
-  const counts = (await app.inject({ url: reviewUrl, headers: pa })).json().counts;
-  assert.ok(counts.live >= 1 && counts.pending >= counts.live);
-
-  const confirmed = await app.inject({
-    method: 'POST',
-    url: reviewUrl + '/' + first.order.id + '/confirm',
-    headers: pa,
-    payload: {
-      reference,
-      receiptKey: queued.receipt_key,
-      amountMinor: first.order.amount_minor,
-      recipientAccountId: queued.recipient_account,
-    },
-  });
-  assert.equal(confirmed.statusCode, 200, confirmed.body);
-  // Verifying changes no dates: the payment covers the period that began at activation.
+  // The payment covers the period that began at activation.
   const after = await db.query(
     `SELECT s.current_period_start,s.current_period_end,p.starts_at,p.ends_at
      FROM merchant_subscriptions s JOIN subscription_payments p ON p.merchant_id=s.merchant_id
@@ -670,7 +667,7 @@ test('a transfer activates the shop at once; the review verifies or pauses it, a
     ['merchant.onboarding.transfer_submitted', 'merchant.onboarding.transfer_verified'],
   );
 
-  // Renewal opens a week before the end, adds the month at once, and is reviewed afterwards.
+  // Renewal opens a week before the end; the month waits for the review.
   const renewalUrl = '/api/v1/merchant-onboarding/billing/renewal';
   const early = await app.inject({
     method: 'POST',
@@ -709,12 +706,13 @@ test('a transfer activates the shop at once; the review verifies or pauses it, a
     (await sendReceipt(a.headers, renewal.id, 'IPN-renew-' + randomUUID())).statusCode,
     200,
   );
-  const extended = (
-    await db.query('SELECT current_period_end FROM merchant_subscriptions WHERE merchant_id=$1', [
-      merchantId,
-    ])
-  ).rows[0].current_period_end as Date;
-  assert.equal(extended.getTime() - periodEnd.getTime(), 30 * 86_400_000);
+  const end = async () =>
+    (
+      await db.query('SELECT current_period_end FROM merchant_subscriptions WHERE merchant_id=$1', [
+        merchantId,
+      ])
+    ).rows[0].current_period_end as Date;
+  assert.equal((await end()).getTime(), periodEnd.getTime());
   const renewing = (await app.inject({ url: billingUrl, headers: a.headers })).json().billing;
   assert.equal(renewing.paymentStatus, 'pending_review');
   assert.equal(renewing.purpose, 'renewal');
@@ -727,7 +725,7 @@ test('a transfer activates the shop at once; the review verifies or pauses it, a
   });
   assert.equal(stacked.json().error.code, 'ONBOARDING_RENEWAL_BLOCKED');
 
-  // A rejected renewal pauses the shop (data kept) and tells the owner why.
+  // A rejected renewal adds nothing, closes nothing and tells the owner why.
   const renewalRow = await reviewRow('pending', renewal.id);
   assert.equal(renewalRow.purpose, 'renewal');
   const rejected = await app.inject({
@@ -741,27 +739,82 @@ test('a transfer activates the shop at once; the review verifies or pauses it, a
     'SELECT m.status,(SELECT count(*)::int FROM programs p WHERE p.merchant_id=m.id) AS programs FROM merchants m WHERE m.id=$1',
     [merchantId],
   );
-  assert.deepEqual(paused.rows[0], { status: 'suspended', programs: 1 });
+  assert.deepEqual(paused.rows[0], { status: 'active', programs: 1 });
+  assert.equal((await end()).getTime(), periodEnd.getTime());
   const rejectedBilling = (await app.inject({ url: billingUrl, headers: a.headers })).json()
     .billing;
   assert.equal(rejectedBilling.paymentStatus, 'rejected');
   assert.equal(rejectedBilling.rejectionReason, 'No such transfer');
   const rejectionMail = await db.query(
-    "SELECT payload FROM auth_mail_outbox WHERE dedupe_key='onboarding-rejected:'||$1",
+    "SELECT payload FROM auth_mail_outbox WHERE dedupe_key LIKE 'onboarding-rejected:'||$1||':%'",
     [renewal.id],
   );
   assert.equal(rejectionMail.rows[0].payload.renewal, true);
+  assert.equal(rejectionMail.rows[0].payload.suspended, false);
   assert.ok(await reviewRow('rejected', renewal.id));
 
-  // While that rejection stands, a new shop from the same owner waits for the admin.
-  const third = await readyDraft(a.headers, 'Second try café');
+  // The owner pays again at once; the verified month starts where the current one ends.
+  assert.equal(rejectedBilling.renewal, 'available');
+  const retry = (
+    await app.inject({
+      method: 'POST',
+      url: renewalUrl,
+      headers: a.headers,
+      payload: { merchantId },
+    })
+  ).json().billing.openRenewal;
+  const retryReference = 'IPN-retry-' + randomUUID();
+  assert.equal((await sendReceipt(a.headers, retry.id, retryReference)).statusCode, 200);
+  assert.equal((await verify(retry.id, retryReference)).statusCode, 200);
+  assert.equal((await end()).getTime() - periodEnd.getTime(), 30 * 86_400_000);
   assert.equal(
-    (await sendReceipt(a.headers, third.order.id, 'IPN-' + randomUUID())).statusCode,
-    200,
+    (
+      await db.query('SELECT count(*)::int AS n FROM subscription_payments WHERE merchant_id=$1', [
+        merchantId,
+      ])
+    ).rows[0].n,
+    2,
   );
-  const gated = await publishDraft(a.headers, third.draft);
-  assert.equal(gated.statusCode, 409, gated.body);
-  assert.equal(gated.json().error.code, 'ONBOARDING_REVIEW_REQUIRED');
+
+  // Seven days after a paid month ends unpaid, new stamps and menu orders stop by themselves; a
+  // transfer in review keeps them open for 48 hours only.
+  const open = async () =>
+    (
+      await db.query(
+        'SELECT merchant_service_open($1) AS service, merchant_earning_allowed($1) AS earning',
+        [merchantId],
+      )
+    ).rows[0];
+  await db.query(
+    "UPDATE merchant_subscriptions SET current_period_start=clock_timestamp()-interval '32 days',current_period_end=clock_timestamp()-interval '2 days' WHERE merchant_id=$1",
+    [merchantId],
+  );
+  await db.query('SELECT advance_subscription_states()');
+  assert.deepEqual(await open(), { service: true, earning: true });
+  await db.query(
+    "UPDATE merchant_subscriptions SET past_due_since=clock_timestamp()-interval '8 days' WHERE merchant_id=$1",
+    [merchantId],
+  );
+  await db.query('SELECT advance_subscription_states()');
+  assert.deepEqual(await open(), { service: false, earning: false });
+  const lastRenewal = (
+    await app.inject({
+      method: 'POST',
+      url: renewalUrl,
+      headers: a.headers,
+      payload: { merchantId },
+    })
+  ).json().billing.openRenewal;
+  const lastReference = 'IPN-last-' + randomUUID();
+  assert.equal((await sendReceipt(a.headers, lastRenewal.id, lastReference)).statusCode, 200);
+  assert.deepEqual(await open(), { service: true, earning: true });
+  await db.query(
+    "UPDATE merchant_onboarding_orders SET receipt_submitted_at=clock_timestamp()-interval '49 hours' WHERE id=$1",
+    [lastRenewal.id],
+  );
+  assert.deepEqual(await open(), { service: false, earning: false });
+  assert.equal((await verify(lastRenewal.id, lastReference)).statusCode, 200);
+  assert.deepEqual(await open(), { service: true, earning: true });
 });
 
 test('a first shop goes live on a 14-day free trial; paying converts it, an unpaid end pauses stamps', async () => {
@@ -828,6 +881,40 @@ test('a first shop goes live on a 14-day free trial; paying converts it, an unpa
     (await sendReceipt(a.headers, payment.id, 'IPN-trial-' + randomUUID())).statusCode,
     200,
   );
+  // Sent but not verified: still the trial, unchanged. A rejection leaves it running too.
+  assert.deepEqual(await sub(), trial);
+  const review = async (orderId: string, what: 'confirm' | 'reject') => {
+    const row = await reviewRow('pending', orderId);
+    return app.inject({
+      method: 'POST',
+      url: reviewUrl + '/' + orderId + '/' + what,
+      headers: pa,
+      payload:
+        what === 'reject'
+          ? { receiptKey: row.receipt_key, reason: 'Wrong number typed' }
+          : {
+              reference: 'BANK-' + orderId,
+              receiptKey: row.receipt_key,
+              amountMinor: row.amount_minor,
+              recipientAccountId: row.recipient_account,
+            },
+    });
+  };
+  assert.equal((await review(payment.id, 'reject')).statusCode, 200);
+  assert.deepEqual(await sub(), trial);
+  const secondTry = (
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/merchant-onboarding/billing/renewal',
+      headers: a.headers,
+      payload: { merchantId },
+    })
+  ).json().billing.openRenewal;
+  assert.equal(
+    (await sendReceipt(a.headers, secondTry.id, 'IPN-trial2-' + randomUUID())).statusCode,
+    200,
+  );
+  assert.equal((await review(secondTry.id, 'confirm')).statusCode, 200);
   const paid = await sub();
   assert.equal(paid.status, 'active');
   assert.equal(paid.current_period_start.getTime(), trial.trial_ends_at.getTime());
@@ -870,6 +957,12 @@ test('a first shop goes live on a 14-day free trial; paying converts it, an unpa
       .statusCode,
     200,
   );
+  // While the review is on, the shop already works again.
+  assert.equal(
+    (await db.query('SELECT merchant_earning_allowed($1) AS earning', [lapsedId])).rows[0].earning,
+    true,
+  );
+  assert.equal((await review(late.json().billing.openRenewal.id, 'confirm')).statusCode, 200);
   const restored = await db.query(
     `SELECT status, merchant_earning_allowed(merchant_id) AS earning,
             current_period_end-current_period_start AS length

@@ -198,7 +198,9 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
           `SELECT o.id, o.amount_minor, o.currency, o.recipient_account, o.submitted_reference,
                 o.receipt_key, o.receipt_submitted_at, d.details->>'name' AS shop_name,
                 p.key AS plan_key, p.name_ar AS plan_name_ar, p.name_en AS plan_name_en,
-                u.display_name AS owner_name, u.email AS owner_email,
+                u.display_name AS owner_name,
+                CASE WHEN u.email LIKE '%.invalid' THEN NULL ELSE u.email END AS owner_email,
+                u.login_phone AS owner_phone,
                 -- Live means customers can use it now: a paused shop awaiting a correction is not.
                 coalesce(m.status='active', false) AS live,
                 o.corrects_order_id IS NOT NULL AS correction, o.purpose,
@@ -249,6 +251,21 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
         );
         requireCondition(result.rowCount, 'REVISION_CONFLICT', 409);
         return { rejected: true };
+      },
+      actor,
+    );
+  });
+
+  // A rejection taken back: the same transfer returns to the review list.
+  app.post(reviewPath + '/:id/reopen', async (req) => {
+    const actor = authenticated(req);
+    platform(actor);
+    const { id } = z.object({ id: z.uuid() }).parse(req.params);
+    return transaction(
+      pools.pool,
+      async (db) => {
+        await db.query('SELECT reopen_onboarding_order($1)', [id]);
+        return { reopened: true };
       },
       actor,
     );
@@ -338,7 +355,7 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
         `SELECT d.id AS draft_id, s.current_period_end, s.price_minor, s.status AS subscription_status,
                 subscription_addons_minor(d.merchant_id) AS addons_minor,
                 s.trial_ends_at,
-                m.status AS merchant_status, onboarding_owner_needs_review(d.owner_id) AS needs_review,
+                m.status AS merchant_status, merchant_service_open(d.merchant_id) AS service_open,
                 o.id AS order_id, o.purpose, onboarding_payment_status(o) AS payment_status,
                 o.amount_minor, o.submitted_reference, o.receipt_submitted_at, o.rejection_reason,
                 o.period_start, o.period_end,
@@ -347,7 +364,7 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
                    WHERE x.draft_id=d.id AND x.purpose='renewal' AND x.receipt_key IS NULL
                      AND x.rejected_at IS NULL ORDER BY x.created_at DESC LIMIT 1) r) AS open_renewal,
                 EXISTS (SELECT 1 FROM merchant_onboarding_orders x WHERE x.draft_id=d.id
-                  AND x.confirmed_at IS NULL AND (x.receipt_key IS NOT NULL OR x.rejected_at IS NOT NULL)) AS unresolved
+                  AND x.confirmed_at IS NULL AND x.receipt_key IS NOT NULL AND x.rejected_at IS NULL) AS in_review
          FROM merchant_onboarding_drafts d JOIN merchants m ON m.id=d.merchant_id
          LEFT JOIN merchant_subscriptions s ON s.merchant_id=d.merchant_id
          LEFT JOIN LATERAL (SELECT * FROM merchant_onboarding_orders y
@@ -364,7 +381,7 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
     const opensAt = end ? new Date(end.getTime() - 7 * 86_400_000) : null;
     const renewal = row.open_renewal
       ? 'open'
-      : row.merchant_status !== 'active' || row.unresolved || row.needs_review
+      : row.merchant_status !== 'active' || row.in_review
         ? 'blocked'
         : (!end && !trial) || !row.price_minor
           ? 'blocked'
@@ -384,6 +401,9 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
       periodStart: row.period_start,
       periodEnd: row.period_end,
       currentPeriodEnd: row.current_period_end,
+      /** New stamps and menu orders are open as far as the subscription goes. */
+      serviceOpen: row.service_open === true,
+      merchantStatus: row.merchant_status,
       renewal,
       renewalOpensAt: opensAt,
       // The plan and its add-ons, as the renewal charges them.

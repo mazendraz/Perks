@@ -129,7 +129,7 @@ async function login(
 ) {
   await navigateTo(page, route === '/' ? '/login' : route);
   assert.ok(existing, 'Password login is only for existing team or platform accounts.');
-  await page.getByLabel('Email', { exact: true }).fill(address);
+  await page.getByLabel('Mobile number or email', { exact: true }).fill(address);
   await page.getByLabel('Password', { exact: true }).fill(passwordValue);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).waitFor();
@@ -173,7 +173,7 @@ try {
     const device = await browser.newContext({ baseURL: origin, locale });
     const page = await device.newPage();
     await navigateTo(page, '/login');
-    await page.locator('input[type=email]').waitFor();
+    await page.locator('input[autocomplete=username]').waitFor();
     assert.equal(await page.locator('.portal-tile').count(), 0);
     assert.equal(
       await page.getByRole('button', { name: /Create.*account|اعمل حساب|حساب عميل جديد/ }).count(),
@@ -184,7 +184,7 @@ try {
       .getByRole('button', { name: expected === 'ar' ? 'English' : 'العربية', exact: true })
       .click();
     await reloadPage(page);
-    await page.locator('input[type=email]').waitFor();
+    await page.locator('input[autocomplete=username]').waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), expected === 'ar' ? 'en' : 'ar');
     await device.close();
   }
@@ -702,6 +702,7 @@ try {
   await merchantTab(op, 'Team');
   await op.getByRole('button', { name: 'Add staff account', exact: true }).click();
   const accountDialog = op.getByRole('dialog');
+  await accountDialog.getByLabel('Staff name', { exact: true }).fill('Extra cashier');
   await accountDialog.getByLabel('Email', { exact: true }).fill(email('extra-cashier'));
   await accountDialog.getByLabel('Account password', { exact: true }).fill(testPassword);
   await accountDialog.getByRole('button', { name: 'Create account', exact: true }).click();
@@ -1341,8 +1342,8 @@ try {
   // The answer was lost after the stamp was saved: the screen asks again with the same key and shows
   // the saved stamp, never a second one.
   await cp.getByRole('status').filter({ hasText: 'Stamp added:' }).waitFor();
-  await stampDialog.getByRole('status').filter({ hasText: 'Request approved' }).waitFor();
-  await stampDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  // The sheet closes by itself, so the customer sees the stamp land on the card.
+  await stampDialog.waitFor({ state: 'detached' });
   const afterRequests = (await (await call(owner, '/merchants/' + mid + '/overview')).json())
     .metrics;
   assert.equal(afterRequests.stamps, 7);
@@ -1355,8 +1356,11 @@ try {
   await requestStamp();
   await reloadPage(cp);
   await cp.getByLabel('Receipt number', { exact: true }).fill('BROWSER-' + stamp + '-3');
-  // The same receipt again: a warning, never a refusal.
-  await cp.getByText('This receipt was already used', { exact: false }).waitFor();
+  // The same receipt again on the same day: a warning while typing, then a refusal.
+  await cp.getByText('This receipt number was used before', { exact: false }).waitFor();
+  await cp.getByRole('button', { name: 'Grant stamp', exact: true }).click();
+  await cp.getByText('already gave a stamp today', { exact: false }).waitFor();
+  await cp.getByLabel('Receipt number', { exact: true }).fill('BROWSER-' + stamp + '-4');
   await cp.route('**/stamp-requests/*/decision', (route) => route.abort('failed'), { times: 1 });
   await cp.getByRole('button', { name: 'Grant stamp', exact: true }).click();
   await cp.getByRole('status').filter({ hasText: 'Stamp added:' }).waitFor();
@@ -1370,7 +1374,7 @@ try {
     4,
   );
   ok(
-    'An approval that never reached the server is retried with the same key and stamps once; a reused receipt only warns',
+    'An approval that never reached the server is retried with the same key and stamps once; a receipt already used today is refused',
   );
   await merchantTab(op, 'Customers and segments');
   await op.getByRole('button', { name: 'Browser Customer', exact: true }).click();
@@ -1701,7 +1705,7 @@ try {
   await reloadPage(up);
   await up.getByRole('progressbar', { name: 'Stamp progress', exact: true }).waitFor();
   assert.ok(new URL(up.url()).pathname.startsWith('/customer/'));
-  assert.equal(await up.locator('input[type=email],input[type=password]').count(), 0);
+  assert.equal(await up.locator('input[autocomplete=username],input[type=password]').count(), 0);
   ok(
     'Expired customer sessions resume the same card automatically from the valid device credential',
   );
@@ -1883,7 +1887,7 @@ try {
   await staffResetPage.getByRole('button', { name: 'Save password', exact: true }).click();
   await staffResetPage.getByRole('status').filter({ hasText: 'Password saved' }).waitFor();
   await staffResetPage.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await staffResetPage.locator('input[type=email]').waitFor();
+  await staffResetPage.locator('input[autocomplete=username]').waitFor();
   await login(staffResetPage, email('owner'), '/login', true, recoveredPassword);
   await staffResetPage.waitForURL('**/merchant');
   await staffResetPage.locator('.app-layout[data-portal=merchant]').waitFor();

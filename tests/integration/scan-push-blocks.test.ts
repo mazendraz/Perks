@@ -277,7 +277,7 @@ test('no-approval mode: the stamp is given at once and the cashier is pushed rev
   assert.notEqual(detail.json().stamp.revocableUntil, null);
 });
 
-test('approval mode: the push opens the request; a typed receipt grants the stamp, duplicates only warn', async () => {
+test('approval mode: the push opens the request; a typed receipt grants one stamp a day', async () => {
   await configure(approval);
   const who = await returning('Omar');
   const r = await scan(who);
@@ -318,7 +318,8 @@ test('approval mode: the push opens the request; a typed receipt grants the stam
   assert.deepEqual(saved, { receipt_note: 'INV 77', request_note: 'INV 77', status: 'approved' });
   // A fresh key cannot reuse the decided request.
   assert.equal((await decide({ approve: true, receipt: 'INV 78', quantity: 1 })).statusCode, 409);
-  // The same receipt on another customer's request is allowed, with a warning.
+  // The same receipt gives no second stamp that day; an older day's receipt only warns, because
+  // many tills restart their numbers.
   const other = await returning('Sara');
   const second = (await scan(other)).json().request.id as string;
   assert.deepEqual(
@@ -330,11 +331,21 @@ test('approval mode: the push opens the request; a typed receipt grants the stam
     ).json(),
     { used: true },
   );
-  const again = await post(merchantUrl + '/stamp-requests/' + second + '/decision', cashier, {
-    approve: true,
-    receipt: 'inv 77',
-    quantity: 1,
-  });
+  const repeat = () =>
+    post(merchantUrl + '/stamp-requests/' + second + '/decision', cashier, {
+      approve: true,
+      receipt: 'inv 77',
+      quantity: 1,
+    });
+  const refused = await repeat();
+  assert.equal(refused.statusCode, 409, refused.body);
+  assert.equal(refused.json().error.code, 'RECEIPT_USED_TODAY');
+  await db.query('ALTER TABLE loyalty_transactions DISABLE TRIGGER USER');
+  await db.query(
+    "UPDATE loyalty_transactions SET at=at-interval '1 day' WHERE receipt_note='INV 77'",
+  );
+  await db.query('ALTER TABLE loyalty_transactions ENABLE TRIGGER USER');
+  const again = await repeat();
   assert.equal(again.statusCode, 200, again.body);
   assert.equal(again.json().receiptAlreadyUsed, true);
 });

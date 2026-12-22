@@ -56,6 +56,8 @@ import { StaffActivity } from './StaffActivity.js';
 import { OwnerToday } from './TodayStrip.js';
 import { AddServiceCard, MenuGlance, useMenuSummary } from './MenuGlance.js';
 import { MenuOrders } from './MenuOrders.js';
+import { MenuDeskPanel } from './MenuDeskPanel.js';
+import { MenuSalesCard } from './MenuSalesCard.js';
 import { SetupChecklist } from './SetupChecklist.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
 // The analytics page is the owner's first screen but heavy; it loads on its own.
@@ -214,6 +216,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
       }[]
     >([]),
     [invite, setInvite] = useState<{
+      name: string;
       email: string;
       password: string;
       existing: boolean;
@@ -427,6 +430,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
         key: crypto.randomUUID(),
         body: {
           email: invite.email,
+          ...(invite.name.trim() ? { name: invite.name.trim() } : {}),
           role: invite.role,
           branchIds: invite.branchIds,
           maxQty: invite.maxQty,
@@ -760,6 +764,20 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
               />
             )}
             {hasMenu && <MenuOrders merchantId={grant.merchant_id} lang={lang} />}
+            {hasMenu && (owner || grant.role === 'manager') && (
+              <MenuSalesCard merchantId={grant.merchant_id} lang={lang} />
+            )}
+            {hasMenu &&
+              (owner || grant.role === 'manager') &&
+              menuSummary?.published &&
+              menuSummary.ordering && (
+                <section className="panel" aria-labelledby="menu-desk-heading">
+                  <h2 id="menu-desk-heading">
+                    {ar ? 'تشغيل طلبات المنيو' : 'Menu order controls'}
+                  </h2>
+                  <MenuDeskPanel merchantId={grant.merchant_id} lang={lang} hours />
+                </section>
+              )}
             {hasMenu && (
               <MenuGlance
                 merchantId={grant.merchant_id}
@@ -1073,6 +1091,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                 data-guide="team-add"
                 onClick={() =>
                   setInvite({
+                    name: '',
                     email: '',
                     password: '',
                     existing: false,
@@ -1552,13 +1571,25 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
             onSubmit={(e) => void sendInvite(e)}
           >
             <h2 id="invite-heading">{ar ? 'إضافة حساب موظف' : 'Add staff account'}</h2>
+            {!invite.existing && (
+              <label>
+                {ar ? 'اسم الموظف' : 'Staff name'}
+                <input
+                  required
+                  autoFocus
+                  minLength={2}
+                  maxLength={120}
+                  value={invite.name}
+                  onChange={(e) => setInvite({ ...invite, name: e.target.value })}
+                />
+              </label>
+            )}
             <label>
               {ar ? 'البريد' : 'Email'}
               <input
                 required
                 type="email"
                 dir="ltr"
-                autoFocus
                 value={invite.email}
                 onChange={(e) => setInvite({ ...invite, email: e.target.value })}
               />

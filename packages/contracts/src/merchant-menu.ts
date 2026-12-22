@@ -295,6 +295,13 @@ export type PublicMerchantMenu = {
   /** False on a display-only menu (no order list). Missing on older payloads = ordering. */
   ordering?: boolean;
   /** The shop's open branches an order can go to; `located` asks the phone for its position. */
-  branches?: { id: string; name: string; address: string; located: boolean }[];
+  branches?: {
+    id: string;
+    name: string;
+    address: string;
+    located: boolean;
+    /** Paused by the team, or outside its order hours. */
+    orders?: 'open' | 'paused' | 'closed';
+  }[];
   menu: MerchantMenu;
 };

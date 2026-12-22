@@ -196,3 +196,10 @@ export async function prepareLogo(file: File) {
   const image = await decodeImage(file);
   return { base64: logoBase64(image), pixels: samplePixels(image) };
 }
+
+/** A transfer screenshot as JPEG: readable, whole, and always small enough to upload. */
+export async function prepareReceipt(file: File) {
+  const image = await decodeImage(file);
+  const whole = { sx: 0, sy: 0, sw: image.width, sh: image.height };
+  return photoBase64(image, whole, Math.min(2000, Math.max(image.width, image.height)));
+}

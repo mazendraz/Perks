@@ -56,6 +56,13 @@ const schema = z.object({
     .string()
     .regex(/^[A-Z0-9]{10}$/)
     .optional(),
+  // Google and Apple sign-in for shop owners. Each stays off until all of its values are set.
+  GOOGLE_SIGNIN_CLIENT_ID: z.string().trim().optional(),
+  GOOGLE_SIGNIN_CLIENT_SECRET: z.string().trim().optional(),
+  // The Services ID, not the app's bundle id. APPLE_TEAM_ID above is shared with Apple Wallet.
+  APPLE_SIGNIN_SERVICE_ID: z.string().trim().optional(),
+  APPLE_SIGNIN_KEY_ID: z.string().trim().optional(),
+  APPLE_SIGNIN_KEY_FILE: z.string().trim().optional(),
   APPLE_PASS_CERT_FILE: z.string().optional(),
   APPLE_PASS_KEY_FILE: z.string().optional(),
   APPLE_PASS_KEY_PASSPHRASE: z.string().optional(),
@@ -188,6 +195,17 @@ function validateConfig(c: ServiceConfig & Partial<Pick<Config, DatabaseKeys>>) 
     throw new Error('Monitoring token must be independent of authentication secrets.');
   if (deployed(c) && c.BACKUP_STATUS_ROOT && !isAbsolute(c.BACKUP_STATUS_ROOT))
     throw new Error('BACKUP_STATUS_ROOT must be absolute when deployed.');
+  if (!!c.GOOGLE_SIGNIN_CLIENT_ID !== !!c.GOOGLE_SIGNIN_CLIENT_SECRET)
+    throw new Error(
+      'Google sign-in needs GOOGLE_SIGNIN_CLIENT_ID and GOOGLE_SIGNIN_CLIENT_SECRET.',
+    );
+  const apple = [c.APPLE_SIGNIN_SERVICE_ID, c.APPLE_SIGNIN_KEY_ID, c.APPLE_SIGNIN_KEY_FILE];
+  if (apple.some(Boolean) && (!apple.every(Boolean) || !c.APPLE_TEAM_ID))
+    throw new Error(
+      'Apple sign-in needs APPLE_SIGNIN_SERVICE_ID, APPLE_SIGNIN_KEY_ID, APPLE_SIGNIN_KEY_FILE and APPLE_TEAM_ID.',
+    );
+  if (c.APPLE_SIGNIN_KEY_FILE && !existsSync(c.APPLE_SIGNIN_KEY_FILE))
+    throw new Error('APPLE_SIGNIN_KEY_FILE does not exist.');
   if (c.APP_ENV === 'production' || c.APP_ENV === 'staging') {
     if (c.AUTH_PROVIDER === 'local')
       throw new Error('Local authentication is forbidden outside development/test.');

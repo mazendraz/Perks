@@ -15,6 +15,8 @@ import {
   changePasswordInput,
   resetRequestInput,
   resetPasswordInput,
+  merchantRegisterInput,
+  deliverableEmail,
 } from '../../../packages/contracts/src/auth.js';
 
 const RESEND_SECONDS = 60;
@@ -30,8 +32,21 @@ export function passwordAuth(app: FastifyInstance, pools: Pools, c: Config, issu
     { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply) => {
       enabled();
-      const p = loginInput.parse(req.body),
-        ipHash = keyedHash('login-ip:' + req.ip, c.AUTH_PEPPER);
+      const input = loginInput.parse(req.body);
+      // A phone number signs in to the account that registered it. An unknown number keeps the
+      // same guards and the same answer as a wrong password.
+      const p = input.email.startsWith('+')
+        ? {
+            password: input.password,
+            email:
+              (
+                await pools.authPool.query('SELECT email FROM users WHERE login_phone=$1', [
+                  input.email,
+                ])
+              ).rows[0]?.email ?? input.email.slice(1) + '@phone.invalid',
+          }
+        : input;
+      const ipHash = keyedHash('login-ip:' + req.ip, c.AUTH_PEPPER);
       // Code-review H2: scrypt (~100 ms, 64 MB) must never run while an auth-pool connection
       // and the guard row lock are held, or a handful of logins stall every device session.
       // 1) short transaction: guards + read the stored hash, 2) hash with no connection,
@@ -225,7 +240,56 @@ export function passwordAuth(app: FastifyInstance, pools: Pools, c: Config, issu
       return issue(reply, actor.id, version);
     },
   );
-  // Self sign-up proves the owner reads the address with a six-digit code (10 minutes, one use,
+  // Self sign-up: name, phone and password open the shop setup straight away. The email is optional
+  // and not proven here; password recovery still goes only to whoever reads that address.
+  app.post(
+    '/api/v1/auth/merchant-register',
+    { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } },
+    async (req, reply) => {
+      enabled();
+      requireCondition(c.ONBOARDING_INSTAPAY_ADDRESS, 'ONBOARDING_PAYMENT_UNAVAILABLE', 503);
+      const p = merchantRegisterInput.parse(req.body);
+      requireCondition(!p.email || deliverableEmail(p.email), 'VALIDATION_FAILED', 422);
+      const hash = await hashPassword(p.password, c.AUTH_PEPPER);
+      const result = (
+        await pools.authPool.query('SELECT register_merchant_owner($1,$2,$3,$4,$5) AS value', [
+          p.name,
+          p.phone,
+          p.email ?? null,
+          hash,
+          p.locale,
+        ])
+      ).rows[0].value as { id: string; version: number; conflict?: 'phone' | 'email' };
+      requireCondition(
+        !result.conflict,
+        result.conflict === 'phone' ? 'PHONE_ALREADY_REGISTERED' : 'EMAIL_ALREADY_REGISTERED',
+        409,
+      );
+      reply.code(201);
+      return { registered: true, ...(await issue(reply, result.id, result.version)) };
+    },
+  );
+  app.post(
+    '/api/v1/me/email',
+    { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } },
+    async (req) => {
+      enabled();
+      const actor = authenticated(req);
+      requireCondition(actor.authMethod !== 'device' && !actor.preview, 'FORBIDDEN', 403);
+      const { email } = z.object({ email: emailInput }).strict().parse(req.body);
+      requireCondition(deliverableEmail(email), 'VALIDATION_FAILED', 422);
+      const added = await transaction(
+        pools.authPool,
+        async (db) =>
+          (await db.query('SELECT add_owner_email($1,$2) AS added', [actor.id, email])).rows[0]
+            .added,
+      );
+      requireCondition(added, 'EMAIL_ALREADY_REGISTERED', 409);
+      return { email };
+    },
+  );
+  // Sign-ups that were already waiting for their code when the form above replaced it:
+  // self sign-up proved the owner reads the address with a six-digit code (10 minutes, one use,
   // five tries) before the account gets a password. The answer is the same whether or not the
   // address already has an account, so sign-up never reveals who is registered.
   app.post(
@@ -406,6 +470,12 @@ export function passwordAuth(app: FastifyInstance, pools: Pools, c: Config, issu
         await db.query(
           'UPDATE sessions SET revoked_at=clock_timestamp() WHERE user_id=$1 AND revoked_at IS NULL',
           [row.user_id],
+        );
+        // Whoever reads this mailbox owns the account now: a Google or Apple sign-in somebody else
+        // tied to it goes with the old sessions.
+        await db.query(
+          'DELETE FROM user_identities WHERE user_id=$1 AND email IS DISTINCT FROM $2',
+          [row.user_id, row.email],
         );
         await db.query(
           'UPDATE password_login_guards SET failures=0,locked_until=NULL WHERE email=$1',

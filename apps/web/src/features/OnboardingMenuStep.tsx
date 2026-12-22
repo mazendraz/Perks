@@ -7,6 +7,7 @@ import type {
 } from '../../../../packages/contracts/src/merchant-onboarding.js';
 import { api, errorText } from '../api.js';
 import { MenuView } from './menu/MenuView.js';
+import { useStepDraft } from './step-draft.js';
 import { shopSuggestions, signupLayouts } from './onboarding-suggestions.js';
 
 const MAX_ITEMS = 5;
@@ -50,15 +51,20 @@ export function OnboardingMenuStep({
   const type: ShopType = draft.details.shopType ?? 'other';
   const suggestion = shopSuggestions[type];
   const saved = draft.details.menu;
-  const [layout, setLayout] = useState<MerchantMenu['layout']>(saved?.layout ?? suggestion.layout);
-  const [rows, setRows] = useState<Row[]>(() => {
+  const [typed, setTyped, forget] = useStepDraft('menu:' + draft.id, () => {
     const items = saved?.categories[0]?.items ?? [];
     const filled = items.map((item) => ({
       name: item.name.ar || item.name.en,
       price: toPounds(item.price),
     }));
-    return filled.length ? filled : [{ name: '', price: '' }];
+    return {
+      layout: (saved?.layout ?? suggestion.layout) as MerchantMenu['layout'],
+      rows: (filled.length ? filled : [{ name: '', price: '' }]) as Row[],
+    };
   });
+  const { layout, rows } = typed;
+  const setLayout = (next: MerchantMenu['layout']) => setTyped({ ...typed, layout: next });
+  const setRows = (next: Row[]) => setTyped({ ...typed, rows: next });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [ids] = useState(() => ({
@@ -72,7 +78,12 @@ export function OnboardingMenuStep({
   const filled = rows.filter(
     (row) => row.name.trim() && Number.isFinite(toMinor(row.price)) && row.price.trim(),
   );
-  const badPrice = rows.some((row) => row.name.trim() && !Number.isFinite(toMinor(row.price)));
+  // A row half filled in is asked about, never dropped quietly.
+  const badPrice = rows.some(
+    (row) => row.name.trim() && (!row.price.trim() || !Number.isFinite(toMinor(row.price))),
+  );
+  const noName = rows.some((row) => !row.name.trim() && row.price.trim());
+  const [checked, setChecked] = useState(false);
   const menu: MerchantMenu = {
     title: { ar: (draft.details.name ?? '').slice(0, 100), en: '' },
     description: { ar: '', en: '' },
@@ -107,7 +118,9 @@ export function OnboardingMenuStep({
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || badPrice) return;
+    if (busy) return;
+    setChecked(true);
+    if (badPrice || noName) return;
     setBusy(true);
     setError(null);
     try {
@@ -115,6 +128,7 @@ export function OnboardingMenuStep({
         method: 'PATCH',
         body: { name: draft.details.name, revision: draft.revision, menu },
       });
+      forget();
       onSaved(result.draft);
     } catch (failure) {
       setError(failure);
@@ -177,7 +191,10 @@ export function OnboardingMenuStep({
                   placeholder={ar ? 'السعر' : 'Price'}
                   inputMode="decimal"
                   value={row.price}
-                  aria-invalid={!!row.name.trim() && !Number.isFinite(toMinor(row.price))}
+                  aria-invalid={
+                    !!row.name.trim() &&
+                    ((checked && !row.price.trim()) || !Number.isFinite(toMinor(row.price)))
+                  }
                   onChange={(e) =>
                     setRows(rows.map((r, i) => (i === at ? { ...r, price: e.target.value } : r)))
                   }
@@ -212,9 +229,15 @@ export function OnboardingMenuStep({
               </button>
             )}
           </div>
-          {badPrice && (
+          {checked && (badPrice || noName) && (
             <p className="field-error" role="alert">
-              {ar ? 'اكتب سعر كل صنف بالأرقام.' : 'Enter each item’s price as a number.'}
+              {badPrice
+                ? ar
+                  ? 'فيه صنف من غير سعر. اكتب سعره بالأرقام أو شيله.'
+                  : 'An item has no price. Enter it as a number or remove the item.'
+                : ar
+                  ? 'فيه سعر من غير اسم صنف. اكتب الاسم أو شيل السطر.'
+                  : 'A price has no item name. Enter the name or remove the row.'}
             </p>
           )}
         </fieldset>
@@ -246,12 +269,12 @@ export function OnboardingMenuStep({
         </p>
       )}
       <div className="form-actions">
-        <button className="primary" disabled={busy || badPrice}>
+        <button className="primary" disabled={busy}>
           {busy
             ? ar
               ? 'بنحفظ…'
               : 'Saving…'
-            : filled.length
+            : filled.length || badPrice || noName
               ? ar
                 ? 'احفظ وكمّل'
                 : 'Save and continue'

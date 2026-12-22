@@ -1,13 +1,18 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { MerchantMenu } from '../../../../packages/contracts/src/merchant-menu.js';
 import {
   menuOrderInput,
   menuOrderNext,
   menuOrderPayable,
+  menuOrderPaymentUndoable,
   menuOrderStatuses,
+  menuReadyMinutes,
+  menuRejectReasons,
   priceMenuOrder,
   type MenuOrderStatus,
+  type MenuRejectReason,
+  type MenuSales,
   type PublicMenuOrder,
   type StaffMenuOrder,
 } from '../../../../packages/contracts/src/menu-order.js';
@@ -49,6 +54,8 @@ type OrderRow = {
   branch_name: string | null;
   paid_at: Date | null;
   stamped: boolean;
+  reject_reason: MenuRejectReason | null;
+  ready_at: Date | null;
   created_at: Date;
   updated_at: Date;
 };
@@ -65,11 +72,13 @@ const staffOrder = (row: OrderRow): StaffMenuOrder => ({
   paid: row.paid_at !== null,
   paidAt: row.paid_at?.toISOString() ?? null,
   stamped: row.stamped,
+  rejectReason: row.reject_reason,
+  readyAt: row.ready_at?.toISOString() ?? null,
   createdAt: row.created_at.toISOString(),
   updatedAt: row.updated_at.toISOString(),
 });
 const columns =
-  'o.id, o.number, o.status, o.total, o.lines, o.label, o.note, o.branch_id, b.name AS branch_name, o.paid_at, o.stamp_transaction_id IS NOT NULL AS stamped, o.created_at, o.updated_at';
+  'o.id, o.number, o.status, o.total, o.lines, o.label, o.note, o.branch_id, b.name AS branch_name, o.paid_at, o.stamp_transaction_id IS NOT NULL AS stamped, o.reject_reason, o.ready_at, o.created_at, o.updated_at';
 const from =
   ' FROM menu_orders o LEFT JOIN branches b ON b.merchant_id=o.merchant_id AND b.id=o.branch_id';
 // The orders of the staff member's own branches; the owner sees every branch. Orders sent before
@@ -79,6 +88,14 @@ const visible = (role: string) =>
 // Open orders stay on the screen until someone handles them, however old.
 const OPEN_LIMIT = 300;
 const DONE_PAGE = 30;
+
+/** One phone, by the random id its page keeps; a missing one falls back to the address. */
+const phoneKey = (req: FastifyRequest) => {
+  const visitor = (req.body as { visitor?: unknown } | undefined)?.visitor;
+  return (
+    'menu-phone:' + req.ip + ':' + (typeof visitor === 'string' ? visitor.slice(0, 40) : 'none')
+  );
+};
 
 type BranchTarget = {
   id: string;
@@ -114,7 +131,16 @@ async function lockedOrder(db: DB, m: string, id: string, role: string) {
 export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
   app.post(
     '/api/v1/public/menus/:code/orders',
-    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    // Everyone in a shop shares its Wi-Fi address, so the limit is per phone; the address has a
+    // far higher one of its own.
+    {
+      config: { rateLimit: { max: 10, timeWindow: '1 minute', keyGenerator: phoneKey } },
+      preHandler: app.rateLimit({
+        max: 300,
+        timeWindow: '1 minute',
+        keyGenerator: (req) => 'menu-orders-ip:' + req.ip,
+      }),
+    },
     async (req, reply) => {
       const { code } = publicParams.parse(req.params);
       const body = placeBody.parse(req.body);
@@ -173,6 +199,7 @@ export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
             repeated?: boolean;
             limited?: boolean;
             branch?: false;
+            closed?: 'paused' | 'closed';
           } | null;
         }>('SELECT place_branch_menu_order($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) AS value', [
           code,
@@ -189,6 +216,11 @@ export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
       ).rows[0]?.value;
       requireCondition(placed, 'MENU_ORDERS_CLOSED', 409);
       requireCondition(placed.branch !== false, 'MENU_ORDER_BRANCH_UNAVAILABLE', 409);
+      requireCondition(
+        !placed.closed,
+        placed.closed === 'paused' ? 'MENU_ORDERS_PAUSED' : 'MENU_ORDERS_OUTSIDE_HOURS',
+        409,
+      );
       requireCondition(!placed.limited, 'MENU_ORDER_LIMIT', 429);
       reply.code(placed.repeated ? 200 : 201);
       return {
@@ -203,7 +235,22 @@ export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
   // The customer's phone asks how its order is going. The token travels in a header, never the URL.
   app.get(
     '/api/v1/public/menus/:code/orders/:id',
-    { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    // Each open order asks every five seconds: counted per order, never per shared address.
+    {
+      config: {
+        rateLimit: {
+          max: 60,
+          timeWindow: '1 minute',
+          keyGenerator: (req) =>
+            'menu-order:' + req.ip + ':' + String((req.params as { id?: string }).id),
+        },
+      },
+      preHandler: app.rateLimit({
+        max: 3000,
+        timeWindow: '1 minute',
+        keyGenerator: (req) => 'menu-order-status-ip:' + req.ip,
+      }),
+    },
     async (req, reply) => {
       const { code, id } = orderParams.parse(req.params);
       const token = orderToken.parse(req.headers['x-order-token']);
@@ -216,6 +263,25 @@ export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
       ).rows[0]?.value;
       requireCondition(order, 'NOT_FOUND', 404);
       return order;
+    },
+  );
+
+  // The customer takes back an order nobody touched yet. The answer is the order as it now stands.
+  app.post(
+    '/api/v1/public/menus/:code/orders/:id/cancel',
+    { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async (req) => {
+      const { code, id } = orderParams.parse(req.params);
+      const { token } = z.object({ token: orderToken }).strict().parse(req.body);
+      const status = (
+        await pools.pool.query<{ value: MenuOrderStatus | null }>(
+          'SELECT cancel_menu_order($1,$2,$3) AS value',
+          [code, id, tokenHash(token)],
+        )
+      ).rows[0]?.value;
+      requireCondition(status, 'NOT_FOUND', 404);
+      requireCondition(status === 'cancelled', 'MENU_ORDER_TOO_LATE', 409);
+      return { status };
     },
   );
 
@@ -301,7 +367,7 @@ export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
             'SELECT ' +
               columns +
               from +
-              " WHERE o.merchant_id=$1 AND o.status IN ('completed','rejected') AND o.updated_at > now() - interval '2 days'" +
+              " WHERE o.merchant_id=$1 AND o.status IN ('completed','rejected','cancelled') AND o.updated_at > now() - interval '2 days'" +
               ' AND ($2::timestamptz IS NULL OR o.updated_at < $2)' +
               scope +
               ' ORDER BY o.updated_at DESC, o.id DESC LIMIT ' +
@@ -325,8 +391,15 @@ export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
   app.post('/api/v1/merchants/:m/menu-orders/:id/status', async (req) => {
     const actor = authenticated(req);
     const { m, id } = staffOrderParams.parse(req.params);
-    const { status } = z
-      .object({ status: z.enum(menuOrderStatuses) })
+    const { status, reason, minutes } = z
+      .object({
+        status: z.enum(menuOrderStatuses),
+        reason: z.enum(menuRejectReasons).optional(),
+        minutes: z
+          .number()
+          .refine((value) => (menuReadyMinutes as readonly number[]).includes(value))
+          .optional(),
+      })
       .strict()
       .parse(req.body);
     return transaction(
@@ -344,10 +417,13 @@ export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
           requireCondition(status !== 'completed' || current.paid_at, 'MENU_ORDER_NOT_PAID', 409);
           requireCondition(status !== 'rejected' || !current.paid_at, 'MENU_ORDER_PAID', 409);
           await db.query(
-            'UPDATE menu_orders SET status=$3, updated_at=now(), decided_by=$4 WHERE id=$1 AND merchant_id=$2',
-            [id, m, status, actor.id],
+            "UPDATE menu_orders SET status=$3, updated_at=now(), decided_by=$4, reject_reason=CASE WHEN $3='rejected' THEN $5 END, ready_at=CASE WHEN $3='accepted' AND $6::integer IS NOT NULL THEN now()+make_interval(mins=>$6::integer) ELSE ready_at END WHERE id=$1 AND merchant_id=$2",
+            [id, m, status, actor.id, reason ?? null, minutes ?? null],
           );
-          await audit(db, actor, 'menu_order.' + status, m, id, { from: current.status });
+          await audit(db, actor, 'menu_order.' + status, m, id, {
+            from: current.status,
+            ...(status === 'rejected' && reason ? { reason } : {}),
+          });
         }
         return staffOrder(await lockedOrder(db, m, id, grant.role));
       },
@@ -380,6 +456,90 @@ export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
           branchId: current.branch_id,
         });
         return staffOrder(await lockedOrder(db, m, id, grant.role));
+      },
+      actor,
+    );
+  });
+
+  // A payment recorded by mistake is taken back while the order is open and gave no stamp.
+  app.post('/api/v1/merchants/:m/menu-orders/:id/payment/undo', async (req) => {
+    const actor = authenticated(req);
+    const { m, id } = staffOrderParams.parse(req.params);
+    return transaction(
+      pools.pool,
+      async (db) => {
+        const grant = await merchantGrant(db, actor, m, undefined, undefined, true);
+        const current = await lockedOrder(db, m, id, grant.role);
+        if (!current.paid_at) return staffOrder(current);
+        requireCondition(
+          menuOrderPaymentUndoable({
+            status: current.status,
+            paid: true,
+            stamped: current.stamped,
+          }),
+          'MENU_ORDER_PAYMENT_FINAL',
+          409,
+        );
+        await db.query(
+          'UPDATE menu_orders SET paid_at=NULL, paid_by=NULL, updated_at=now() WHERE id=$1 AND merchant_id=$2',
+          [id, m],
+        );
+        await audit(db, actor, 'menu_order.payment_undone', m, id, {
+          total: Number(current.total),
+        });
+        return staffOrder(await lockedOrder(db, m, id, grant.role));
+      },
+      actor,
+    );
+  });
+
+  // Today's money on menu orders: in total, by who recorded it and by branch.
+  app.get('/api/v1/merchants/:m/menu-orders/sales', async (req) => {
+    const actor = authenticated(req);
+    const { m } = merchantParams.parse(req.params);
+    return transaction(
+      pools.pool,
+      async (db) => {
+        const grant = await merchantGrant(db, actor, m, ['owner', 'manager']);
+        const today =
+          " AND (o.paid_at AT TIME ZONE m.timezone)::date=(now() AT TIME ZONE m.timezone)::date AND o.status NOT IN ('rejected','cancelled')";
+        const paid =
+          ' FROM menu_orders o JOIN merchants m ON m.id=o.merchant_id LEFT JOIN branches b ON b.merchant_id=o.merchant_id AND b.id=o.branch_id LEFT JOIN staff_memberships s ON s.merchant_id=o.merchant_id AND s.user_id=o.paid_by WHERE o.merchant_id=$1' +
+          visible(grant.role) +
+          today;
+        const group = async (name: string) =>
+          (
+            await db.query<{ name: string | null; total: string; count: string }>(
+              'SELECT ' +
+                name +
+                ' AS name, sum(o.total) AS total, count(*) AS count' +
+                paid +
+                ' GROUP BY 1 ORDER BY 2 DESC',
+              [m],
+            )
+          ).rows.map((row) => ({
+            name: row.name ?? '',
+            total: Number(row.total),
+            count: Number(row.count),
+          }));
+        const staff = await group('s.name'),
+          branches = await group('b.name');
+        const unpaid = Number(
+          (
+            await db.query<{ total: string }>(
+              "SELECT coalesce(sum(o.total),0) AS total FROM menu_orders o WHERE o.merchant_id=$1 AND o.paid_at IS NULL AND o.status IN ('new','accepted','ready')" +
+                visible(grant.role),
+              [m],
+            )
+          ).rows[0]!.total,
+        );
+        return {
+          total: branches.reduce((sum, row) => sum + row.total, 0),
+          count: branches.reduce((sum, row) => sum + row.count, 0),
+          unpaid,
+          staff,
+          branches,
+        } satisfies MenuSales;
       },
       actor,
     );

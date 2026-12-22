@@ -81,6 +81,10 @@
   text-align: start;
 }
 
+.mascot-bubble:has(.mascot-replay) {
+  /* The replay button sits on the corner: the first word starts below it. */
+  padding-block-start: 28px;
+}
 .mascot-replay {
   position: absolute;
   inset-block-start: -12px;

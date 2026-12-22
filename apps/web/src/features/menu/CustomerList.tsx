@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
 import type { MenuItem, MenuTag } from '../../../../../packages/contracts/src/merchant-menu.js';
 import {
@@ -9,11 +9,24 @@ import {
   type ListLine,
 } from '../merchant-menu-format.js';
 import { MenuIcon } from './menu-art.js';
-import type { MenuOrdering, SentOrder } from './menu-order.js';
+import type { BranchOrdersState } from '../../../../../packages/contracts/src/menu-order.js';
+import {
+  clearDetails,
+  keepDetails,
+  readDetails,
+  type MenuOrdering,
+  type SentOrder,
+} from './menu-order.js';
 import { ApiError, errorText } from '../../api.js';
 
 /** A branch the order can go to, as the live menu lists it. */
-export type OrderBranch = { id: string; name: string; located: boolean };
+export type OrderBranch = {
+  id: string;
+  name: string;
+  located: boolean;
+  /** Paused by the team, or outside its order hours. */
+  orders?: BranchOrdersState;
+};
 
 export const tagNames: Record<MenuTag, { ar: string; en: string }> = {
   best: { ar: 'الأكتر طلبًا', en: 'Best seller' },
@@ -75,6 +88,8 @@ export function CustomerList({
   branch,
   chooseBranch,
   onStale,
+  dropped = [],
+  detailsKey,
 }: {
   lines: ListLine[];
   items: Map<string, MenuItem>;
@@ -93,11 +108,16 @@ export function CustomerList({
   chooseBranch?: (id: string) => void;
   /** The menu changed under the order (a price or an item): load it again before a new yes. */
   onStale?: () => void;
+  /** Items just taken off the order because they ran out. */
+  dropped?: string[];
+  /** Where this phone keeps the table and note until the order is sent. */
+  detailsKey?: string;
 }) {
   const ar = lang === 'ar';
   const [confirmed, setConfirmed] = useState<Date>();
-  const [label, setLabel] = useState('');
-  const [note, setNote] = useState('');
+  const [label, setLabel] = useState(() => readDetails(detailsKey).label);
+  const [note, setNote] = useState(() => readDetails(detailsKey).note);
+  useEffect(() => keepDetails(detailsKey, { label, note }), [detailsKey, label, note]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const sendOrder = async () => {
@@ -117,12 +137,18 @@ export function CustomerList({
         located: target.located,
       });
       onConfirm?.();
+      clearDetails(detailsKey);
       onSent?.(order);
     } catch (error) {
       setProblem(errorText(error, lang));
       if (
         error instanceof ApiError &&
-        (error.code === 'MENU_ORDER_PRICE_CHANGED' || error.code === 'MENU_ORDER_CHANGED')
+        [
+          'MENU_ORDER_PRICE_CHANGED',
+          'MENU_ORDER_CHANGED',
+          'MENU_ORDERS_PAUSED',
+          'MENU_ORDERS_OUTSIDE_HOURS',
+        ].includes(error.code)
       )
         onStale?.();
     } finally {
@@ -135,6 +161,7 @@ export function CustomerList({
   const target =
     branches.find((entry) => entry.id === branch) ??
     (branches.length === 1 ? branches[0] : undefined);
+  const shut = send && target?.orders && target.orders !== 'open' ? target.orders : undefined;
   if (confirmed)
     return (
       <div className="mv-dialog-copy mv-receipt">
@@ -192,6 +219,13 @@ export function CustomerList({
   return (
     <div className="mv-dialog-copy">
       <h3>{ar ? 'طلبك' : 'Your order'}</h3>
+      {dropped.length > 0 && (
+        <p className="mv-order-problem" role="alert">
+          {ar
+            ? `${dropped.join('، ')} خلص، فاتشال من طلبك. راجع المجموع قبل ما تبعت.`
+            : `${dropped.join(', ')} ran out and was taken off your order. Check the total before sending.`}
+        </p>
+      )}
       <ul className="mv-lines">
         {lines.map((line, index) => {
           const item = items.get(line.item)!;
@@ -281,7 +315,18 @@ export function CustomerList({
           </label>
         </div>
       )}
-      {problem && (
+      {shut && (
+        <p className="mv-order-problem" role="status">
+          {shut === 'paused'
+            ? ar
+              ? 'المحل موقّف الطلبات من المنيو شوية بسبب الزحمة. جرّب كمان شوية أو اطلب من الكاشير.'
+              : 'The shop paused menu orders for a little while. Try again soon or order at the counter.'
+            : ar
+              ? 'الطلب من المنيو مقفول دلوقتي عشان برّه مواعيد المحل.'
+              : 'Menu orders are closed now, outside the shop’s hours.'}
+        </p>
+      )}
+      {problem && !dropped.length && (
         <p className="mv-order-problem" role="alert">
           {problem}
         </p>
@@ -290,7 +335,7 @@ export function CustomerList({
         <button
           type="button"
           className="mv-main-button"
-          disabled={busy}
+          disabled={busy || !!shut}
           aria-busy={busy}
           onClick={() => {
             if (send) {

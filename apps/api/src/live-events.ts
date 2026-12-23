@@ -9,7 +9,7 @@ import { requireCondition } from './errors.js';
 
 const activitySchema = z
   .object({
-    kind: z.enum(['ledger', 'request', 'challenge']),
+    kind: z.enum(['ledger', 'request', 'challenge', 'membership']),
     id: z.uuid(),
     membershipId: z.uuid(),
     merchantId: z.uuid(),
@@ -188,6 +188,8 @@ export function liveEventsModule(app: FastifyInstance, pools: Pools, c: Config) 
             ).rowCount
               ? {}
               : null;
+          // Sent to the customer's own streams only, and it says nothing but "read your cards again".
+          if (event.kind === 'membership') return {};
           if (event.kind === 'request')
             return (
               await db.query(
@@ -261,7 +263,9 @@ export function liveEventsModule(app: FastifyInstance, pools: Pools, c: Config) 
     function receive(event: Activity) {
       if (
         branch
-          ? event.branchId !== branch.id || event.merchantId !== branch.merchantId
+          ? event.kind === 'membership' ||
+            event.branchId !== branch.id ||
+            event.merchantId !== branch.merchantId
           : event.userId !== actor.id
       )
         return;

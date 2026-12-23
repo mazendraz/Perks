@@ -12,6 +12,7 @@ import { experienceModule } from './modules/experience.js';
 import { guidesModule } from './modules/guides.js';
 import { customerIdentityModule } from './modules/customer-identity.js';
 import { customerRecoveryModule } from './modules/customer-recovery.js';
+import { customerPasskeysModule } from './modules/customer-passkeys.js';
 import { customerWhatsAppModule } from './modules/customer-whatsapp.js';
 import { customerPrivacyModule } from './modules/customer-privacy.js';
 import { subscriptionsModule } from './modules/subscriptions.js';
@@ -208,6 +209,7 @@ export async function buildApp(
   customerIdentityModule(app, pools, c);
   customerRecoveryModule(app, pools, c);
   customerWhatsAppModule(app, pools, c);
+  customerPasskeysModule(app, pools, c);
   customerPrivacyModule(app, pools, c);
   subscriptionsModule(app, pools);
   billingModule(app, pools);

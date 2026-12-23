@@ -33,12 +33,17 @@ import type {
   Reward,
 } from '../../../../packages/contracts/src/index.js';
 import { api, errorText, ApiError, setCsrf } from '../api.js';
-import { DeviceNotices, JoinWithCode } from './CustomerRecovery.js';
-import { navigate } from '../useRoute.js';
+import { AccountRestore, ConnectionRetry, DeviceNotices } from './CustomerRecovery.js';
+import { PasskeyOpen, PasskeySetup } from './CustomerPasskey.js';
+import { navigate, replaceRoute } from '../useRoute.js';
 import { intlLocale } from '../locale.js';
 import { Skeleton } from '../controls/Skeleton.js';
 /** Card reveal (720ms) plus a short pause so the new card is seen before the code. */
 export const FIRST_CARD_MOMENT_MS = 1600;
+
+/** No answer about the customer or the shop: the connection, a timeout or the server. */
+const transient = (error: unknown) =>
+  !(error instanceof ApiError) || error.status === 0 || error.status === 429 || error.status >= 500;
 
 export function EnrollmentPage({
   slug,
@@ -87,8 +92,18 @@ export function EnrollmentPage({
     [validation, setValidation] = useState<ApiError | null>(null);
   // A new card is tied to the number: the customer sees it once more before it is saved, since a
   // wrong digit means a second account (or someone else's number).
-  // The number already has cards on another phone: this phone joins through the cashier (049).
-  const [joinCode, setJoinCode] = useState<Record<string, unknown> | null>(null);
+  // The account exists but this browser cannot open it: what was being joined waits for the restore.
+  const [restore, setRestore] = useState<Record<string, unknown> | null>(null);
+  // The page could not be read (offline, timeout, server error): retry, never a new sign-up.
+  const [unreachable, setUnreachable] = useState(false),
+    [attempt, setAttempt] = useState(0),
+    // A known customer: true once we know they do not hold this shop's card yet.
+    [newHere, setNewHere] = useState(false),
+    finishing = useRef(false);
+  const failed = (error: unknown) => {
+    if (transient(error)) setUnreachable(true);
+    else setError(errorText(error, lang).split(' · ')[0]!);
+  };
   const [askPhone, setAskPhone] = useState(false),
     phoneConfirmed = useRef(false),
     joinForm = useRef<HTMLFormElement>(null);
@@ -101,12 +116,12 @@ export function EnrollmentPage({
         if (active) setLegal(value);
       })
       .catch((error) => {
-        if (active) setError(errorText(error, lang));
+        if (active) failed(error);
       });
     return () => {
       active = false;
     };
-  }, [lang]);
+  }, [lang, attempt]);
   useEffect(() => {
     let alive = true;
     void api<NonNullable<typeof info>>('/public/merchants/' + encodeURIComponent(slug))
@@ -116,7 +131,7 @@ export function EnrollmentPage({
         setProgram(value.programs[0]?.id || '');
       })
       .catch((error) => {
-        if (alive) setError(errorText(error, lang).split(' · ')[0]!);
+        if (alive) failed(error);
       });
     if (!deviceBound)
       void api<{ csrfToken: string }>('/customer/bootstrap')
@@ -126,12 +141,40 @@ export function EnrollmentPage({
           setPrepared(true);
         })
         .catch((error) => {
-          if (alive) setError(errorText(error, lang));
+          if (alive) failed(error);
         });
+    else setPrepared(true);
     return () => {
       alive = false;
     };
-  }, [slug, session?.user.id, deviceBound]);
+  }, [slug, session?.user.id, deviceBound, attempt]);
+  // A customer who already has this shop's card goes straight to it, whatever link brought them.
+  const merchantId = info?.merchant.id;
+  const cardHere = async () =>
+    (await api<{ cards: SavedCard[] }>('/me/memberships', { workspace: 'customer' })).cards.find(
+      (card) => card.merchant_id === merchantId && card.status === 'active',
+    );
+  useEffect(() => {
+    if (!deviceBound || !merchantId || finishing.current) return;
+    let alive = true;
+    setNewHere(false);
+    void cardHere()
+      .then((card) => {
+        if (!alive || finishing.current) return;
+        if (card) replaceRoute('/customer/' + card.id + location.search);
+        else {
+          // Opened from the Wallet in another tab while the ways back were on screen.
+          setRestore(null);
+          setNewHere(true);
+        }
+      })
+      .catch((error) => {
+        if (alive) failed(error);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [deviceBound, session?.user.id, merchantId, attempt]);
   const openCard = async (result: { membershipId: string; alreadyMember?: boolean }) => {
     await refresh();
     const context = new URLSearchParams(location.search);
@@ -153,7 +196,7 @@ export function EnrollmentPage({
   };
   const join = async (event: FormEvent) => {
     event.preventDefault();
-    if (!info || !prepared || !legal || legal.locale !== lang) return;
+    if (!info || !prepared || !legal || legal.locale !== lang || (deviceBound && !newHere)) return;
     const chosen = info.programs.find((p) => p.id === program);
     if (!chosen) return;
     if (!deviceBound && !phoneConfirmed.current) {
@@ -186,7 +229,8 @@ export function EnrollmentPage({
         programId: chosen.id,
         programVersionId: chosen.versionId,
         branchId,
-        acceptedTerms: terms,
+        // A known customer accepts with the button itself; the terms are linked right under it.
+        acceptedTerms: deviceBound || terms,
         acceptedTermsHash: chosen.termsHash,
         acceptedPrivacyVersion: legal.acceptance.version,
         acceptedPrivacyHash: legal.acceptance.hash,
@@ -246,9 +290,17 @@ export function EnrollmentPage({
           /* Keep the form and original network error for a deliberate retry. */
         }
       }
-      // The number has cards on another phone: confirm it through the cashier instead of a dead end.
-      if (error instanceof ApiError && error.code === 'CUSTOMER_PHONE_EXISTS' && enrollBody) {
-        setJoinCode({ ...enrollBody, alias });
+      // The account exists but this browser cannot open it: the ways back, not a dead end.
+      if (
+        error instanceof ApiError &&
+        enrollBody &&
+        [
+          'CUSTOMER_PHONE_EXISTS',
+          'CUSTOMER_DEVICE_REVOKED',
+          'DEVICE_SCOPE_RECOVERY_REQUIRED',
+        ].includes(error.code)
+      ) {
+        setRestore({ ...enrollBody, alias: session?.user.displayName || alias });
         setBusy(false);
         return;
       }
@@ -274,6 +326,32 @@ export function EnrollmentPage({
       setBusy(false);
     }
   };
+  // The account is open here now. Terms accepted before the restore still count, so the card this
+  // customer was joining opens without asking again.
+  const restored = async (body: Record<string, unknown> | null) => {
+    finishing.current = true;
+    try {
+      await refresh();
+      const card = await cardHere();
+      if (card) {
+        replaceRoute('/customer/' + card.id + location.search);
+        return;
+      }
+      if (body && info) {
+        const result = await api<{ membershipId: string; alreadyMember: boolean }>(
+          '/me/memberships',
+          { method: 'POST', key: crypto.randomUUID(), body },
+        );
+        await saveNotify(info.merchant.id);
+        await openCard(result);
+        return;
+      }
+      setRestore(null);
+      setNewHere(true);
+    } finally {
+      finishing.current = false;
+    }
+  };
   useShopTheme(
     info && {
       primary: info.merchant.primary_color,
@@ -290,6 +368,53 @@ export function EnrollmentPage({
     };
   }, []);
   const chosen = info?.programs.find((p) => p.id === program);
+  const termsDetails = (shopTerms: string, plan: typeof chosen) => (
+    <details>
+      <summary>{ar ? 'الشروط والخصوصية' : 'Terms and privacy'}</summary>
+      <p>{shopTerms}</p>
+      {plan && (
+        <p>
+          <strong>{plan.rewardTitle}</strong>
+        </p>
+      )}
+      <p>{plan?.rewardTerms}</p>
+      <p>
+        {ar
+          ? 'بنحفظ اسمك ورقمك للكارت واسترجاعه بطلبك، وبنربطه بالجهاز ده. ممكن نستخدم موقعك لحظة السكان أو الطلب بس عشان نعرف إنت في أنهي فرع، ومش بنحفظه. التسجيل مش موافقة على التسويق.'
+          : 'Your name and number are used for your card and recovery you request. The card is linked to this device. Your location may be used only at the moment you scan or send a request, to know which branch you are at, and is never stored. Registration does not opt you into marketing.'}
+      </p>
+      {import.meta.env.DEV && (
+        <p className="muted">
+          {ar
+            ? 'مسودة محلية، والمراجعة القانونية مطلوبة قبل الإطلاق.'
+            : 'Local draft. Legal review is required before launch.'}
+        </p>
+      )}
+      <nav
+        className="legal-links"
+        aria-label={ar ? 'اقرأ الشروط والخصوصية' : 'Read terms and privacy'}
+      >
+        <a href={'/privacy?lang=' + lang} target="_blank" rel="noopener noreferrer">
+          {ar ? 'الخصوصية كاملة' : 'Full privacy notice'}
+        </a>
+        <a href={'/terms?lang=' + lang} target="_blank" rel="noopener noreferrer">
+          {ar ? 'شروط الاستخدام' : 'Terms of use'}
+        </a>
+      </nav>
+    </details>
+  );
+  if (unreachable && !restore)
+    return (
+      <ConnectionRetry
+        lang={lang}
+        retry={async () => {
+          setUnreachable(false);
+          setError('');
+          setAttempt((n) => n + 1);
+        }}
+      />
+    );
+  const opening = deviceBound && !newHere && !restore && !error;
   return (
     <main
       id="main"
@@ -309,6 +434,11 @@ export function EnrollmentPage({
                       '/logos/' +
                       info.merchant.logo_asset_id
                     }
+                    colors={{
+                      primary: info.merchant.primary_color,
+                      accent: info.merchant.accent_color,
+                      surface: info.merchant.surface_color,
+                    }}
                   />
                 )}
                 <span className="join-card-tag">
@@ -347,23 +477,17 @@ export function EnrollmentPage({
             </div>
           </div>
           <div className="join-sheet">
-            {joinCode ? (
-              <JoinWithCode
+            {restore ? (
+              <AccountRestore
                 merchantId={info.merchant.id}
                 merchantName={info.merchant.name}
                 phone={phone}
                 lang={lang}
-                onBack={() => setJoinCode(null)}
-                onLinked={async () => {
-                  await refresh();
-                  const result = await api<{ membershipId: string; alreadyMember: boolean }>(
-                    '/me/memberships',
-                    { method: 'POST', key: crypto.randomUUID(), body: joinCode },
-                  );
-                  await saveNotify(info.merchant.id);
-                  await openCard(result);
-                }}
+                onBack={() => setRestore(null)}
+                onRestored={() => restored(restore)}
               />
+            ) : opening ? (
+              <p role="status">{ar ? 'بنفتح كارتك…' : 'Opening your card…'}</p>
             ) : (
               <form
                 ref={joinForm}
@@ -405,13 +529,14 @@ export function EnrollmentPage({
                     </strong>
                     <span>
                       {ar
-                        ? 'الموبايل ده عارفك. الكارت ده هيتضاف لكروتك على طول.'
-                        : 'This phone knows you. This card joins your cards right away.'}
+                        ? 'الموبايل ده عارفك. الكارت هيتضاف لكروتك بضغطة.'
+                        : 'This phone knows you. One tap adds this card to your cards.'}
                     </span>
                   </p>
                 )}
                 {!deviceBound && (
                   <>
+                    <PasskeyOpen lang={lang} onOpened={() => restored(null)} />
                     <label>
                       {ar ? 'اسمك' : 'Your name'}
                       <input
@@ -439,51 +564,21 @@ export function EnrollmentPage({
                     </label>
                   </>
                 )}
-                <details>
-                  <summary>{ar ? 'الشروط والخصوصية' : 'Terms and privacy'}</summary>
-                  <p>{info.merchant.terms}</p>
-                  {chosen && (
-                    <p>
-                      <strong>{chosen.rewardTitle}</strong>
-                    </p>
-                  )}
-                  <p>{chosen?.rewardTerms}</p>
-                  <p>
+                {!deviceBound && termsDetails(info.merchant.terms, chosen)}
+                {!deviceBound && (
+                  <label className="join-check">
+                    <input
+                      required
+                      type="checkbox"
+                      {...fieldProps(validation, 'acceptedTerms')}
+                      checked={terms}
+                      onChange={(event) => setTerms(event.target.checked)}
+                    />
                     {ar
-                      ? 'بنحفظ اسمك ورقمك للكارت واسترجاعه بطلبك، وبنربطه بالجهاز ده. ممكن نستخدم موقعك لحظة السكان أو الطلب بس عشان نعرف إنت في أنهي فرع، ومش بنحفظه. التسجيل مش موافقة على التسويق.'
-                      : 'Your name and number are used for your card and recovery you request. The card is linked to this device. Your location may be used only at the moment you scan or send a request, to know which branch you are at, and is never stored. Registration does not opt you into marketing.'}
-                  </p>
-                  {import.meta.env.DEV && (
-                    <p className="muted">
-                      {ar
-                        ? 'مسودة محلية، والمراجعة القانونية مطلوبة قبل الإطلاق.'
-                        : 'Local draft. Legal review is required before launch.'}
-                    </p>
-                  )}
-                  <nav
-                    className="legal-links"
-                    aria-label={ar ? 'اقرأ الشروط والخصوصية' : 'Read terms and privacy'}
-                  >
-                    <a href={'/privacy?lang=' + lang} target="_blank" rel="noopener noreferrer">
-                      {ar ? 'الخصوصية كاملة' : 'Full privacy notice'}
-                    </a>
-                    <a href={'/terms?lang=' + lang} target="_blank" rel="noopener noreferrer">
-                      {ar ? 'شروط الاستخدام' : 'Terms of use'}
-                    </a>
-                  </nav>
-                </details>
-                <label className="join-check">
-                  <input
-                    required
-                    type="checkbox"
-                    {...fieldProps(validation, 'acceptedTerms')}
-                    checked={terms}
-                    onChange={(event) => setTerms(event.target.checked)}
-                  />
-                  {ar
-                    ? 'موافق على شروط البرنامج والمكافأة والخصوصية'
-                    : 'I accept the program, reward and privacy terms'}
-                </label>
+                      ? 'موافق على شروط البرنامج والمكافأة والخصوصية'
+                      : 'I accept the program, reward and privacy terms'}
+                  </label>
+                )}
                 <label className="join-check">
                   <input
                     type="checkbox"
@@ -551,14 +646,30 @@ export function EnrollmentPage({
                       ? 'بنجهّز كارتك…'
                       : 'Preparing your card…'
                     : ar
-                      ? 'افتح الكارت'
-                      : 'Open my card'}
+                      ? deviceBound
+                        ? 'ضيف الكارت'
+                        : 'افتح الكارت'
+                      : deviceBound
+                        ? 'Add this card'
+                        : 'Open my card'}
                 </button>
-                <p className="muted">
-                  {ar
-                    ? 'كارتك هيفضل على الجهاز ده. لو غيّرت موبايلك، افتحه من الـWallet أو اطلب من الكاشير في أي محل Perks يرجعهولك.'
-                    : 'Your card stays on this device. If you change phones, open it from your Wallet or ask the cashier at any Perks shop to restore it.'}
-                </p>
+                {deviceBound && (
+                  <>
+                    <p className="muted">
+                      {ar
+                        ? 'لما تضيف الكارت، إنت موافق على شروط البرنامج والمكافأة والخصوصية.'
+                        : 'By adding this card you accept the program, reward and privacy terms.'}
+                    </p>
+                    {termsDetails(info.merchant.terms, chosen)}
+                  </>
+                )}
+                {!deviceBound && (
+                  <p className="muted">
+                    {ar
+                      ? 'كارتك هيفضل على الجهاز ده. لو غيّرت موبايلك، افتحه من الـWallet أو اطلب من الكاشير في أي محل Perks يرجعهولك.'
+                      : 'Your card stays on this device. If you change phones, open it from your Wallet or ask the cashier at any Perks shop to restore it.'}
+                  </p>
+                )}
               </form>
             )}
           </div>
@@ -932,6 +1043,7 @@ export function CustomerPage({
                 )}
               </aside>
               <CardDetailsArea>
+                <PasskeySetup lang={lang} offer />
                 <WalletPanel membershipId={card.id} wallets={walletAvailability} lang={lang} />
                 {!card.earning_active && (
                   <p className="notice">

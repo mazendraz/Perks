@@ -6,7 +6,8 @@ import { api, errorText, setCsrf } from '../api.js';
 import { PhoneInput } from '../controls/PhoneInput.js';
 import { Select } from '../controls/Select.js';
 import { navigate } from '../useRoute.js';
-import { WhatsAppRestoreLink } from './CustomerWhatsApp.js';
+import { WhatsAppRestore, WhatsAppRestoreLink } from './CustomerWhatsApp.js';
+import { PasskeyOpen, usePasskeysSupported } from './CustomerPasskey.js';
 import { holdUpdates } from '../update-gate.js';
 
 // Perks support on WhatsApp (same number as the business page and the plan sheets).
@@ -51,6 +52,14 @@ export function CustomerDeviceHelp({
       <section className="panel">
         <span className="eyebrow">{ar ? 'كارتك معاك' : 'Your loyalty card'}</span>
         <h1>{ar ? 'الكارت مش على الجهاز ده' : 'Your card is not on this device'}</h1>
+        <PasskeyOpen
+          lang={lang}
+          primary
+          onOpened={async () => {
+            await refresh();
+            navigate('/customer');
+          }}
+        />
         <form className="stack" onSubmit={(event) => void signIn(event)}>
           <label>
             {ar ? 'رقم الكارت' : 'Card number'}
@@ -140,6 +149,100 @@ export function CustomerCardUnavailable({
   );
 }
 
+// Joining a shop while offline or with the server down. It never asks for a name and number: the
+// customer may well have an account, and we could not check.
+export function ConnectionRetry({ lang, retry }: { lang: Language; retry: () => Promise<void> }) {
+  const ar = lang === 'ar';
+  useEffect(() => {
+    const again = () => void retry();
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, []);
+  return (
+    <main id="main" className="join-page">
+      <section className="panel" role="status">
+        <h1>{ar ? 'الاتصال وقع' : 'Connection problem'}</h1>
+        <p>
+          {ar
+            ? 'مش محتاج تسجّل تاني. اتأكد من النت وجرّب.'
+            : 'You do not need to sign up again. Check your connection and retry.'}
+        </p>
+        <button className="primary full" onClick={() => void retry()}>
+          {ar ? 'جرّب تاني' : 'Try again'}
+        </button>
+      </section>
+    </main>
+  );
+}
+
+// The number has an account this browser cannot open. The phone's own lock first, then the doors that
+// need nobody else; the cashier only for someone who has none of them.
+export function AccountRestore({
+  merchantId,
+  merchantName,
+  phone,
+  lang,
+  onBack,
+  onRestored,
+}: {
+  merchantId: string;
+  merchantName: string;
+  phone: string;
+  lang: Language;
+  onBack: () => void;
+  onRestored: () => Promise<void>;
+}) {
+  const ar = lang === 'ar',
+    unlock = usePasskeysSupported(),
+    [cashier, setCashier] = useState(false);
+  if (cashier)
+    return (
+      <JoinWithCode
+        merchantId={merchantId}
+        merchantName={merchantName}
+        phone={phone}
+        lang={lang}
+        onBack={() => setCashier(false)}
+        onLinked={onRestored}
+      />
+    );
+  return (
+    <section className="panel account-restore">
+      <h2>{ar ? 'عندك حساب على Perks' : 'You already have a Perks account'}</h2>
+      <p>
+        {ar
+          ? 'المتصفح ده لسه مش عارفك. افتح حسابك مرة، وهيفضل فاكرك.'
+          : 'This browser does not know you yet. Open your account once and it will remember you.'}
+      </p>
+      <PasskeyOpen lang={lang} primary onOpened={onRestored} />
+      {!unlock && (
+        <p className="muted">
+          {ar
+            ? 'فاتح اللينك من جوه تطبيق زي إنستجرام؟ افتحه في Safari أو Chrome، هناك كروتك أسهل.'
+            : 'Opened this inside an app like Instagram? Open it in Safari or Chrome, where your cards are easier to reach.'}
+        </p>
+      )}
+      <strong>{ar ? 'من الـWallet' : 'From your Wallet'}</strong>
+      <p className="muted">
+        {ar
+          ? 'افتح أي كارت Perks في الـWallet ودوس «افتح كارتك»، وبعدها ارجع هنا.'
+          : 'Open any Perks card in your Wallet, tap “Open your card”, then come back here.'}
+      </p>
+      <WhatsAppRestore lang={lang} phone={phone} onRestored={onRestored} />
+      <div className="form-actions">
+        {phone && (
+          <button type="button" className="text-button" onClick={() => setCashier(true)}>
+            {ar ? 'مفيش حاجة من دول؟ الكاشير يساعدك' : 'None of these? The cashier can help'}
+          </button>
+        )}
+        <button type="button" className="text-button" onClick={onBack}>
+          {ar ? 'رجوع' : 'Back'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 // /customer/open?w=<key>: the "Open your card" link on an Apple or Google Wallet pass. On the phone
 // that holds the card it just opens it; on a new phone it brings every card of the customer back.
 export function WalletOpenPage({
@@ -214,7 +317,13 @@ export function WalletOpenPage({
 
 // /customer/restore: every way back to the cards, in the order that is easiest for the customer.
 // No number is typed here: nothing on this page tells anyone whether a number has cards.
-export function RestoreCardsPage({ lang }: { lang: Language }) {
+export function RestoreCardsPage({
+  lang,
+  refresh,
+}: {
+  lang: Language;
+  refresh: () => Promise<void>;
+}) {
   const ar = lang === 'ar';
   const support =
     'https://wa.me/' +
@@ -230,6 +339,14 @@ export function RestoreCardsPage({ lang }: { lang: Language }) {
       <section className="panel restore-doors">
         <span className="eyebrow">{ar ? 'كروتك مش ضايعة' : 'Your cards are safe'}</span>
         <h1>{ar ? 'رجّع كروتك' : 'Restore my cards'}</h1>
+        <PasskeyOpen
+          lang={lang}
+          primary
+          onOpened={async () => {
+            await refresh();
+            navigate('/customer');
+          }}
+        />
         <ol className="restore-list">
           <li>
             <strong>{ar ? 'من الـWallet (الأسرع)' : 'From your Wallet (fastest)'}</strong>
@@ -1011,7 +1128,8 @@ export function PairingApprovals({ merchantId, lang }: { merchantId: string; lan
 
 interface DeviceNotice {
   id: string;
-  kind: 'device_paired' | 'wallet_restored' | 'phone_verified' | 'card_number_login';
+  kind:
+    'device_paired' | 'wallet_restored' | 'phone_verified' | 'card_number_login' | 'passkey_login';
   merchantName: string | null;
   createdAt: string;
   deviceFamily: string;
@@ -1049,21 +1167,25 @@ export function DeviceNotices({ lang }: { lang: Language }) {
         <section className="panel notice device-notice" role="alert" key={notice.id}>
           <strong>{ar ? 'اتضاف موبايل جديد لكارتك' : 'A new phone was added to your card'}</strong>
           <p>
-            {notice.kind === 'wallet_restored'
+            {notice.kind === 'passkey_login'
               ? ar
-                ? `كروتك اتفتحت على جهاز جديد (${notice.deviceFamily}) من كارت ${notice.merchantName} في الـWallet، في ${new Date(notice.createdAt).toLocaleString('ar-EG-u-nu-latn')}. لو مش إنت، شيله.`
-                : `Your cards were opened on a new device (${notice.deviceFamily}) from the ${notice.merchantName} card in Wallet, on ${new Date(notice.createdAt).toLocaleString('en-GB')}. If this wasn’t you, remove it.`
-              : notice.kind === 'card_number_login'
+                ? `كروتك اتفتحت في متصفح جديد (${notice.deviceFamily}) بقفل موبايلك، في ${new Date(notice.createdAt).toLocaleString('ar-EG-u-nu-latn')}. لو مش إنت، شيله.`
+                : `Your cards were opened in a new browser (${notice.deviceFamily}) with your phone’s lock, on ${new Date(notice.createdAt).toLocaleString('en-GB')}. If this wasn’t you, remove it.`
+              : notice.kind === 'wallet_restored'
                 ? ar
-                  ? `رقم كارت ${notice.merchantName} اتستخدم لفتح الكارت على جهاز جديد (${notice.deviceFamily}). لو مش إنت، شيله.`
-                  : `Your ${notice.merchantName} card number was used to sign in on a new device (${notice.deviceFamily}). If this wasn’t you, remove it.`
-                : notice.kind === 'phone_verified'
+                  ? `كروتك اتفتحت على جهاز جديد (${notice.deviceFamily}) من كارت ${notice.merchantName} في الـWallet، في ${new Date(notice.createdAt).toLocaleString('ar-EG-u-nu-latn')}. لو مش إنت، شيله.`
+                  : `Your cards were opened on a new device (${notice.deviceFamily}) from the ${notice.merchantName} card in Wallet, on ${new Date(notice.createdAt).toLocaleString('en-GB')}. If this wasn’t you, remove it.`
+                : notice.kind === 'card_number_login'
                   ? ar
-                    ? `كروتك اتفتحت على جهاز جديد (${notice.deviceFamily}) بعد تأكيد رقمك على واتساب، في ${new Date(notice.createdAt).toLocaleString('ar-EG-u-nu-latn')}. لو مش إنت، شيله.`
-                    : `Your cards were opened on a new device (${notice.deviceFamily}) after your number was confirmed on WhatsApp, on ${new Date(notice.createdAt).toLocaleString('en-GB')}. If this wasn’t you, remove it.`
-                  : ar
-                    ? `${notice.merchantName} ربط جهاز (${notice.deviceFamily}) بكارتك في ${new Date(notice.createdAt).toLocaleString('ar-EG-u-nu-latn')}. لو مش إنت، شيله.`
-                    : `${notice.merchantName} linked a device (${notice.deviceFamily}) to your card on ${new Date(notice.createdAt).toLocaleString('en-GB')}. If this wasn’t you, remove it.`}
+                    ? `رقم كارت ${notice.merchantName} اتستخدم لفتح الكارت على جهاز جديد (${notice.deviceFamily}). لو مش إنت، شيله.`
+                    : `Your ${notice.merchantName} card number was used to sign in on a new device (${notice.deviceFamily}). If this wasn’t you, remove it.`
+                  : notice.kind === 'phone_verified'
+                    ? ar
+                      ? `كروتك اتفتحت على جهاز جديد (${notice.deviceFamily}) بعد تأكيد رقمك على واتساب، في ${new Date(notice.createdAt).toLocaleString('ar-EG-u-nu-latn')}. لو مش إنت، شيله.`
+                      : `Your cards were opened on a new device (${notice.deviceFamily}) after your number was confirmed on WhatsApp, on ${new Date(notice.createdAt).toLocaleString('en-GB')}. If this wasn’t you, remove it.`
+                    : ar
+                      ? `${notice.merchantName} ربط جهاز (${notice.deviceFamily}) بكارتك في ${new Date(notice.createdAt).toLocaleString('ar-EG-u-nu-latn')}. لو مش إنت، شيله.`
+                      : `${notice.merchantName} linked a device (${notice.deviceFamily}) to your card on ${new Date(notice.createdAt).toLocaleString('en-GB')}. If this wasn’t you, remove it.`}
           </p>
           {error && (
             <p className="error-text" role="alert">

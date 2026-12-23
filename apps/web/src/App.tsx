@@ -27,6 +27,7 @@ import { PlacementPage } from './features/Materials.js';
 import {
   CustomerCardUnavailable,
   CustomerDeviceHelp,
+  ConnectionRetry,
   CustomerRecoveryPage,
   RestoreCardsPage,
   WalletOpenPage,
@@ -77,6 +78,7 @@ const PlatformTeam = lazy(() =>
 import { deliverableEmail } from '../../../packages/contracts/src/auth.js';
 import { SignInMethods, SocialSignup } from './features/SocialSignIn.js';
 import { AddEmail } from './features/AddEmail.js';
+import { PasskeySetup } from './features/CustomerPasskey.js';
 import { CustomerPage, EnrollmentPage, InvitePage } from './features/CustomerPage.js';
 import { MerchantOnboarding } from './features/MerchantOnboarding.js';
 import { StaffGuide } from './guide/StaffGuide.js';
@@ -163,6 +165,9 @@ function PortalApp() {
   // Which portal the current `session` was read for, so a kept session is never a stale
   // staff session shown on the customer page.
   const sessionFor = useRef<Portal | undefined>(undefined);
+  // The server has said who this customer browser is (or that it is new). Until then a shop page
+  // must not show a sign-up form; after that a dropped signal must not wipe a half-filled one.
+  const [customerChecked, setCustomerChecked] = useState(false);
   const [accountDeleted, setAccountDeleted] = useState(false);
   useEffect(() => {
     const deleted = () => {
@@ -182,8 +187,10 @@ function PortalApp() {
       setSession(s);
       sessionFor.current = portal;
       setUnknownFailures(0);
+      if (portal === 'customer') setCustomerChecked(true);
     } catch (e) {
       const signedOut = e instanceof ApiError && e.status === 401;
+      if (portal === 'customer' && signedOut) setCustomerChecked(true);
       // Offline is already shown by the connection banner; do not stack a second message.
       const offline =
         e instanceof ApiError && (e.code === 'NETWORK_UNCERTAIN' || e.code === 'REQUEST_TIMEOUT');
@@ -417,7 +424,7 @@ function PortalApp() {
           ) : route === '/customer/open' ? (
             <WalletOpenPage lang={lang} refresh={refresh} />
           ) : route === '/customer/restore' ? (
-            <RestoreCardsPage lang={lang} />
+            <RestoreCardsPage lang={lang} refresh={refresh} />
           ) : route === '/customer/restore/whatsapp' ? (
             <WhatsAppRestorePage lang={lang} refresh={refresh} />
           ) : route === '/privacy' || route === '/terms' ? (
@@ -440,6 +447,8 @@ function PortalApp() {
             ) : (
               <CustomerDeviceHelp lang={lang} refresh={refresh} />
             )
+          ) : route.startsWith('/join/') && !session && !customerChecked ? (
+            <ConnectionRetry lang={lang} retry={refresh} />
           ) : route.startsWith('/join/') ? (
             <EnrollmentPage
               slug={route.split('/')[2] || ''}
@@ -651,6 +660,7 @@ function Workspace({
                 {ar ? 'خروج' : 'Sign out'}
               </button>
             </section>
+            <PasskeySetup lang={lang} />
             <InstallAppButton lang={lang} portal="customer" />
             <CustomerMessages lang={lang} />
             <CustomerPhoneSettings lang={lang} />

@@ -47,3 +47,29 @@ export const whatsappProofInput = z
 export type WhatsAppProofPurpose = z.infer<typeof whatsappProofInput>['purpose'];
 export type PairingStatus =
   'waiting' | 'awaiting_approval' | 'approved' | 'consumed' | 'rejected' | 'cancelled' | 'expired';
+// Passkeys: binary values travel as base64url, the way the browser's own JSON form does.
+const binary = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .regex(/^[A-Za-z0-9_-]+$/);
+export const passkeyStartInput = z.object({ purpose: z.enum(['create', 'use']) }).strict();
+export const passkeyCreateInput = z
+  .object({
+    id: binary(1400).min(16),
+    clientDataJSON: binary(4000),
+    authenticatorData: binary(8000),
+    publicKey: binary(2000),
+    algorithm: z.union([z.literal(-7), z.literal(-257)]),
+  })
+  .strict();
+export const passkeyUseInput = z
+  .object({
+    id: binary(1400).min(16),
+    clientDataJSON: binary(4000),
+    authenticatorData: binary(8000),
+    signature: binary(2000),
+    userHandle: binary(100),
+  })
+  .strict();

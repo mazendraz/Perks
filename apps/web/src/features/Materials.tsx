@@ -27,7 +27,9 @@ export function PlacementPage({ code, lang }: { code: string; lang: Language }) 
       branchName: string;
       branchId: string;
     } | null>(null),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [canRetry, setCanRetry] = useState(false),
+    [tries, setTries] = useState(0);
   useEffect(() => {
     let alive = true,
       retry = false,
@@ -66,6 +68,9 @@ export function PlacementPage({ code, lang }: { code: string; lang: Language }) 
         .catch((error) => {
           if (!alive) return;
           retry = error instanceof ApiError && error.status === 0;
+          setCanRetry(
+            error instanceof ApiError && (error.status === 429 || error.status >= 500 || retry),
+          );
           setError(
             retry
               ? ar
@@ -88,14 +93,27 @@ export function PlacementPage({ code, lang }: { code: string; lang: Language }) 
       window.removeEventListener('online', attempt);
       window.clearInterval(timer);
     };
-  }, [code]);
+  }, [code, tries]);
   return (
     <main id="main" className="join-page">
       <section className="panel">
         {error ? (
-          <div role="alert" className="notice error">
-            {error}
-          </div>
+          <>
+            <div role="alert" className="notice error">
+              {error}
+            </div>
+            {canRetry && (
+              <button
+                className="primary full"
+                onClick={() => {
+                  setError('');
+                  setTries((n) => n + 1);
+                }}
+              >
+                {ar ? 'جرّب تاني' : 'Try again'}
+              </button>
+            )}
+          </>
         ) : data ? (
           <>
             <h1>{data.merchantName}</h1>

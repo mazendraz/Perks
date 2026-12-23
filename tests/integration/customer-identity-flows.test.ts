@@ -2,7 +2,14 @@
 // cashier, number release, and WhatsApp proof. See docs/CUSTOMER-IDENTITY-SCENARIOS.md.
 import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac, randomBytes, randomInt } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  generateKeyPairSync,
+  randomBytes,
+  randomInt,
+  sign,
+} from 'node:crypto';
 import pg from 'pg';
 import { readConfig } from '../../apps/api/src/config.js';
 import { buildApp } from '../../apps/api/src/server.js';
@@ -817,4 +824,260 @@ test('an admin frees a number someone else registered; its owner can then regist
     payload: { phone: number, reason: 'Trying to take a number' },
   });
   assert.equal(refused.statusCode, 403);
+});
+
+// ---- Passkeys (phase 6): the phone's own lock opens the account in a browser that never saw it.
+/** A phone's authenticator in software: it signs exactly what a browser would hand to the page. */
+function authenticator() {
+  const site = new URL(origin).hostname,
+    { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' }),
+    id = randomBytes(32),
+    sha = (value: string | Buffer) => createHash('sha256').update(value).digest();
+  const client = (type: string, challenge: string, from: string) =>
+    Buffer.from(JSON.stringify({ type, challenge, origin: from, crossOrigin: false }));
+  const data = (rp: string, flags: number, count: number) => {
+    const counter = Buffer.alloc(4);
+    counter.writeUInt32BE(count);
+    return Buffer.concat([sha(rp), Buffer.from([flags]), counter]);
+  };
+  type Over = { from?: string; rp?: string; flags?: number; count?: number; type?: string };
+  return {
+    id: id.toString('base64url'),
+    make: (challenge: string, over: Over = {}) => {
+      const length = Buffer.alloc(2);
+      length.writeUInt16BE(id.length);
+      return {
+        id: id.toString('base64url'),
+        clientDataJSON: client(
+          over.type ?? 'webauthn.create',
+          challenge,
+          over.from ?? origin,
+        ).toString('base64url'),
+        authenticatorData: Buffer.concat([
+          data(over.rp ?? site, over.flags ?? 0x45, over.count ?? 0),
+          Buffer.alloc(16),
+          length,
+          id,
+        ]).toString('base64url'),
+        publicKey: publicKey.export({ type: 'spki', format: 'der' }).toString('base64url'),
+        algorithm: -7,
+      };
+    },
+    use: (challenge: string, userHandle: string, over: Over = {}) => {
+      const clientData = client(over.type ?? 'webauthn.get', challenge, over.from ?? origin),
+        signed = data(over.rp ?? site, over.flags ?? 0x05, over.count ?? 0);
+      return {
+        id: id.toString('base64url'),
+        clientDataJSON: clientData.toString('base64url'),
+        authenticatorData: signed.toString('base64url'),
+        signature: sign('sha256', Buffer.concat([signed, sha(clientData)]), privateKey).toString(
+          'base64url',
+        ),
+        userHandle,
+      };
+    },
+  };
+}
+const passkeys = '/api/v1/customer/passkeys';
+const passkeyCall = async (d: H, path: string, payload?: object, method = 'POST') => {
+  const r = await app.inject({
+    method: method as 'POST',
+    url: passkeys + path,
+    headers: d,
+    remoteAddress: '203.0.113.' + (ip++ % 250),
+    ...(payload && { payload }),
+  });
+  if (r.statusCode === 200 && r.json().csrfToken) {
+    d.cookie = merge(d.cookie, r);
+    d['x-csrf-token'] = r.json().csrfToken;
+  }
+  return r;
+};
+const passkeyChallenge = async (d: H, purpose: 'create' | 'use') => {
+  const r = await passkeyCall(d, '/start', { purpose });
+  assert.equal(r.statusCode, 200, r.body);
+  return r.json() as { challenge: string; user?: { id: string; name: string } };
+};
+async function customerWithPasskey() {
+  const number = phone(),
+    first = await device(),
+    phoneLock = authenticator();
+  assert.equal((await register(first, number, A)).statusCode, 200);
+  const start = await passkeyChallenge(first, 'create');
+  const saved = await passkeyCall(first, '', phoneLock.make(start.challenge));
+  assert.equal(saved.statusCode, 200, saved.body);
+  return { number, first, phoneLock, handle: start.user!.id, label: start.user!.name };
+}
+const openIn = async (
+  d: H,
+  who: Awaited<ReturnType<typeof customerWithPasskey>>,
+  over?: Parameters<ReturnType<typeof authenticator>['use']>[2],
+) =>
+  passkeyCall(
+    d,
+    '/open',
+    who.phoneLock.use((await passkeyChallenge(d, 'use')).challenge, who.handle, over),
+  );
+
+test('a passkey opens every card in a new browser, which then joins shops by itself', async () => {
+  const who = await customerWithPasskey();
+  assert.ok(!who.label.includes(who.number.slice(1)), 'the full number is not shown on the phone');
+  const state = async (d: H) => (await app.inject({ url: passkeys, headers: d })).json();
+  assert.deepEqual(await state(who.first), { available: true, canAdd: true, saved: true });
+
+  const safari = await device();
+  assert.deepEqual(await state(safari), { available: true, canAdd: false, saved: false });
+  assert.equal((await register(safari, who.number, B)).json().error.code, 'CUSTOMER_PHONE_EXISTS');
+  const opened = await openIn(safari, who);
+  assert.equal(opened.statusCode, 200, opened.body);
+  assert.deepEqual(await shopsOn(safari), [A.m]);
+  // One account: a card added in one browser is on the other at once.
+  assert.equal((await enroll(safari, B)).statusCode, 200);
+  assert.deepEqual(await shopsOn(who.first), [A.m, B.m].sort());
+  const { notices } = (
+    await app.inject({ url: '/api/v1/me/device-notices', headers: who.first })
+  ).json();
+  assert.deepEqual(
+    notices.map((n: { kind: string; canRemove: boolean }) => [n.kind, n.canRemove]),
+    [['passkey_login', true]],
+  );
+  // Opening again in a known browser changes nothing and alerts nobody.
+  assert.equal((await openIn(safari, who)).statusCode, 200);
+  assert.equal(
+    (await app.inject({ url: '/api/v1/me/device-notices', headers: who.first })).json().notices
+      .length,
+    1,
+  );
+});
+
+test('a passkey answer counts once, in the browser that asked, for this site, after the lock', async () => {
+  const who = await customerWithPasskey(),
+    fresh = await device(),
+    refused = async (r: R) => {
+      assert.equal(r.statusCode, 401, r.body);
+      assert.equal(r.json().error.code, 'PASSKEY_INVALID');
+    };
+  await refused(await openIn(fresh, who, { from: 'https://evil.example' }));
+  await refused(await openIn(fresh, who, { rp: 'evil.example' }));
+  await refused(await openIn(fresh, who, { flags: 0x01 }));
+  await refused(await openIn(fresh, who, { type: 'webauthn.create' }));
+  const { challenge } = await passkeyChallenge(fresh, 'use');
+  const answer = who.phoneLock.use(challenge, who.handle);
+  await refused(await passkeyCall(await device(), '/open', answer));
+  await refused(await passkeyCall(fresh, '/open', { ...answer, signature: 'AAAA' }));
+  await refused(await passkeyCall(fresh, '/open', answer));
+  // Someone else's key cannot name this customer, and an unknown key opens nothing.
+  const other = await customerWithPasskey();
+  await refused(await openIn(fresh, { ...who, phoneLock: other.phoneLock }));
+  await refused(await openIn(fresh, { ...who, phoneLock: authenticator() }));
+  const late = await passkeyChallenge(fresh, 'use');
+  await db.query(
+    "UPDATE customer_passkey_challenges SET expires_at=clock_timestamp()-interval '1 second'",
+  );
+  await refused(await passkeyCall(fresh, '/open', who.phoneLock.use(late.challenge, who.handle)));
+  // A key that counts must move forward: a copy repeats an old number.
+  assert.equal((await openIn(fresh, who, { count: 5 })).statusCode, 200);
+  await refused(await openIn(await device(), who, { count: 5 }));
+  assert.equal((await openIn(await device(), who, { count: 6 })).statusCode, 200);
+  // No answer without the browser's own CSRF token.
+  const bare = await device();
+  bare['x-csrf-token'] = 'wrong';
+  assert.equal((await passkeyCall(bare, '/start', { purpose: 'use' })).statusCode, 403);
+});
+
+test('only a browser with every card adds a passkey, and it never crosses accounts', async () => {
+  const anonymous = await device();
+  assert.equal((await passkeyCall(anonymous, '/start', { purpose: 'create' })).statusCode, 409);
+  const who = await customerWithPasskey();
+  assert.equal((await register(who.first, who.number, B)).statusCode, 200);
+  // Opened with one shop's card number: it may not promote itself, but the owner's passkey unlocks
+  // everything.
+  const limited = await device(),
+    cards = (await app.inject({ url: '/api/v1/me/memberships', headers: who.first })).json().cards,
+    atA = cards.find((card: { merchant_id: string }) => card.merchant_id === A.m);
+  const byNumber = await cardNumberLogin(limited, atA.card_number);
+  assert.equal(byNumber.statusCode, 200, byNumber.body);
+  limited.cookie = merge(limited.cookie, byNumber);
+  limited['x-csrf-token'] = byNumber.json().csrfToken;
+  assert.equal((await passkeyCall(limited, '/start', { purpose: 'create' })).statusCode, 409);
+  assert.deepEqual(await shopsOn(limited), [A.m]);
+  assert.equal((await openIn(limited, who)).statusCode, 200);
+  assert.deepEqual(await shopsOn(limited), [A.m, B.m].sort());
+  // Bad registrations: replayed answer, wrong site, no lock, a key that is not the one named.
+  const start = await passkeyChallenge(who.first, 'create'),
+    lock = authenticator();
+  const invalid = async (body: object) =>
+    assert.equal((await passkeyCall(who.first, '', body)).json().error.code, 'PASSKEY_INVALID');
+  await invalid(lock.make(start.challenge, { from: 'https://evil.example' }));
+  await invalid(
+    lock.make((await passkeyChallenge(who.first, 'create')).challenge, { flags: 0x41 }),
+  );
+  const again = lock.make((await passkeyChallenge(who.first, 'create')).challenge);
+  await invalid({ ...again, id: authenticator().id });
+  await invalid(again);
+  // A phone that holds another customer's cards is not switched silently.
+  const someone = await device();
+  assert.equal((await register(someone, phone(), A)).statusCode, 200);
+  assert.equal((await openIn(someone, who)).json().error.code, 'DEVICE_ALREADY_BOUND');
+  assert.deepEqual(await shopsOn(someone), [A.m]);
+  // Once that link has ended, the browser starts a new one; the other customer's history is kept.
+  await db.query('UPDATE customer_devices SET revoked_at=clock_timestamp() WHERE token_hash=$1', [
+    createHash('sha256')
+      .update(/__Host-nq_device=([^;]+)/.exec(someone.cookie!)![1]!)
+      .digest('hex'),
+  ]);
+  someone.cookie = someone.cookie!.split('; ').find((x) => x.startsWith('__Host-nq_device='))!;
+  someone['x-csrf-token'] = (
+    await app.inject({ url: '/api/v1/customer/bootstrap', headers: someone })
+  ).json().csrfToken;
+  const switched = await openIn(someone, who);
+  assert.equal(switched.statusCode, 200, switched.body);
+  assert.deepEqual(await shopsOn(someone), [A.m, B.m].sort());
+});
+
+test('removing a browser, turning it off, or deleting the account ends its passkeys', async () => {
+  const who = await customerWithPasskey(),
+    second = await device();
+  assert.equal((await openIn(second, who)).statusCode, 200);
+  const added = authenticator();
+  assert.equal(
+    (
+      await passkeyCall(
+        second,
+        '',
+        added.make((await passkeyChallenge(second, 'create')).challenge),
+      )
+    ).statusCode,
+    200,
+  );
+  const notice = (await app.inject({ url: '/api/v1/me/device-notices', headers: who.first })).json()
+    .notices[0];
+  const removed = await app.inject({
+    method: 'POST',
+    url: '/api/v1/me/device-notices/' + notice.id,
+    headers: who.first,
+    payload: { removeDevice: true },
+  });
+  assert.equal(removed.statusCode, 200, removed.body);
+  assert.equal((await openIn(await device(), { ...who, phoneLock: added })).statusCode, 401);
+  assert.equal((await openIn(await device(), who)).statusCode, 200, "the owner's own still works");
+  assert.equal((await passkeyCall(who.first, '', undefined, 'DELETE')).statusCode, 200);
+  assert.equal((await openIn(await device(), who)).statusCode, 401);
+
+  const leaving = await customerWithPasskey();
+  const deleted = await app.inject({
+    method: 'POST',
+    url: '/api/v1/me/privacy/delete',
+    headers: { ...leaving.first, 'idempotency-key': randomBytes(12).toString('hex') },
+    payload: { confirmed: true },
+  });
+  assert.equal(deleted.statusCode, 200, deleted.body);
+  assert.equal(
+    (
+      await db.query('SELECT 1 FROM customer_passkeys WHERE credential_id=$1', [
+        leaving.phoneLock.id,
+      ])
+    ).rowCount,
+    0,
+  );
 });

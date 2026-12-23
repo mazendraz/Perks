@@ -96,15 +96,23 @@ html[data-join-page] .footer {
   height: 100%;
   max-width: min(260px, 70vw);
   object-fit: contain;
-  /* What is left of a white background inside the mark takes the card's color. */
+}
+/* A picture on white paper: what is left of the white takes the card's color. */
+.join-card-logo[data-state='paper'] canvas {
   mix-blend-mode: multiply;
+}
+/* A logo that would disappear on the card sits on one of the shop's own colors. */
+.join-card-logo[data-state='plate'] canvas {
+  box-sizing: border-box;
+  padding: 12px 18px;
+  border-radius: 20px;
+  background: var(--logo-plate);
 }
 .join-card-logo[data-state='loading'] canvas {
   visibility: hidden;
 }
 .join-card-logo[data-state='tile'] canvas {
   border-radius: 20px;
-  mix-blend-mode: normal;
 }
 .join-card-logo[data-state='failed'] {
   display: none;
@@ -324,4 +332,15 @@ html[data-join-page] .join-sheet > form > .primary.full[hidden] {
 :lang(ar) .join-card-page .join-card-face h1,
 :lang(ar) .join-sheet .join-check {
   letter-spacing: 0;
+}
+/* "I already have cards": before the form, so nobody types what we already know. */
+.passkey-open {
+  display: grid;
+  gap: 6px;
+  margin-block-end: 20px;
+  text-align: center;
+}
+.passkey-open small {
+  color: var(--shop-quiet, #6b7180);
+  font-size: 13px;
 }

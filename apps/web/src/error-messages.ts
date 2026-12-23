@@ -674,12 +674,16 @@ const messages: Record<string, Line> = {
     'Too many tries. Try in an hour or ask the cashier.',
   ],
   DEVICE_SCOPE_RECOVERY_REQUIRED: [
-    'الموبايل ده مربوط بكروت محلات معيّنة. عشان تفتح كل كروتك، افتح أي كارت من الـWallet.',
-    'This phone is linked to some shops’ cards. To open all your cards, open any card from your Wallet.',
+    'الموبايل ده مربوط بكروت محلات معيّنة. رجّع كل كروتك من «رجّع كروتك».',
+    'This phone is linked to some shops’ cards. Bring them all back from “Restore my cards”.',
   ],
   WALLET_LINK_INVALID: [
     'لينك الكارت ده قديم أو اتستخدم على موبايل تاني. افتح الكارت من الـWallet بعد ما يتحدّث، أو رجّع كروتك.',
     'This card link is old or was used on another phone. Open the card from Wallet once it updates, or restore your cards.',
+  ],
+  PASSKEY_INVALID: [
+    'ما قدرناش نفتح كروتك بالطريقة دي. جرّب تاني، أو رجّعها بطريقة تانية.',
+    'We could not open your cards this way. Try again, or restore them another way.',
   ],
   WHATSAPP_PROOF_EXPIRED: [
     'الكود ده انتهى. اطلب رسالة جديدة من هنا.',

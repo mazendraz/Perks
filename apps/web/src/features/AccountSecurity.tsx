@@ -5,6 +5,8 @@ import type { Language } from '../../../../packages/contracts/src/index.js';
 import { deliverableEmail } from '../../../../packages/contracts/src/auth.js';
 import { LockedBadge } from './LockedBadge.js';
 import { api, ApiError, errorText } from '../api.js';
+import type { StaffShift } from '../../../../packages/contracts/src/commands.js';
+import { shiftText, StaffShifts } from './StaffShifts.js';
 import { Icon } from '../../../../packages/ui/src/Icon.js';
 import { staffRoleLabel, staffStatusLabel } from '../business-labels.js';
 import { intlLocale } from '../locale.js';
@@ -47,6 +49,8 @@ export function AccountSecurity({
 }) {
   const ar = lang === 'ar',
     [rows, setRows] = useState<SecurityAccount[]>([]),
+    [shifts, setShifts] = useState<(StaffShift & { staffId: string })[]>([]),
+    [planning, setPlanning] = useState<SecurityAccount | null>(null),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
@@ -70,10 +74,19 @@ export function AccountSecurity({
           )
         ).accounts,
       );
+      setShifts(
+        (
+          await api<{ shifts: (StaffShift & { staffId: string })[] }>(
+            '/merchants/' + merchantId + '/shifts',
+          )
+        ).shifts,
+      );
     } catch (e) {
       setError(errorText(e, lang));
     }
   };
+  const shiftsOf = (id: string) =>
+    shifts.filter((shift) => shift.staffId === id).map(({ staffId: _, ...shift }) => shift);
   useEffect(() => {
     void load();
   }, [merchantId, refreshKey]);
@@ -153,6 +166,10 @@ export function AccountSecurity({
                 <td data-label={ar ? 'الدور والفروع' : 'Role and branches'}>
                   {staffRoleLabel(a.role, lang)}
                   <small>{a.branches.join(' · ')}</small>
+                  {a.role === 'cashier' &&
+                    shiftsOf(a.id).map((shift, index) => (
+                      <small key={index}>{shiftText(shift, branches, ar)}</small>
+                    ))}
                 </td>
                 <td data-label={ar ? 'الحالة' : 'Status'}>
                   {lockedIds.includes(a.id) ? (
@@ -196,6 +213,11 @@ export function AccountSecurity({
                     <button className="text-button" onClick={() => open(a, 'access')}>
                       {ar ? 'تعديل الحساب' : 'Edit account'}
                     </button>
+                    {a.role === 'cashier' && (
+                      <button className="text-button" onClick={() => setPlanning(a)}>
+                        {ar ? 'الشفتات' : 'Shifts'}
+                      </button>
+                    )}
                     {a.canManageCredentials ? (
                       <>
                         <button className="text-button" onClick={() => open(a, 'password')}>
@@ -234,6 +256,17 @@ export function AccountSecurity({
             ? 'لسه مفيش حسابات مفعّلة. جهّز حساب المالك أولًا.'
             : 'No active accounts yet. Set up the owner account first.'}
         </p>
+      )}
+      {planning && (
+        <StaffShifts
+          merchantId={merchantId}
+          staff={planning}
+          branches={branches.filter((branch) => planning.branch_ids.includes(branch.id))}
+          shifts={shiftsOf(planning.id)}
+          lang={lang}
+          onClose={() => setPlanning(null)}
+          onSaved={load}
+        />
       )}
       {action && edit && (
         <div className="modal-backdrop">

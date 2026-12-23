@@ -6,6 +6,7 @@ import { useEffect, useState, useRef, useId } from 'react';
 import type { Language, SavedCard } from '../../../../packages/contracts/src/index.js';
 import { api, errorText } from '../api.js';
 import { intlLocale } from '../locale.js';
+import { visitBranch, type VisitBranch } from '../visit-branch.js';
 import type { RewardAction } from './RedeemRewards.js';
 export interface VisitNotice {
   tone: 'info' | 'error';
@@ -40,8 +41,10 @@ export function CustomerRequests({
   onNotice?: (notice: VisitNotice | null) => void;
 }) {
   const ar = lang === 'ar',
-    [branches, setBranches] = useState<{ id: string; name: string }[] | null>(null),
+    [branches, setBranches] = useState<VisitBranch[] | null>(null),
     [branch, setBranch] = useState(''),
+    // The branches left to choose from once the phone could not tell. Null: not asked yet.
+    [choices, setChoices] = useState<VisitBranch[] | null>(null),
     [requests, setRequests] = useState<CustomerRequest[]>([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -49,7 +52,7 @@ export function CustomerRequests({
   const titleId = useId();
   const submitting = useRef(false);
   const scannedBranch = new URLSearchParams(location.search).get('b');
-  const automaticBranch = scannedBranch || branch;
+  const automaticBranch = scannedBranch || branches?.[0]?.id || '';
   const load = async () => {
     const generation = ++loadGeneration.current;
     try {
@@ -84,13 +87,12 @@ export function CustomerRequests({
   useEffect(() => {
     let alive = true;
     setRequests([]);
+    setBranch('');
+    setChoices(null);
     void api<{ branches: NonNullable<typeof branches> }>('/public/merchants/' + card.merchant_slug)
       .then((r) => {
         if (!alive) return;
         setBranches(r.branches);
-        setBranch(
-          r.branches.find((option) => option.id === scannedBranch)?.id ?? r.branches[0]?.id ?? '',
-        );
       })
       .catch((e) => {
         if (alive) {
@@ -154,6 +156,22 @@ export function CustomerRequests({
       setBusy(false);
     }
   };
+  // Sends to the branch the customer is really at; asks only when the phone cannot tell.
+  const begin = async (picked?: string) => {
+    if (submitting.current || pending || !card.earning_active || !branches?.length) return;
+    setBusy(true);
+    setError('');
+    try {
+      const visit = await visitBranch(card.id, branches, picked ?? scannedBranch);
+      if ('branchId' in visit) return await create(visit.branchId);
+      setChoices(visit.choose);
+      setBranch(visit.near ?? '');
+    } catch (e) {
+      setError(errorText(e, lang));
+    } finally {
+      setBusy(false);
+    }
+  };
   const requestLabel = pending
     ? ar
       ? 'تابع طلب الختم'
@@ -194,7 +212,7 @@ export function CustomerRequests({
         aria-busy={busy || branches === null}
         onClick={() => {
           setOpen(true);
-          if (!pending && branches?.length === 1) void create(branches[0]!.id);
+          if (!pending) void begin();
         }}
       >
         <ActionLabel icon="stamp">{requestLabel}</ActionLabel>
@@ -242,10 +260,38 @@ export function CustomerRequests({
                       ? 'الطلب وصل للكاشير. استنى لحظة لحد ما يأكد الختم من عنده.'
                       : 'Your request reached the cashier. Wait a moment while they confirm the stamp.'}
                   </p>
+                  <p>
+                    {ar ? 'الفرع: ' : 'Branch: '}
+                    <strong>
+                      <bdi>{branches?.find((b) => b.id === pending.branch_id)?.name}</bdi>
+                    </strong>
+                  </p>
                   <small>
                     {ar ? 'صالح لحد ' : 'Valid until '}
                     {new Date(pending.expires_at).toLocaleTimeString(intlLocale(lang))}
                   </small>
+                  {branches && branches.length > 1 && (
+                    <button
+                      className="text-button"
+                      disabled={busy}
+                      onClick={() => {
+                        setBusy(true);
+                        void api('/me/stamp-requests/' + pending.id + '/cancel', {
+                          method: 'POST',
+                          body: {},
+                        })
+                          .then(load)
+                          .then(() => {
+                            setBranch('');
+                            setChoices(branches);
+                          })
+                          .catch((e) => setError(errorText(e, lang)))
+                          .finally(() => setBusy(false));
+                      }}
+                    >
+                      {ar ? 'مش في الفرع ده؟ غيّره' : 'Not at this branch? Change it'}
+                    </button>
+                  )}
                   <button
                     className="text-button"
                     disabled={busy}
@@ -268,12 +314,15 @@ export function CustomerRequests({
                 <>
                   {busy ? (
                     <p role="status">{ar ? 'بنبعت طلب الختم…' : 'Sending stamp request…'}</p>
-                  ) : branches && branches.length > 1 ? (
+                  ) : choices?.length && card.earning_active ? (
                     <>
                       <label>
-                        {ar ? 'الفرع اللي بتشتري منه' : 'Purchase branch'}
+                        {ar ? 'إنت في أنهي فرع؟' : 'Which branch are you at?'}
                         <select value={branch} onChange={(event) => setBranch(event.target.value)}>
-                          {branches.map((option) => (
+                          <option value="" disabled>
+                            {ar ? 'اختار الفرع' : 'Choose the branch'}
+                          </option>
+                          {choices.map((option) => (
                             <option value={option.id} key={option.id}>
                               {option.name}
                             </option>
@@ -283,11 +332,15 @@ export function CustomerRequests({
                       <button
                         className="secondary full"
                         disabled={!branch || !card.earning_active}
-                        onClick={() => void create(branch)}
+                        onClick={() => void begin(branch)}
                       >
                         <ActionLabel icon="stamp">{ar ? 'طلب ختم' : 'Request stamp'}</ActionLabel>
                       </button>
                     </>
+                  ) : error && branches?.length && card.earning_active ? (
+                    <button className="secondary full" onClick={() => void begin()}>
+                      <ActionLabel icon="refresh">{ar ? 'جرّب تاني' : 'Try again'}</ActionLabel>
+                    </button>
                   ) : !error && !branches?.length ? (
                     <p className="muted">{ar ? 'مفيش فروع متاحة.' : 'No branches available.'}</p>
                   ) : !card.earning_active ? (

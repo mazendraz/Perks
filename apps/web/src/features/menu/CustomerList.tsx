@@ -83,6 +83,7 @@ export function CustomerList({
   done,
   onConfirm,
   send,
+  nearest,
   onSent,
   branches = [],
   branch,
@@ -101,6 +102,8 @@ export function CustomerList({
   done: (clear: boolean) => void;
   /** The shop takes orders from the menu: confirming sends the order instead of showing it. */
   send?: MenuOrdering['send'];
+  /** Finds the closest branch when the customer did not choose one. */
+  nearest?: MenuOrdering['nearest'];
   onSent?: (order: SentOrder) => void;
   /** The shop's open branches; with several and no branch from the QR, the customer picks one. */
   branches?: OrderBranch[];
@@ -122,19 +125,21 @@ export function CustomerList({
   const [problem, setProblem] = useState('');
   const sendOrder = async () => {
     if (!send || busy) return;
-    if (!target) {
-      setProblem(errorText(new ApiError('MENU_ORDER_BRANCH_REQUIRED', 422), lang));
-      return;
-    }
     setBusy(true);
     setProblem('');
     try {
+      let to = target?.id;
+      if (!to && mapped) {
+        to = (await nearest?.(branches.map((entry) => entry.id))) ?? undefined;
+        // Kept as the choice, so sending again after a failure is the same order.
+        if (to) chooseBranch?.(to);
+      }
+      if (!to) throw new ApiError('MENU_ORDER_BRANCH_REQUIRED', 422);
       const order = await send(lines, {
         label,
         note,
         total: sum,
-        branch: target.id,
-        located: target.located,
+        branch: to,
       });
       onConfirm?.();
       clearDetails(detailsKey);
@@ -161,6 +166,7 @@ export function CustomerList({
   const target =
     branches.find((entry) => entry.id === branch) ??
     (branches.length === 1 ? branches[0] : undefined);
+  const mapped = !!nearest && branches.some((entry) => entry.located);
   const shut = send && target?.orders && target.orders !== 'open' ? target.orders : undefined;
   if (confirmed)
     return (
@@ -270,11 +276,17 @@ export function CustomerList({
               <span>{ar ? 'إنت في أنهي فرع؟' : 'Which branch are you at?'}</span>
               <select
                 value={target?.id ?? ''}
-                required
+                required={!mapped}
                 onChange={(event) => chooseBranch?.(event.target.value)}
               >
-                <option value="" disabled>
-                  {ar ? 'اختار الفرع' : 'Choose the branch'}
+                <option value="" disabled={!mapped}>
+                  {mapped
+                    ? ar
+                      ? 'أقرب فرع ليا'
+                      : 'The closest to me'
+                    : ar
+                      ? 'اختار الفرع'
+                      : 'Choose the branch'}
                 </option>
                 {branches.map((entry) => (
                   <option key={entry.id} value={entry.id}>
@@ -283,13 +295,6 @@ export function CustomerList({
                 ))}
               </select>
             </label>
-          )}
-          {target?.located && (
-            <p className="mv-order-hint">
-              {ar
-                ? 'هنطلب موقعك مرة واحدة وإنت بتبعت، عشان نتأكد إنك في الفرع.'
-                : 'We ask for your location once when you send, to confirm you are at the branch.'}
-            </p>
           )}
           <label>
             <span>

@@ -8,7 +8,7 @@ import {
   SHORT_MAPS_LINK,
 } from '../../../../packages/domain/src/geo.js';
 // Ready-made ranges. Phone GPS inside a building is usually off by 10–50 m.
-const RANGES = [
+export const BRANCH_RANGES = [
   { metres: 50, ar: 'محل صغير', en: 'Small shop' },
   { metres: 75, ar: 'محل عادي', en: 'Typical shop' },
   { metres: 100, ar: 'كافيه أو مطعم كبير', en: 'Large café' },
@@ -569,7 +569,7 @@ export function CollectionSettings({ merchantId, lang }: { merchantId: string; l
                 />
               </label>
               <div className="range-choices" role="radiogroup" aria-label={ar ? 'النطاق' : 'Range'}>
-                {RANGES.map((range) => (
+                {BRANCH_RANGES.map((range) => (
                   <button
                     type="button"
                     key={range.metres}

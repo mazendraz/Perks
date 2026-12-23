@@ -528,6 +528,9 @@ test('every SECURITY DEFINER function that trusts customer ownership also checks
     'decide_customer_pairing',
     // Staff-side role checks (owner/active staff of a merchant), like tenant_access above.
     'acting_staff',
+    // The signed-in staff member's own shift (091).
+    'branch_on_duty',
+    'my_shift',
     'is_active_owner',
     'merchant_owner',
     // Owner/manager check before listing WhatsApp-reachable profile ids for analytics (059).

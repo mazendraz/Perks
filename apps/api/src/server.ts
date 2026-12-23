@@ -94,7 +94,8 @@ export async function buildApp(
         defaultSrc: ["'self'"],
         scriptSrc: scriptSources,
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:'],
+        // The owner's branch map (web AreaMap); the same list as in deploy/Caddyfile.
+        imgSrc: ["'self'", 'data:', 'https://tile.openstreetmap.org'],
         connectSrc: ["'self'"],
         frameAncestors: ["'none'"],
         // Safari upgrades loopback HTTP too; local QA uses HTTP, production requires HTTPS.
@@ -218,7 +219,7 @@ export async function buildApp(
   menuOrdersModule(app, pools);
   menuDeskModule(app, pools);
   platformModule(app, pools, c);
-  administrationModule(app, pools);
+  administrationModule(app, pools, options.mapsFetch);
   guidesModule(app, pools);
   monitoringModule(app, pools, c, httpMetrics, options.monitoringProbes);
   app.get('/health/live', async () => ({ status: 'ok' }));

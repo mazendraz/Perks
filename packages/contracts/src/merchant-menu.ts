@@ -294,7 +294,7 @@ export type PublicMerchantMenu = {
   loyalty: MenuLoyalty | null;
   /** False on a display-only menu (no order list). Missing on older payloads = ordering. */
   ordering?: boolean;
-  /** The shop's open branches an order can go to; `located` asks the phone for its position. */
+  /** The shop's open branches an order can go to; `located`: it is on the map. */
   branches?: {
     id: string;
     name: string;

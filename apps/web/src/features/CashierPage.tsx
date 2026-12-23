@@ -14,6 +14,7 @@ import { ShiftSummary } from './TodayStrip.js';
 import { holdUpdates } from '../update-gate.js';
 import { MenuGlance } from './MenuGlance.js';
 import { MenuOrders } from './MenuOrders.js';
+import type { MyShift } from '../../../../packages/contracts/src/commands.js';
 interface Recent {
   id: string;
   public_reference: string;
@@ -58,6 +59,37 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
     [ordersWaiting, setOrdersWaiting] = useState<number | null>(null),
     [stampsWaiting, setStampsWaiting] = useState(0),
     [tab, setTab] = useState<'orders' | 'stamps'>('orders');
+  // A cashier with shifts sees the branch they are on shift at, and nothing outside a shift.
+  const [shift, setShift] = useState<MyShift | null>(null);
+  useEffect(() => {
+    if (grant.role !== 'cashier') return;
+    let alive = true;
+    const read = () => {
+      if (document.hidden) return;
+      api<MyShift>('/merchants/' + grant.merchant_id + '/my-shift')
+        .then((value) => {
+          if (alive) setShift(value);
+        })
+        .catch(() => {
+          /* The server checks the shift on every action anyway; asked again in a minute. */
+        });
+    };
+    read();
+    const timer = window.setInterval(read, 60_000);
+    document.addEventListener('visibilitychange', read);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', read);
+    };
+  }, [grant.id]);
+  const offShift = !!shift?.restricted && !shift.current.length,
+    branches = shift?.restricted
+      ? grant.branches.filter((b) => shift.current.some((now) => now.branchId === b.id))
+      : grant.branches;
+  useEffect(() => {
+    if (branches.length && !branches.some((b) => b.id === branch)) setBranch(branches[0]!.id);
+  }, [branches.map((b) => b.id).join(), branch]);
   const tabs = ordersWaiting !== null;
   const refreshRecent = async () => {
     if (menuOnly) return;
@@ -117,11 +149,11 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
         </button>
       </div>
       <InstallAppButton lang={lang} portal="cashier" />
-      {grant.branches.length > 1 && (
+      {!offShift && branches.length > 1 && (
         <label className="branch-picker">
           {ar ? 'الفرع' : 'Branch'}
           <Select value={branch} onChange={(e) => setBranch(e.target.value)}>
-            {grant.branches.map((b) => (
+            {branches.map((b) => (
               <option value={b.id} key={b.id}>
                 {b.name}
               </option>
@@ -139,7 +171,31 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
           {notice}
         </div>
       )}
-      {menuOnly ? (
+      {offShift ? (
+        <section className="panel off-shift" role="status">
+          <h2>{ar ? 'إنت بره شفتك دلوقتي' : 'You are off shift now'}</h2>
+          <p>
+            {shift.next
+              ? (ar ? 'شفتك الجاي في ' : 'Your next shift is at ') +
+                shift.next.branchName +
+                (ar ? '، ' : ', ') +
+                new Date(shift.next.startsAt).toLocaleString(intlLocale(lang), {
+                  weekday: 'long',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  timeZone: grant.timezone,
+                })
+              : ar
+                ? 'مفيش شفتات جاية ليك الأسبوع ده.'
+                : 'You have no shifts in the coming week.'}
+          </p>
+          <p className="muted">
+            {ar
+              ? 'الطلبات بتوصل للكاشير اللي في الشفت. لو المواعيد غلط، كلّم صاحب المحل.'
+              : 'Requests go to the cashier on shift. If the times are wrong, ask the shop owner.'}
+          </p>
+        </section>
+      ) : menuOnly ? (
         <div className="action-stack">
           <MenuOrders merchantId={grant.merchant_id} lang={lang} branch={branch} />
           <MenuGlance merchantId={grant.merchant_id} lang={lang} view="cashier" />

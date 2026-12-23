@@ -41,6 +41,18 @@ export const awardInput = z
   })
   .strict();
 export type AwardInput = z.infer<typeof awardInput>;
+/** Where the customer's phone is, used for one check and never stored. */
+export const phonePosition = z
+  .object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    accuracy: z.number().positive().max(100000),
+  })
+  .strict();
+export const nearestBranchInput = z.object({ location: phonePosition }).strict();
+export const nearestMenuBranchInput = z
+  .object({ location: phonePosition, branches: z.array(z.uuid()).min(1).max(20) })
+  .strict();
 export const stampRequestInput = z
   .object({
     membershipId: z.uuid(),
@@ -54,14 +66,7 @@ export const stampCollectionInput = z
     membershipId: z.uuid(),
     branchId: z.uuid(),
     placementCode: z.string().min(20).max(80),
-    location: z
-      .object({
-        latitude: z.number().min(-90).max(90),
-        longitude: z.number().min(-180).max(180),
-        accuracy: z.number().positive().max(100000),
-      })
-      .strict()
-      .optional(),
+    location: phonePosition.optional(),
   })
   .strict();
 // Independent switches. Every combination has one defined behaviour; the refinements
@@ -112,6 +117,49 @@ export const branchPositionInput = z.union([
     .object({ latitude: z.null(), longitude: z.null(), radius: z.number().int().min(20).max(1000) })
     .strict(),
 ]);
+/** A shop owner's own branch: its area, and whether saved Wallet cards show up near it. */
+export const branchAreaInput = z
+  .object({
+    latitude: z.number().min(-90).max(90).nullable(),
+    longitude: z.number().min(-180).max(180).nullable(),
+    radius: z.number().int().min(20).max(1000),
+    nearbyAlert: z.boolean(),
+  })
+  .strict()
+  .refine((value) => (value.latitude === null) === (value.longitude === null), {
+    path: ['longitude'],
+  });
+export const mapsAddressInput = z
+  .object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    language: z.enum(['ar', 'en']),
+  })
+  .strict();
+const clockTime = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
+/** One line of a cashier's week. A shift that ends at or before its start runs past midnight. */
+export const staffShift = z
+  .object({
+    branchId: z.uuid(),
+    /** 0 = Sunday. */
+    days: z
+      .array(z.number().int().min(0).max(6))
+      .min(1)
+      .max(7)
+      .refine((days) => new Set(days).size === days.length),
+    startsAt: clockTime,
+    endsAt: clockTime,
+  })
+  .strict()
+  .refine((shift) => shift.startsAt !== shift.endsAt, { path: ['endsAt'] });
+export type StaffShift = z.infer<typeof staffShift>;
+export const staffShiftsInput = z.object({ shifts: z.array(staffShift).max(20) }).strict();
+export interface MyShift {
+  /** This cashier has shifts, so outside them the screen is closed. */
+  restricted: boolean;
+  current: { branchId: string; endsAt: string }[];
+  next: { branchId: string; branchName: string; startsAt: string } | null;
+}
 export const draftInput = z
   .object({
     data: z.record(z.string(), z.unknown()).superRefine((value, ctx) => {

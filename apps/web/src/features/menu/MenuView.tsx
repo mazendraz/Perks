@@ -579,6 +579,7 @@ export function MenuView({
               lang={lang}
               change={setLines}
               send={orders?.send}
+              nearest={orders?.nearest}
               branches={branches}
               branch={branch}
               chooseBranch={chooseBranch}

@@ -39,7 +39,11 @@ import {
   stampRequestInput,
   stampCollectionInput,
   collectionSettingsInput,
+  branchAreaInput,
+  mapsAddressInput,
+  nearestBranchInput,
   branchPositionInput,
+  staffShiftsInput,
   preferenceInput,
   failureOutput,
   draftOutput,
@@ -177,6 +181,23 @@ const contracts: Record<string, Contract> = {
   'PATCH /api/v1/platform/merchants/:m/stamp-collection-settings': {
     body: collectionSettingsInput,
     revision: true,
+  },
+  'POST /api/v1/me/memberships/:id/nearest-branch': {
+    body: nearestBranchInput,
+    response: z.object({
+      branchId: z.uuid().nullable(),
+      sure: z.boolean(),
+    }),
+  },
+  'PUT /api/v1/merchants/:m/branches/:b/area': { body: branchAreaInput },
+  'PUT /api/v1/merchants/:m/staff/:id/shifts': { body: staffShiftsInput },
+  'POST /api/v1/merchants/:m/maps/address': {
+    body: mapsAddressInput,
+    response: z.object({ address: z.string().nullable() }),
+  },
+  'POST /api/v1/merchants/:m/maps/resolve': {
+    body: z.object({ url: z.string().max(300) }).strict(),
+    response: z.object({ latitude: z.number(), longitude: z.number() }),
   },
   'PUT /api/v1/platform/merchants/:m/branches/:b/position': { body: branchPositionInput },
   'POST /api/v1/platform/maps/resolve': {

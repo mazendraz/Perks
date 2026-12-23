@@ -53,6 +53,8 @@ export interface WalletCard {
    * words already reached this card before.
    */
   manual_message?: { id: string; ar: string; en: string; repeat?: boolean } | null;
+  /** Branches on the map (091): the phone shows the card when its owner passes one. */
+  places?: { name: string; latitude: number; longitude: number }[];
   /** Generation of the Wallet restore key (048); it moves on each time the link is used. */
   restore_generation?: number;
   /** The pass link with its restore key (wallet/restore.ts); absent in design previews. */
@@ -323,6 +325,26 @@ const stringsFile = (entries: Record<string, string>) =>
     ),
   ]);
 
+/** The line on the lock screen when the customer is near a branch. Up to the card's own state. */
+export function nearbyText(card: WalletCard, branch: string) {
+  const shop = card.merchant_name.trim(),
+    place = branch.includes(shop) ? branch.trim() : shop + ' ' + branch.trim(),
+    left = Math.max(0, card.threshold - card.display_balance);
+  if (programLanguage(card) === 'en')
+    return card.pending_rewards > 0
+      ? `You are near ${place}. Your reward is ready, drop by!`
+      : `You are near ${place}. ${left} ${left === 1 ? 'stamp' : 'stamps'} to your reward, drop by!`;
+  const stamps =
+    left === 1
+      ? 'ختم واحد'
+      : left === 2
+        ? 'ختمين'
+        : left + (left >= 3 && left <= 10 ? ' أختام' : ' ختم');
+  return card.pending_rewards > 0
+    ? `إنت قريب من ${place}. مكافأتك جاهزة، عدّي علينا!`
+    : `إنت قريب من ${place}. فاضلك ${stamps} على مكافأتك، عدّي علينا!`;
+}
+
 export function passJson(
   card: WalletCard,
   options: {
@@ -412,6 +434,15 @@ export function passJson(
     // No barcode: the pass is a card face. Stamping uses the live code on the web card.
     sharingProhibited: true,
     ...(card.active ? {} : { voided: true }),
+    ...(card.active && card.places?.length
+      ? {
+          locations: card.places.map(({ name, latitude, longitude }) => ({
+            latitude,
+            longitude,
+            relevantText: nearbyText(card, name),
+          })),
+        }
+      : {}),
     // iOS 27+: the whole card face is the shop's edition (artwork.png). Wallet picks this style
     // when it knows it; iOS 26 and earlier fall back to the storeCard below, whose strip is the
     // same card face in the strip shape (Apple has no way to show the poster before iOS 27).

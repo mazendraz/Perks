@@ -793,6 +793,11 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
             'INSERT INTO staff_branch_grants(merchant_id,staff_id,branch_id) VALUES($1,$2,$3)',
             [m, id, b],
           );
+        // Shifts at a branch this person no longer works at would only lock them out.
+        await db.query(
+          'DELETE FROM staff_shifts WHERE merchant_id=$1 AND staff_id=$2 AND NOT branch_id=ANY($3)',
+          [m, id, body.branchIds],
+        );
         await audit(db, actor, 'staff.update', m, id, {
           reason: body.reason,
           status: body.status,

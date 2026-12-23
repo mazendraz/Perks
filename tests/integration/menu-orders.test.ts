@@ -7,7 +7,7 @@ import { readConfig } from '../../apps/api/src/config.js';
 import { ids, seed } from '../../db/seed.js';
 import { enrollmentTerms, key, login } from '../helpers.js';
 
-// Orders from the live menu end to end: branch, location, price, repeat sends, branch-scoped
+// Orders from the live menu end to end: branch, price, repeat sends, branch-scoped
 // team screens, payment, the loyalty stamp and its daily limit, and open orders past the screen.
 const config = readConfig();
 const db = new pg.Client({ connectionString: config.DATABASE_MIGRATOR_URL });
@@ -184,25 +184,33 @@ test('an order needs a branch of this shop, the price the customer saw, and the 
   const changed = await send({ branch: ids.branchA, total: 8000 }).reply;
   assert.equal(changed.statusCode, 409);
   assert.equal(errorCode(changed), 'MENU_ORDER_PRICE_CHANGED');
-  // The second branch is on the map: the phone must be inside its zone.
-  assert.equal(
-    errorCode(await send({ branch: ids.branchA2 }).reply),
-    'MENU_ORDER_LOCATION_REQUIRED',
-  );
-  assert.equal(
-    errorCode(await send({ branch: ids.branchA2, location: { ...place, accuracy: 400 } }).reply),
-    'MENU_ORDER_LOCATION_INACCURATE',
-  );
-  assert.equal(
-    errorCode(
-      await send({
-        branch: ids.branchA2,
-        location: { latitude: place.latitude + 0.01, longitude: place.longitude, accuracy: 20 },
-      }).reply,
-    ),
-    'MENU_ORDER_OUTSIDE_BRANCH',
-  );
-  const inside = await send({ branch: ids.branchA2, location: { ...place, accuracy: 20 } }).reply;
+  // The second branch is on the map, but where the phone is never turns an order away: positions
+  // are too rough for that, and the team accepts each order first. An older page may still send one.
+  const far = await send({
+    branch: ids.branchA2,
+    location: { latitude: place.latitude + 0.01, longitude: place.longitude, accuracy: 400 },
+  }).reply;
+  assert.equal(far.statusCode, 201, far.body);
+  // Sent without choosing: the closest branch on the map. The other one has no place yet, so away
+  // from this branch it is only a suggestion; another shop's branch is never an answer.
+  const nearest = async (location: object) =>
+    (
+      await app.inject({
+        method: 'POST',
+        url: '/api/v1/public/menus/' + code + '/nearest-branch',
+        headers: { origin: config.PUBLIC_APP_ORIGIN },
+        payload: { location, branches: [ids.branchA, ids.branchA2, ids.branchB] },
+      })
+    ).json();
+  assert.deepEqual(await nearest({ ...place, accuracy: 20 }), {
+    branchId: ids.branchA2,
+    sure: true,
+  });
+  assert.deepEqual(await nearest({ latitude: 30.2, longitude: 31.3, accuracy: 20 }), {
+    branchId: ids.branchA2,
+    sure: false,
+  });
+  const inside = await send({ branch: ids.branchA2 }).reply;
   assert.equal(inside.statusCode, 201, inside.body);
   assert.equal(inside.json().branchName, 'المعادي');
 });
@@ -236,6 +244,7 @@ test('numbers count per branch, and a resend after a lost answer is the same ord
     numbers.map((r) => [r.branch_id, r.number]),
     [
       [ids.branchA2, 1],
+      [ids.branchA2, 2],
       [ids.branchA, 1],
     ],
   );

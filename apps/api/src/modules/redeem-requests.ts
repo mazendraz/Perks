@@ -9,6 +9,7 @@ import { authenticated } from '../auth.js';
 import { audit, transaction, type DB, type Pools } from '../db.js';
 import type { Config } from '../config.js';
 import { requireCondition } from '../errors.js';
+import { memberBranchAreas } from '../branch-area.js';
 import { merchantGrant } from '../policy.js';
 import { idempotencyKey, operation } from '../operations.js';
 import { tokenHash } from '../crypto.js';
@@ -98,18 +99,18 @@ export function redeemRequestsModule(app: FastifyInstance, pools: Pools, c: Conf
                 .rows[0].ok
             )
               return { refused: 'rate_limited' as const };
-            // The branch the customer came through, when it can hand this reward over; otherwise
-            // every branch that can is rung.
-            const branchId =
-              p.branchId &&
-              (
-                await db.query(
-                  "SELECT reward_redeemable_at(g,$2) AS ok FROM reward_grants g WHERE g.id=$1 AND EXISTS(SELECT 1 FROM branches WHERE id=$2 AND merchant_id=g.merchant_id AND status='active')",
-                  [r, p.branchId],
+            // One branch is asked, never the whole chain: the one the customer is at, or the only
+            // one that can hand this reward over.
+            const areas = await memberBranchAreas(db, owned.membership_id),
+              able = (
+                await db.query<{ id: string }>(
+                  'SELECT b.id FROM reward_grants g CROSS JOIN unnest($2::uuid[]) b(id) WHERE g.id=$1 AND reward_redeemable_at(g,b.id)',
+                  [r, areas.map((area) => area.id)],
                 )
-              ).rows[0]?.ok
-                ? p.branchId
-                : null;
+              ).rows.map((row) => row.id),
+              branchId = p.branchId ?? (able.length === 1 ? able[0] : undefined);
+            requireCondition(branchId, 'REWARD_BRANCH_REQUIRED', 422);
+            requireCondition(able.includes(branchId), 'REWARD_BRANCH_UNAUTHORIZED', 403);
             const match = randomInt(10, 100),
               row = (
                 await db.query(
@@ -287,6 +288,8 @@ export function redeemRequestsModule(app: FastifyInstance, pools: Pools, c: Conf
             const at = await now(db);
             if (ch.status === 'completed' || reward.status === 'redeemed')
               return { refused: 'used' as const };
+            // Asked of one branch, answered by that branch.
+            if (ch.branch_id && ch.branch_id !== p.branchId) return { refused: 'branch' as const };
             if (ch.status !== 'requested') return { refused: 'closed' as const };
             if (ch.expires_at <= at) {
               await db.query("UPDATE redemption_challenges SET status='expired' WHERE id=$1", [id]);

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
+  nearestBranchInput,
   collectionSettingsInput,
   branchPositionInput,
   stampCollectionInput,
@@ -17,6 +18,7 @@ import { audit, transaction, type Pools } from '../db.js';
 import { requireCondition } from '../errors.js';
 import { expectedRevision, idempotencyKey, operation } from '../operations.js';
 import { platform } from '../policy.js';
+import { memberBranchAreas, nearestBranch } from '../branch-area.js';
 import { createStampRequest } from './requests.js';
 import { webPushConfig } from '../webpush.js';
 
@@ -177,6 +179,25 @@ export function collectionModule(
       actor,
     );
   });
+  // The branch closest to the customer: a shop with several gets the request there.
+  app.post(
+    '/api/v1/me/memberships/:id/nearest-branch',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req) => {
+      const actor = authenticated(req),
+        { id } = z.object({ id: z.uuid() }).parse(req.params),
+        { location } = nearestBranchInput.parse(req.body);
+      return transaction(
+        pools.pool,
+        async (db) => {
+          const areas = await memberBranchAreas(db, id);
+          requireCondition(areas.length, 'NOT_FOUND', 404);
+          return nearestBranch(areas, location);
+        },
+        actor,
+      );
+    },
+  );
   // The single customer entry point. The server alone decides between a stamp now,
   // a request for the cashier, a location prompt, or a clear reason for no stamp.
   app.post('/api/v1/me/stamp-collections', async (req) => {

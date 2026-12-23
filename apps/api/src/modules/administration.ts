@@ -1,13 +1,177 @@
 import type { FastifyInstance } from 'fastify';
+import {
+  branchAreaInput,
+  mapsAddressInput,
+  staffShiftsInput,
+  type MyShift,
+} from '../../../../packages/contracts/src/commands.js';
+import { SHORT_MAPS_LINK } from '../../../../packages/domain/src/geo.js';
+import { resolveShortMapsLink } from './collection.js';
 import { assertCan } from '../entitlements.js';
 import { z } from 'zod';
 import { authenticated } from '../auth.js';
-import { audit, transaction, type Pools } from '../db.js';
+import { audit, transaction, type DB, type Pools } from '../db.js';
 import { merchantGrant, platform } from '../policy.js';
 import { requireCondition } from '../errors.js';
 import { operation, idempotencyKey, expectedRevision } from '../operations.js';
 import { planLimits } from '../../../../packages/contracts/src/provisioning.js';
-export function administrationModule(app: FastifyInstance, pools: Pools) {
+const shiftRows = (db: DB, m: string) =>
+  db
+    .query(
+      `SELECT staff_id AS "staffId",branch_id AS "branchId",days,to_char(starts_at,'HH24:MI') AS "startsAt",to_char(ends_at,'HH24:MI') AS "endsAt" FROM staff_shifts WHERE merchant_id=$1 ORDER BY created_at,id`,
+      [m],
+    )
+    .then((r) => r.rows);
+export function administrationModule(
+  app: FastifyInstance,
+  pools: Pools,
+  mapsFetch: typeof fetch = fetch,
+) {
+  // ---- the owner's branches on the map
+  app.post(
+    '/api/v1/merchants/:m/maps/resolve',
+    { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } },
+    async (req) => {
+      const actor = authenticated(req),
+        { m } = z.object({ m: z.uuid() }).parse(req.params),
+        { url } = z
+          .object({ url: z.string().trim().max(300).regex(SHORT_MAPS_LINK) })
+          .strict()
+          .parse(req.body);
+      await transaction(pools.pool, (db) => merchantGrant(db, actor, m, ['owner']), actor);
+      const position = await resolveShortMapsLink(url, mapsFetch).catch(() => null);
+      requireCondition(position, 'MAPS_LINK_UNREADABLE', 422);
+      return position;
+    },
+  );
+  // The street a branch's pin is on, to show under the map. OpenStreetMap's own service, within its
+  // policy (https://operations.osmfoundation.org/policies/nominatim/): asked only when an owner
+  // places a pin, one request a second at most for the whole site, and never stored.
+  let lastLookup = 0;
+  app.post(
+    '/api/v1/merchants/:m/maps/address',
+    { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } },
+    async (req) => {
+      const actor = authenticated(req),
+        { m } = z.object({ m: z.uuid() }).parse(req.params),
+        p = mapsAddressInput.parse(req.body);
+      await transaction(pools.pool, (db) => merchantGrant(db, actor, m, ['owner']), actor);
+      const now = Date.now();
+      if (now - lastLookup < 1100) return { address: null };
+      lastLookup = now;
+      const url = new URL('https://nominatim.openstreetmap.org/reverse');
+      url.search = new URLSearchParams({
+        format: 'jsonv2',
+        lat: p.latitude.toFixed(6),
+        lon: p.longitude.toFixed(6),
+        zoom: '18',
+        'accept-language': p.language,
+      }).toString();
+      const address = await mapsFetch(url, {
+        headers: { 'user-agent': 'Perks branch setup (https://perks.systems)' },
+        signal: AbortSignal.timeout(5000),
+      })
+        .then(async (r) => (r.ok ? ((await r.json()) as { display_name?: unknown }) : null))
+        .then((body) =>
+          typeof body?.display_name === 'string' ? body.display_name.slice(0, 300) : null,
+        )
+        // The map already shows the place; the name is a help, never a failure.
+        .catch(() => null);
+      return { address };
+    },
+  );
+  app.put('/api/v1/merchants/:m/branches/:b/area', async (req) => {
+    const actor = authenticated(req),
+      { m, b } = z.object({ m: z.uuid(), b: z.uuid() }).parse(req.params),
+      p = branchAreaInput.parse(req.body);
+    return transaction(
+      pools.pool,
+      async (db) => {
+        await merchantGrant(db, actor, m, ['owner'], undefined, true);
+        await db.query('SELECT set_branch_position($1,$2,$3,$4,$5)', [
+          m,
+          b,
+          p.latitude,
+          p.longitude,
+          p.radius,
+        ]);
+        await db.query('UPDATE branches SET nearby_alert=$3 WHERE merchant_id=$1 AND id=$2', [
+          m,
+          b,
+          p.nearbyAlert,
+        ]);
+        return { id: b, ...p };
+      },
+      actor,
+    );
+  });
+
+  // ---- cashier shifts
+  app.get('/api/v1/merchants/:m/shifts', async (req) => {
+    const actor = authenticated(req),
+      { m } = z.object({ m: z.uuid() }).parse(req.params);
+    return transaction(
+      pools.pool,
+      async (db) => {
+        if (actor.role === 'platform_admin') platform(actor, false);
+        else await merchantGrant(db, actor, m, ['owner']);
+        return { shifts: await shiftRows(db, m) };
+      },
+      actor,
+    );
+  });
+  // Replaces one cashier's whole week. An empty list means "any time".
+  app.put('/api/v1/merchants/:m/staff/:id/shifts', async (req) => {
+    const actor = authenticated(req),
+      { m, id } = z.object({ m: z.uuid(), id: z.uuid() }).parse(req.params),
+      { shifts } = staffShiftsInput.parse(req.body);
+    return transaction(
+      pools.pool,
+      async (db) => {
+        if (actor.role === 'platform_admin') platform(actor);
+        else await merchantGrant(db, actor, m, ['owner'], undefined, true);
+        const staff = (
+          await db.query(
+            'SELECT role FROM staff_memberships WHERE merchant_id=$1 AND id=$2 FOR UPDATE',
+            [m, id],
+          )
+        ).rows[0];
+        requireCondition(staff, 'NOT_FOUND', 404);
+        requireCondition(staff.role === 'cashier', 'SHIFTS_CASHIER_ONLY', 422);
+        const branches = [...new Set(shifts.map((shift) => shift.branchId))],
+          allowed = (
+            await db.query(
+              'SELECT count(*)::int AS n FROM staff_branch_grants WHERE merchant_id=$1 AND staff_id=$2 AND branch_id=ANY($3)',
+              [m, id, branches],
+            )
+          ).rows[0].n;
+        requireCondition(allowed === branches.length, 'BRANCH_UNAUTHORIZED', 403);
+        await db.query('DELETE FROM staff_shifts WHERE merchant_id=$1 AND staff_id=$2', [m, id]);
+        for (const shift of shifts)
+          await db.query(
+            'INSERT INTO staff_shifts(merchant_id,staff_id,branch_id,days,starts_at,ends_at) VALUES($1,$2,$3,$4,$5,$6)',
+            [m, id, shift.branchId, shift.days, shift.startsAt, shift.endsAt],
+          );
+        await audit(db, actor, 'staff.shifts', m, id, { shifts });
+        return { shifts: await shiftRows(db, m) };
+      },
+      actor,
+    );
+  });
+  app.get('/api/v1/merchants/:m/my-shift', async (req) => {
+    const actor = authenticated(req),
+      { m } = z.object({ m: z.uuid() }).parse(req.params);
+    return transaction(
+      pools.pool,
+      async (db) => {
+        await merchantGrant(db, actor, m);
+        return (await db.query<{ value: MyShift }>('SELECT my_shift($1) AS value', [m])).rows[0]!
+          .value;
+      },
+      actor,
+    );
+  });
+
   app.get('/api/v1/merchants/:m/branches', async (req) => {
     const actor = authenticated(req),
       { m } = z.object({ m: z.uuid() }).parse(req.params);

@@ -1,3 +1,4 @@
+import { locate } from '../../visit-branch.js';
 import type {
   MenuOrderStatus,
   MenuRejectReason,
@@ -32,8 +33,10 @@ export type MenuOrdering = {
   code: string;
   send: (
     lines: ListLine[],
-    details: { label?: string; note?: string; total: number; branch?: string; located?: boolean },
+    details: { label?: string; note?: string; total: number; branch?: string },
   ) => Promise<SentOrder>;
+  /** The branch closest to the phone, or null when that cannot be told: the customer picks. */
+  nearest: (branches: string[]) => Promise<string | null>;
   status: (order: SentOrder) => Promise<PublicMenuOrder>;
   /** Takes back an order the shop has not touched yet. */
   cancel: (order: SentOrder) => Promise<void>;
@@ -127,26 +130,6 @@ function randomToken() {
     .replace(/=+$/, '');
 }
 
-/** The phone's position for a branch that checks it; a refusal reads as "location needed". */
-function position(): Promise<{ latitude: number; longitude: number; accuracy: number }> {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new ApiError('MENU_ORDER_LOCATION_REQUIRED', 0));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (found) =>
-        resolve({
-          latitude: found.coords.latitude,
-          longitude: found.coords.longitude,
-          accuracy: Math.max(1, found.coords.accuracy),
-        }),
-      () => reject(new ApiError('MENU_ORDER_LOCATION_REQUIRED', 0)),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
-    );
-  });
-}
-
 async function call<T>(url: string, init: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -195,31 +178,14 @@ export function menuOrdering(code: string): MenuOrdering {
         pending = { key: crypto.randomUUID(), token: randomToken(), body, at: Date.now() };
       writePending(code, pending);
       const { key, token } = pending;
-      const post = (location?: { latitude: number; longitude: number; accuracy: number }) =>
-        call<{ id: string; number: number; total: number; branchName?: string }>(base, {
+      const placed = await call<{ id: string; number: number; total: number; branchName?: string }>(
+        base,
+        {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            ...JSON.parse(body),
-            ...(location ? { location } : {}),
-            key,
-            token,
-            visitor: visitor(),
-          }),
-        });
-      let placed;
-      try {
-        placed = await post(details.located ? await position() : undefined);
-      } catch (error) {
-        // The branch was put on the map after this page loaded: ask for the position once.
-        if (
-          details.located ||
-          !(error instanceof ApiError) ||
-          error.code !== 'MENU_ORDER_LOCATION_REQUIRED'
-        )
-          throw error;
-        placed = await post(await position());
-      }
+          body: JSON.stringify({ ...JSON.parse(body), key, token, visitor: visitor() }),
+        },
+      );
       pending = undefined;
       writePending(code, undefined);
       const order: SentOrder = {
@@ -235,6 +201,19 @@ export function menuOrdering(code: string): MenuOrdering {
         stamped: false,
       };
       return order;
+    },
+    async nearest(branches) {
+      const location = await locate();
+      if (typeof location === 'string') return null;
+      const found = await call<{ branchId: string | null; sure: boolean }>(
+        '/api/v1/public/menus/' + encodeURIComponent(code) + '/nearest-branch',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ location, branches }),
+        },
+      ).catch(() => null);
+      return found?.sure ? found.branchId : null;
     },
     cancel: async (order) => {
       await call(base + '/' + encodeURIComponent(order.id) + '/cancel', {

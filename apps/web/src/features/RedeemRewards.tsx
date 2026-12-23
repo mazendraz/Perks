@@ -5,6 +5,7 @@ import type { Language, Reward, SavedCard } from '../../../../packages/contracts
 import { api, errorText } from '../api.js';
 import { useLiveRefresh } from '../live-events.js';
 import { intlLocale } from '../locale.js';
+import { visitBranch, type VisitBranch } from '../visit-branch.js';
 
 // The customer's rewards and redeeming them: tap Redeem, wait for the cashier (with the 2-digit match
 // number the cashier also sees), then Redeemed or Rejected. No QR to show and nothing to scan.
@@ -12,6 +13,7 @@ export interface RedeemRequest {
   id: string;
   reward_id: string;
   membership_id: string;
+  branch_id?: string | null;
   status: 'requested' | 'completed' | 'rejected' | 'cancelled' | 'expired' | string;
   match_number: number;
   expires_at: string;
@@ -25,7 +27,7 @@ export interface RewardAction {
   request: () => void;
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// The branch the customer came through (the shop's sticker adds ?b=), so that branch is rung first.
+// The branch the customer came through (the shop's sticker adds ?b=), so that branch is rung.
 const branchHint = () => {
   try {
     const b = new URLSearchParams(location.search).get('b');
@@ -56,7 +58,10 @@ export function RedeemRewards({
   const [requests, setRequests] = useState<RedeemRequest[]>([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [dismissed, setDismissed] = useState<string[]>([]);
+    [dismissed, setDismissed] = useState<string[]>([]),
+    // The phone could not tell the branch: the customer says which one to ask.
+    [branches, setBranches] = useState<VisitBranch[] | null>(null),
+    [choice, setChoice] = useState<{ reward: Reward; branches: VisitBranch[] } | null>(null);
   // Requests this screen saw waiting: only their outcome is announced (not an old one on reload).
   const watched = useRef(new Set<string>());
   const generation = useRef(0);
@@ -86,6 +91,8 @@ export function RedeemRewards({
     watched.current = new Set();
     seen.current = new Map();
     setRequests([]);
+    setBranches(null);
+    setChoice(null);
     void load();
     return () => {
       generation.current++;
@@ -120,18 +127,40 @@ export function RedeemRewards({
           ['completed', 'rejected', 'expired'].includes(r.status),
       )
     : undefined;
+  const shopBranches = async () => {
+    const shop = await api<{ branches: VisitBranch[] }>('/public/merchants/' + card.merchant_slug);
+    setBranches(shop.branches);
+    return shop.branches;
+  };
+  // Opened again while a request waits: its branch still needs a name.
+  useEffect(() => {
+    if (open && !branches) void shopBranches().catch(() => undefined);
+  }, [open?.id]);
   const asking = useRef(false);
-  const ask = async (reward: Reward) => {
+  const ask = async (reward: Reward, picked?: string) => {
     // A double tap sends one request (the server also returns the open one for a reward).
     if (asking.current) return;
     asking.current = true;
     setBusy(true);
     setError('');
     try {
-      const hint = branchHint();
+      const all = await shopBranches(),
+        visit = await visitBranch(card.id, all, picked ?? branchHint());
+      if (!('branchId' in visit)) {
+        // The likely branch first.
+        setChoice({
+          reward,
+          branches: [...visit.choose].sort(
+            (a, b) => Number(b.id === visit.near) - Number(a.id === visit.near),
+          ),
+        });
+        setShow(true);
+        return;
+      }
+      setChoice(null);
       const r = await api<RedeemRequest & { id: string; matchNumber: number; expiresAt: string }>(
         '/me/rewards/' + reward.id + '/redeem-requests',
-        { method: 'POST', key: crypto.randomUUID(), body: hint ? { branchId: hint } : {} },
+        { method: 'POST', key: crypto.randomUUID(), body: visit },
       );
       watched.current.add(r.id);
       setRequests((current) => [
@@ -139,6 +168,7 @@ export function RedeemRewards({
           id: r.id,
           reward_id: reward.id,
           membership_id: card.id,
+          branch_id: visit.branchId,
           status: 'requested',
           match_number: r.matchNumber,
           expires_at: r.expiresAt,
@@ -149,6 +179,7 @@ export function RedeemRewards({
       void load();
     } catch (e) {
       setError(errorText(e, lang));
+      setShow(true);
     } finally {
       asking.current = false;
       setBusy(false);
@@ -161,8 +192,10 @@ export function RedeemRewards({
       await api('/me/redeem-requests/' + request.id + '/cancel', { method: 'POST', body: {} });
       setDismissed((d) => [...d, request.id]);
       await load();
+      return true;
     } catch (e) {
       setError(errorText(e, lang));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -228,6 +261,22 @@ export function RedeemRewards({
                   {error}
                 </p>
               )}
+              {choice && !open && (
+                <div className="redeem-branches" role="group">
+                  <p>{ar ? 'إنت في أنهي فرع؟' : 'Which branch are you at?'}</p>
+                  {choice.branches.map((branch) => (
+                    <button
+                      key={branch.id}
+                      type="button"
+                      className="secondary full"
+                      disabled={busy}
+                      onClick={() => void ask(choice.reward, branch.id)}
+                    >
+                      {branch.name}
+                    </button>
+                  ))}
+                </div>
+              )}
               {open ? (
                 <div
                   className="redeem-waiting"
@@ -240,6 +289,14 @@ export function RedeemRewards({
                   <p className="redeem-waiting-text">
                     {ar ? 'مستني الكاشير…' : 'Waiting for cashier…'}
                   </p>
+                  {branches && branches.length > 1 && (
+                    <p>
+                      {ar ? 'الفرع: ' : 'Branch: '}
+                      <strong>
+                        <bdi>{branches.find((b) => b.id === open.branch_id)?.name}</bdi>
+                      </strong>
+                    </p>
+                  )}
                   <small>{ar ? 'رقمك' : 'Your number'}</small>
                   <div className="match-code" data-match-number>
                     {open.match_number}
@@ -254,6 +311,20 @@ export function RedeemRewards({
                     })}
                     .
                   </p>
+                  {branches && branches.length > 1 && (
+                    <button
+                      className="text-button"
+                      disabled={busy}
+                      onClick={() => {
+                        const reward = rewards.find((r) => r.id === open.reward_id);
+                        void cancel(open).then(
+                          (done) => done && reward && setChoice({ reward, branches }),
+                        );
+                      }}
+                    >
+                      {ar ? 'مش في الفرع ده؟ غيّره' : 'Not at this branch? Change it'}
+                    </button>
+                  )}
                   <button
                     className="text-button"
                     disabled={busy}

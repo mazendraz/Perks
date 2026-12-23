@@ -3618,3 +3618,116 @@ input[inputmode='numeric'] {
   text-overflow: ellipsis;
   color: var(--muted, #6b6b6b);
 }
+
+/* Branch areas and cashier shifts (091). */
+.branch-area,
+.staff-shifts {
+  display: grid;
+  gap: 14px;
+}
+.branch-area .range-choices {
+  margin-block: 8px;
+}
+.branch-area input[lang='en'] {
+  font-family: 'Manrope', system-ui, sans-serif;
+}
+.branch-area-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.staff-shift {
+  display: grid;
+  gap: 12px;
+}
+.staff-shift > .text-button {
+  justify-self: start;
+}
+.shift-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.shift-days button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid #dcdad4;
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font-size: 13px;
+}
+.shift-days button[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+.off-shift {
+  text-align: center;
+}
+
+.area-map {
+  height: 260px;
+  border: 1px solid #dcdad4;
+  border-radius: 14px;
+  background: #e9eaee;
+  overflow: hidden;
+  /* Leaflet stacks its own layers up to 1000; keep them inside the dialog. */
+  isolation: isolate;
+  z-index: 0;
+}
+.area-map-circle {
+  stroke: var(--brand);
+  stroke-width: 2;
+  fill: var(--brand);
+  fill-opacity: 0.16;
+}
+.area-map-you {
+  stroke: #fff;
+  stroke-width: 3;
+  fill: #1a73e8;
+  fill-opacity: 1;
+}
+.area-map-pin::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: var(--brand);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 35%);
+  transform: rotate(-45deg);
+}
+.area-map-pin::after {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  background: #fff;
+}
+#root .area-map .leaflet-control-attribution a {
+  display: inline;
+  min-height: 0;
+}
+#root .area-map .leaflet-control-zoom a {
+  display: block;
+  width: 40px;
+  min-height: 40px;
+  line-height: 40px;
+}
+.branch-area-address,
+.branch-area > .notice {
+  margin: 0;
+}
+.branch-area details > * + * {
+  margin-block-start: 10px;
+}
+
+/* A waiting request: change its branch or cancel it. */
+.customer-stamp-request > .text-button,
+.redeem-waiting > .text-button {
+  vertical-align: middle;
+  margin: 8px 0 0;
+  margin-inline-end: 8px;
+}

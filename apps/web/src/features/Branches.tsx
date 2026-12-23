@@ -4,9 +4,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { Grant, Language } from '../../../../packages/contracts/src/index.js';
 import { LockedBadge } from './LockedBadge.js';
 import { api, errorText } from '../api.js';
-interface Branch {
-  id: string;
-  name: string;
+import { BranchArea, type BranchPlace } from './BranchArea.js';
+interface Branch extends BranchPlace {
   address: string;
   status: string;
   revision: number;
@@ -27,11 +26,14 @@ export function Branches({
     [editing, setEditing] = useState<Branch | null>(null),
     [reason, setReason] = useState(''),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
-  useEffect(() => {
-    void api<{ branches: Branch[] }>(base + '/branches')
+    [error, setError] = useState(''),
+    [placing, setPlacing] = useState<Branch | null>(null);
+  const load = () =>
+    api<{ branches: Branch[] }>(base + '/branches')
       .then((r) => setRows(r.branches))
       .catch((e) => setError(errorText(e, lang)));
+  useEffect(() => {
+    void load();
   }, [grant.id]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -61,7 +63,17 @@ export function Branches({
           <button
             className="primary"
             onClick={() => {
-              setEditing({ id: '', name: '', address: '', status: 'active', revision: 1 });
+              setEditing({
+                id: '',
+                name: '',
+                address: '',
+                status: 'active',
+                revision: 1,
+                latitude: null,
+                longitude: null,
+                geofence_radius_m: 75,
+                nearby_alert: true,
+              });
               setReason('');
             }}
           >
@@ -84,6 +96,15 @@ export function Branches({
           <div>
             <strong>{b.name}</strong>
             <small>{b.address}</small>
+            <span className={'position-state' + (b.latitude === null ? ' missing' : '')}>
+              {b.latitude === null
+                ? ar
+                  ? 'المكان مش متحدد'
+                  : 'No location yet'
+                : ar
+                  ? `متحدد · ${b.geofence_radius_m} متر حواليه`
+                  : `Set · ${b.geofence_radius_m} m around`}
+            </span>
             {b.locked_at && (
               <LockedBadge
                 lang={lang}
@@ -98,6 +119,11 @@ export function Branches({
             <span className="badge">{statusLabel(b.status, lang)}</span>
           )}
           {grant.role === 'owner' && (
+            <button className="text-button" onClick={() => setPlacing(b)}>
+              {ar ? 'مكان الفرع' : 'Location'}
+            </button>
+          )}
+          {grant.role === 'owner' && (
             <button
               className="text-button"
               onClick={() => {
@@ -110,6 +136,15 @@ export function Branches({
           )}
         </div>
       ))}
+      {placing && (
+        <BranchArea
+          branch={placing}
+          merchantId={grant.merchant_id}
+          lang={lang}
+          onClose={() => setPlacing(null)}
+          onSaved={load}
+        />
+      )}
       {editing && (
         <div className="modal-backdrop">
           <form

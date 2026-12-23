@@ -35,7 +35,7 @@ export const menuOrderInput = z
     branch: z.uuid().optional(),
     /** The total the customer saw, in piasters. A different live total stops the order. */
     total: z.number().int().min(0).max(100_000_000).optional(),
-    /** The phone's position, asked for at send time only when the branch has a map position. */
+    /** Sent by pages loaded before orders stopped depending on it; ignored. */
     location: z
       .object({
         latitude: z.number().min(-90).max(90),

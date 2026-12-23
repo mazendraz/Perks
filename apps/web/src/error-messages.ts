@@ -59,18 +59,6 @@ const messages: Record<string, Line> = {
     'الفرع ده مش بيستقبل طلبات دلوقتي. امسح QR المنيو اللي في الفرع تاني أو اطلب من الكاشير.',
     'This branch is not taking orders right now. Scan the menu QR in the branch again or order at the counter.',
   ],
-  MENU_ORDER_LOCATION_REQUIRED: [
-    'محتاجين نتأكد إنك في الفرع. اسمح بالموقع وابعت الطلب تاني، أو اطلب من الكاشير.',
-    'We need to confirm you are at the branch. Allow location and send again, or order at the counter.',
-  ],
-  MENU_ORDER_LOCATION_INACCURATE: [
-    'الموقع مش دقيق كفاية. اقرب من شباك أو شغّل GPS وابعت تاني، أو اطلب من الكاشير.',
-    'Your location is not accurate enough. Move near a window or turn on GPS and send again, or order at the counter.',
-  ],
-  MENU_ORDER_OUTSIDE_BRANCH: [
-    'شكلك مش في الفرع. الطلب من المنيو بيتبعت من جوه الفرع بس.',
-    'You do not seem to be at the branch. Menu orders are sent from inside the branch only.',
-  ],
   MENU_ORDER_NOT_PAID: [
     'سجّل الدفع الأول، وبعدين سلّم الطلب.',
     'Record the payment first, then hand the order over.',
@@ -315,6 +303,11 @@ const messages: Record<string, Line> = {
     'مينفعش تقلل صلاحيات حسابك انت.',
     'You cannot reduce your own access.',
   ],
+  OFF_SHIFT: [
+    'إنت مش في شفتك دلوقتي في الفرع ده. لو المواعيد غلط، كلّم صاحب المحل.',
+    'You are not on shift at this branch now. If the times are wrong, ask the shop owner.',
+  ],
+  SHIFTS_CASHIER_ONLY: ['الشفتات للكاشير بس.', 'Only cashiers have shifts.'],
   STAFF_DISABLED: [
     'الحساب ده موقوف. كلّم صاحب المحل يرجّعه.',
     'This account is disabled. Ask the shop owner to restore it.',
@@ -541,6 +534,10 @@ const messages: Record<string, Line> = {
   REWARD_BRANCH_UNAUTHORIZED: [
     'الهدية دي مش بتتصرف في الفرع ده.',
     'This reward is not redeemed at this branch.',
+  ],
+  REWARD_BRANCH_REQUIRED: [
+    'اختار الفرع اللي إنت فيه عشان الطلب يوصل للكاشير بتاعه.',
+    'Choose the branch you are at, so its cashier gets the request.',
   ],
   REWARD_EXPIRED: ['الهدية دي خلصت صلاحيتها.', 'This reward has expired.'],
   CARD_NUMBER_INVALID: ['رقم الكارت مش صحيح.', 'That card number is invalid.'],

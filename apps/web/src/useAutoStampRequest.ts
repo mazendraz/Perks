@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, errorText } from './api.js';
+import { locate, type PhonePosition } from './visit-branch.js';
 import type { SavedCard, Language } from '../../../packages/contracts/src/index.js';
 
 // A deterministic command key, not an authentication proof. Two independent
@@ -26,11 +27,6 @@ interface Collection {
   reason?: string;
   nextAt?: string;
 }
-interface Position {
-  latitude: number;
-  longitude: number;
-  accuracy: number;
-}
 export type CollectionNotice = { tone: 'info' | 'error'; text: string; retry?: boolean } | null;
 
 // What the customer reads when this visit gives no stamp. Deliberately plain: it never explains
@@ -52,21 +48,6 @@ export function collectionReason(result: Collection, lang: Language) {
   // Everything else, a blocked customer included ('unavailable'), reads the same.
   return ar ? 'اطلب من الكاشير يضيف ختمك.' : 'Ask the cashier to add your stamp.';
 }
-const locate = () =>
-  new Promise<Position | 'denied' | 'unavailable'>((resolve) => {
-    if (!navigator.geolocation) return resolve('unavailable');
-    navigator.geolocation.getCurrentPosition(
-      (p) =>
-        resolve({
-          latitude: p.coords.latitude,
-          longitude: p.coords.longitude,
-          accuracy: p.coords.accuracy,
-        }),
-      (e) => resolve(e.code === e.PERMISSION_DENIED ? 'denied' : 'unavailable'),
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
-    );
-  });
-
 // A sticker tap or scan arrives as ?auto=1&code=…. The server alone decides what it becomes:
 // a stamp now, a request for the cashier, a location prompt, or a reason for no stamp.
 export function useAutoStampRequest(
@@ -109,7 +90,7 @@ export function useAutoStampRequest(
       latest.delete('auto');
       history.replaceState(history.state, '', location.pathname + '?' + latest);
     };
-    const post = (key: string, position?: Position) =>
+    const post = (key: string, position?: PhonePosition) =>
       api<Collection>('/me/stamp-collections', {
         method: 'POST',
         key,

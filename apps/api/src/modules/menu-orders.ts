@@ -16,8 +16,9 @@ import {
   type PublicMenuOrder,
   type StaffMenuOrder,
 } from '../../../../packages/contracts/src/menu-order.js';
-import { distanceMeters } from '../../../../packages/domain/src/geo.js';
+import { nearestMenuBranchInput } from '../../../../packages/contracts/src/commands.js';
 import { authenticated } from '../auth.js';
+import { nearestBranch, type BranchArea } from '../branch-area.js';
 import { tokenHash } from '../crypto.js';
 import { audit, transaction, type DB, type Pools } from '../db.js';
 import { requireCondition } from '../errors.js';
@@ -81,10 +82,10 @@ const columns =
   'o.id, o.number, o.status, o.total, o.lines, o.label, o.note, o.branch_id, b.name AS branch_name, o.paid_at, o.stamp_transaction_id IS NOT NULL AS stamped, o.reject_reason, o.ready_at, o.created_at, o.updated_at';
 const from =
   ' FROM menu_orders o LEFT JOIN branches b ON b.merchant_id=o.merchant_id AND b.id=o.branch_id';
-// The orders of the staff member's own branches; the owner sees every branch. Orders sent before
+// The orders of the staff member's own branches, during a cashier's shift; the owner sees every branch. Orders sent before
 // orders had a branch stay visible to the whole team.
 const visible = (role: string) =>
-  role === 'owner' ? '' : ' AND (o.branch_id IS NULL OR branch_access(o.merchant_id, o.branch_id))';
+  role === 'owner' ? '' : ' AND branch_on_duty(o.merchant_id, o.branch_id)';
 // Open orders stay on the screen until someone handles them, however old.
 const OPEN_LIMIT = 300;
 const DONE_PAGE = 30;
@@ -97,14 +98,7 @@ const phoneKey = (req: FastifyRequest) => {
   );
 };
 
-type BranchTarget = {
-  id: string;
-  name: string;
-  latitude: number | null;
-  longitude: number | null;
-  radius: number;
-  maxAccuracy: number;
-};
+type BranchTarget = { id: string; name: string };
 
 /** One order for the team, locked, within the staff member's branches. */
 async function lockedOrder(db: DB, m: string, id: string, role: string) {
@@ -129,6 +123,27 @@ async function lockedOrder(db: DB, m: string, id: string, role: string) {
  * to their card. See db/migrations/087_menu_orders.sql and 088_menu_order_branch_payment_stamp.sql.
  */
 export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
+  // The branch closest to the customer, for an order sent without choosing one.
+  app.post(
+    '/api/v1/public/menus/:code/nearest-branch',
+    { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async (req) => {
+      const { code } = publicParams.parse(req.params),
+        { location, branches } = nearestMenuBranchInput.parse(req.body),
+        areas: BranchArea[] = [];
+      for (const id of new Set(branches)) {
+        const area = (
+          await pools.pool.query<{ value: BranchArea | null }>(
+            'SELECT menu_order_branch($1,$2) AS value',
+            [code, id],
+          )
+        ).rows[0]?.value;
+        if (area) areas.push(area);
+      }
+      return nearestBranch(areas, location);
+    },
+  );
+
   app.post(
     '/api/v1/public/menus/:code/orders',
     // Everyone in a shop shares its Wi-Fi address, so the limit is per phone; the address has a
@@ -171,25 +186,8 @@ export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
         body.branch ? 'MENU_ORDER_BRANCH_UNAVAILABLE' : 'MENU_ORDER_BRANCH_REQUIRED',
         body.branch ? 409 : 422,
       );
-      // A branch with a map position takes orders from inside its zone only, as for stamps.
-      if (branch.latitude !== null && branch.longitude !== null) {
-        requireCondition(body.location, 'MENU_ORDER_LOCATION_REQUIRED', 422);
-        requireCondition(
-          body.location.accuracy <= branch.maxAccuracy,
-          'MENU_ORDER_LOCATION_INACCURATE',
-          422,
-        );
-        requireCondition(
-          distanceMeters(
-            body.location.latitude,
-            body.location.longitude,
-            branch.latitude,
-            branch.longitude,
-          ) <= branch.radius,
-          'MENU_ORDER_OUTSIDE_BRANCH',
-          422,
-        );
-      }
+      // Where the phone is does not matter: positions are too rough to turn an order away, and
+      // the branch's team accepts every order first. (Older pages still send one; it is ignored.)
       const placed = (
         await pools.pool.query<{
           value: {

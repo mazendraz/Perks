@@ -48,6 +48,18 @@ export async function merchantGrant(
       requireCondition(!locked.rowCount, 'BRANCH_LOCKED', 409);
     }
     requireCondition(b.rowCount, 'BRANCH_UNAUTHORIZED', 403);
+    // A cashier with shifts serves a branch during them only (plus 15 minutes either side).
+    if (s.role === 'cashier')
+      requireCondition(
+        (
+          await db.query("SELECT staff_on_shift($1,$2,interval '15 minutes') AS ok", [
+            s.id,
+            branchId,
+          ])
+        ).rows[0].ok,
+        'OFF_SHIFT',
+        403,
+      );
   }
   if (write) {
     const m = await db.query('SELECT status FROM merchants WHERE id=$1 FOR SHARE', [merchantId]);

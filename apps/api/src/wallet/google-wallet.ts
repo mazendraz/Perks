@@ -77,6 +77,9 @@ const passField = (...paths: string[]) => ({
   firstValue: { fields: paths.map((fieldPath) => ({ fieldPath })) },
 });
 
+const merchantLocations = (card: WalletCard) =>
+  (card.places ?? []).map(({ latitude, longitude }) => ({ latitude, longitude }));
+
 export function googleClass(
   g: GoogleWallet,
   card: WalletCard & { logo_asset_id?: string | null },
@@ -127,6 +130,8 @@ export function googleClass(
         },
       },
     },
+    // Google itself notifies someone who passes a branch; it writes the words.
+    ...(card.places?.length ? { merchantLocations: merchantLocations(card) } : {}),
     reviewStatus: 'UNDER_REVIEW',
     multipleDevicesAndHoldersAllowedStatus: 'ONE_USER_ALL_DEVICES',
   };
@@ -350,6 +355,8 @@ export function patchGoogleLoyaltyClass(
     localizedProgramName: klass.localizedProgramName,
     programLogo: klass.programLogo,
     hexBackgroundColor: klass.hexBackgroundColor,
+    // Sent empty too, so a branch taken off the map leaves the saved cards.
+    merchantLocations: merchantLocations(card),
     // Google PATCH leaves omitted fields in place. Clear both old number layouts.
     accountIdLabel: null,
     localizedAccountIdLabel: null,

@@ -450,8 +450,8 @@ export function EnrollmentPage({
                   <p>{chosen?.rewardTerms}</p>
                   <p>
                     {ar
-                      ? 'بنحفظ اسمك ورقمك للكارت واسترجاعه بطلبك، وبنربطه بالجهاز ده. ممكن نستخدم موقعك لحظة السكان بس لتأكيد الزيارة، ومش بنحفظه. التسجيل مش موافقة على التسويق.'
-                      : 'Your name and number are used for your card and recovery you request. The card is linked to this device. Your location may be used only at the moment you scan, to confirm the visit, and is never stored. Registration does not opt you into marketing.'}
+                      ? 'بنحفظ اسمك ورقمك للكارت واسترجاعه بطلبك، وبنربطه بالجهاز ده. ممكن نستخدم موقعك لحظة السكان أو الطلب بس عشان نعرف إنت في أنهي فرع، ومش بنحفظه. التسجيل مش موافقة على التسويق.'
+                      : 'Your name and number are used for your card and recovery you request. The card is linked to this device. Your location may be used only at the moment you scan or send a request, to know which branch you are at, and is never stored. Registration does not opt you into marketing.'}
                   </p>
                   {import.meta.env.DEV && (
                     <p className="muted">

@@ -1,0 +1,327 @@
+/* The page a shop's code opens (/join/…): the shop's card, then a white sheet to join.
+   Every color comes from the shop's own identity (useShopTheme, shop-palette.ts). */
+@font-face {
+  font-family: 'Figtree';
+  src: url('/fonts/figtree.woff2') format('woff2');
+  font-weight: 300 900;
+  font-display: swap;
+}
+html[data-join-page] {
+  --join-ink: var(--shop-title, #181b38);
+  --join-page: var(--shop-page, #fff);
+  --join-line: color-mix(in srgb, var(--shop) 24%, white);
+}
+html[data-join-page][data-shop-theme] body {
+  background: #fff;
+}
+html[data-join-page] body .topbar {
+  min-height: 63px;
+  border-bottom: 0;
+  background: var(--join-page);
+}
+html[data-join-page] body .topbar .perks-wordmark {
+  height: 28px;
+}
+html[data-join-page] #root .topbar .top-actions > .text-button {
+  position: relative;
+  min-width: 58px;
+  min-height: 33px;
+  padding: 4px 11px;
+  border: 1px solid var(--join-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--join-ink);
+  font-size: 12px;
+}
+/* The pill is small; the tap area is not. */
+html[data-join-page] body .topbar .top-actions > .text-button::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+html[data-join-page] .footer,
+html[data-join-page] .footer a {
+  color: var(--shop-quiet, #6b7180);
+}
+html[data-join-page] .footer {
+  border-top: 0;
+  background: #fff;
+}
+
+.join-page.join-card-page {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  font-family: 'Figtree', 'GE SS Arabic', sans-serif;
+  color: var(--join-ink);
+  letter-spacing: -0.012em;
+}
+.join-card-page > .notice,
+.join-card-page > p[role='status'] {
+  max-width: 480px;
+  margin: 24px auto;
+}
+.join-card-hero {
+  padding: 5px 12px 30px;
+  background: var(--join-page);
+}
+.join-card {
+  max-width: 456px;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: 21px;
+  box-shadow: 0 6px 16px -3px color-mix(in srgb, var(--shop) 20%, transparent);
+}
+.join-card-face {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 257px;
+  padding: 12px 16px 29px;
+  border-radius: 21px;
+  background: var(--shop-card);
+  text-align: center;
+}
+.join-card-logo {
+  display: flex;
+  justify-content: center;
+  height: 109px;
+  margin-block-end: 5px;
+}
+.join-card-logo canvas {
+  display: block;
+  width: auto;
+  height: 100%;
+  max-width: min(260px, 70vw);
+  object-fit: contain;
+  /* What is left of a white background inside the mark takes the card's color. */
+  mix-blend-mode: multiply;
+}
+.join-card-logo[data-state='loading'] canvas {
+  visibility: hidden;
+}
+.join-card-logo[data-state='tile'] canvas {
+  border-radius: 20px;
+  mix-blend-mode: normal;
+}
+.join-card-logo[data-state='failed'] {
+  display: none;
+}
+.join-card-tag {
+  color: var(--shop-strong);
+  font-size: 18px;
+  line-height: 24px;
+}
+.join-card-page .join-card-face h1 {
+  max-width: 100%;
+  margin: 11px 0 2px;
+  color: var(--join-ink);
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 44px;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+/* Long shop names step down instead of filling the card. */
+.join-card-page .join-card-face h1[data-long] {
+  font-size: 30px;
+  line-height: 36px;
+}
+.join-card-face p {
+  margin: 0;
+  color: var(--shop-quiet);
+  font-size: 16px;
+  line-height: 22px;
+}
+.join-card-reward {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  /* Runs up behind the face's rounded corners. */
+  min-height: 106px;
+  margin-block-start: -21px;
+  padding: 34px 25px 19px;
+  background: linear-gradient(
+    180deg,
+    var(--shop-band) 40%,
+    color-mix(in srgb, var(--shop-band) 90%, black) 100%
+  );
+  color: var(--shop-band-ink);
+}
+.join-card-reward > div {
+  display: grid;
+}
+.join-card-reward strong {
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 27px;
+}
+.join-card-reward span {
+  font-size: 17px;
+  line-height: 24px;
+  opacity: 0.92;
+}
+.join-card-reward svg {
+  flex: none;
+  width: 50px;
+  height: 48px;
+}
+
+.join-sheet {
+  max-width: 480px;
+  margin-inline: auto;
+  padding: 25px 13px 16px;
+  background: #fff;
+}
+.join-sheet > form {
+  gap: 0;
+  padding-inline: 13px;
+}
+.join-sheet > form > .notice,
+.join-sheet > form > label:not(.join-check),
+.join-sheet > form > .join-phone-check {
+  margin-block-end: 18px;
+}
+.join-sheet > form > label:not(.join-check) {
+  font-size: 15px;
+}
+.join-hello {
+  margin: 0;
+  padding-block-end: 22px;
+  border-block-end: 1px solid var(--join-line);
+}
+.join-hello strong {
+  display: block;
+  color: var(--join-ink);
+  font-size: 23.5px;
+  font-weight: 700;
+  line-height: 30px;
+}
+.join-hello span {
+  display: block;
+  max-width: 325px;
+  margin-block-start: 8px;
+  color: var(--shop-quiet);
+  font-size: 16px;
+  line-height: 22px;
+}
+.join-sheet details {
+  padding-block: 8px 4px;
+}
+.join-sheet details p {
+  margin: 8px 0 0;
+  color: var(--shop-quiet);
+  font-size: 14px;
+  line-height: 1.6;
+}
+html[data-join-page] .join-sheet summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding-block: 0;
+  color: var(--shop-strong);
+  font-size: 16px;
+  line-height: 24px;
+  list-style: none;
+  cursor: pointer;
+}
+.join-sheet summary::-webkit-details-marker {
+  display: none;
+}
+.join-sheet summary::before {
+  content: '';
+  width: 9px;
+  height: 11px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+[dir='rtl'] .join-sheet summary::before {
+  transform: scaleX(-1);
+}
+.join-sheet details[open] > summary::before,
+[dir='rtl'] .join-sheet details[open] > summary::before {
+  transform: rotate(90deg);
+}
+.join-sheet .join-check {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 0 10px;
+  align-items: center;
+  padding: 10px 0;
+  color: var(--join-ink);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: -0.02em;
+}
+.join-sheet .join-check input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--shop-quiet);
+  border-radius: 5px;
+  background: #fff center / 14px no-repeat;
+}
+.join-sheet .join-check input:checked {
+  border-color: var(--shop-band);
+  background-color: var(--shop-band);
+}
+.join-sheet .join-check input:checked::after {
+  content: '';
+  display: block;
+  width: 6px;
+  height: 11px;
+  margin: 2px auto 0;
+  border: solid var(--shop-band-ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.join-sheet .join-check input:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--shop) 40%, transparent);
+  outline-offset: 2px;
+}
+.join-sheet .join-check small {
+  grid-column: 2;
+  margin-block-start: 2px;
+  color: var(--shop-quiet);
+  font-size: 13px;
+  line-height: 18px;
+}
+html[data-join-page] .join-sheet > form > .primary.full {
+  width: calc(100% + 26px);
+  min-height: 54px;
+  margin: 18px -13px 0;
+  border-radius: 21px;
+  background: var(--shop-band);
+  color: var(--shop-band-ink);
+  font-size: 17px;
+  font-weight: 700;
+}
+html[data-join-page] .join-sheet > form > .primary.full:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--shop-band) 90%, black);
+}
+html[data-join-page] .join-sheet > form > .primary.full[hidden] {
+  display: none;
+}
+.join-sheet > form > .muted {
+  color: var(--shop-quiet);
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* Tracking breaks the joins between Arabic letters. */
+:lang(ar) .join-card-page,
+:lang(ar) .join-card-page .join-card-face h1,
+:lang(ar) .join-sheet .join-check {
+  letter-spacing: 0;
+}

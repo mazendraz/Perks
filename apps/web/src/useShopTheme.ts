@@ -9,6 +9,13 @@ const VARS = {
   accentInk: '--shop-accent-ink',
   text: '--shop-text',
   paper: '--shop-paper',
+  page: '--shop-page',
+  card: '--shop-card',
+  band: '--shop-band',
+  bandInk: '--shop-band-ink',
+  title: '--shop-title',
+  quiet: '--shop-quiet',
+  strong: '--shop-strong',
 } as const;
 
 let owner = 0;
@@ -17,9 +24,13 @@ let defaultMeta: string | undefined;
 /**
  * While a shop's page or card is open, the whole screen (page, top bar, browser bar) wears that
  * shop's colors instead of Perks'. The first shop appears at once; switching to another card's
- * shop fades from one to the next.
+ * shop fades from one to the next. `page` is the palette color behind the page's header, which
+ * the browser bar continues.
  */
-export function useShopTheme(colors: ShopColors | null | undefined) {
+export function useShopTheme(
+  colors: ShopColors | null | undefined,
+  page: 'paper' | 'page' = 'paper',
+) {
   const key = colors ? [colors.primary, colors.accent, colors.surface].join() : '';
   useLayoutEffect(() => {
     if (!colors) return;
@@ -39,7 +50,7 @@ export function useShopTheme(colors: ShopColors | null | undefined) {
     }
     for (const [name, variable] of Object.entries(VARS))
       root.style.setProperty(variable, palette[name as keyof typeof VARS]);
-    if (meta) meta.content = palette.paper;
+    if (meta) meta.content = palette[page];
     return () => {
       // A next card's colors replace these in the same render: only clear when none follow.
       queueMicrotask(() => {
@@ -50,5 +61,5 @@ export function useShopTheme(colors: ShopColors | null | undefined) {
         if (meta && defaultMeta !== undefined) meta.content = defaultMeta;
       });
     };
-  }, [key]);
+  }, [key, page]);
 }

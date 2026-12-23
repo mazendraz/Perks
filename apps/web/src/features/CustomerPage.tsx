@@ -1,4 +1,6 @@
 import './customer-page.css';
+import './join-card.css';
+import { JoinLogo } from './JoinLogo.js';
 import { PhoneInput } from '../controls/PhoneInput.js';
 import type { LegalNotice } from '../../../../packages/contracts/src/legal.js';
 import { Select } from '../controls/Select.js';
@@ -278,253 +280,288 @@ export function EnrollmentPage({
       accent: info.merchant.accent_color,
       surface: info.merchant.surface_color,
     },
+    'page',
   );
+  // The header and footer belong to the app: this page restyles them only while it is open.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.joinPage = '';
+    return () => {
+      delete document.documentElement.dataset.joinPage;
+    };
+  }, []);
+  const chosen = info?.programs.find((p) => p.id === program);
   return (
     <main
       id="main"
-      className="join-page"
+      className="join-page join-card-page"
       style={{ '--brand': info?.merchant.primary_color || '#2b55cf' } as CSSProperties}
     >
       {info ? (
         <>
-          <div className="join-brand">
-            {info.merchant.logo_asset_id && (
-              <img
-                className="join-logo"
-                src={
-                  '/api/v1/public/merchants/' +
-                  info.merchant.id +
-                  '/logos/' +
-                  info.merchant.logo_asset_id
-                }
-                alt=""
-                onError={(event) => (event.currentTarget.hidden = true)}
-              />
-            )}
-            <span className="eyebrow">{ar ? 'كارتك قريب منك' : 'Your card, always close'}</span>
-            <h1>{info.merchant.name}</h1>
-            <p className="muted">
-              {ar ? 'كل زيارة بتقرّبك لمكافأة.' : 'Every visit brings you closer to a reward.'}
-            </p>
-          </div>
-          {joinCode ? (
-            <JoinWithCode
-              merchantId={info.merchant.id}
-              merchantName={info.merchant.name}
-              phone={phone}
-              lang={lang}
-              onBack={() => setJoinCode(null)}
-              onLinked={async () => {
-                await refresh();
-                const result = await api<{ membershipId: string; alreadyMember: boolean }>(
-                  '/me/memberships',
-                  { method: 'POST', key: crypto.randomUUID(), body: joinCode },
-                );
-                await saveNotify(info.merchant.id);
-                await openCard(result);
-              }}
-            />
-          ) : (
-            <form
-              ref={joinForm}
-              className="panel customer-first-visit"
-              onSubmit={(event) => void join(event)}
-            >
-              <FieldErrors error={validation} lang={lang} />
-              {error && (
-                <p className="notice error" role="alert">
-                  {error}
+          <div className="join-card-hero">
+            <div className="join-card">
+              <div className="join-card-face">
+                {info.merchant.logo_asset_id && (
+                  <JoinLogo
+                    src={
+                      '/api/v1/public/merchants/' +
+                      info.merchant.id +
+                      '/logos/' +
+                      info.merchant.logo_asset_id
+                    }
+                  />
+                )}
+                <span className="join-card-tag">
+                  {ar ? 'كارتك قريب منك' : 'Your card, always close'}
+                </span>
+                <h1 dir="auto" data-long={info.merchant.name.length > 14 ? '' : undefined}>
+                  {info.merchant.name}
+                </h1>
+                <p>
+                  {ar ? 'كل زيارة بتقرّبك لمكافأة.' : 'Every visit brings you closer to a reward.'}
                 </p>
-              )}
-              {info.programs.length > 1 && (
-                <label>
-                  {ar ? 'اختار كارتك' : 'Choose your card'}
-                  <Select
-                    value={program}
-                    onChange={(event) => {
-                      setProgram(event.target.value);
-                      setTerms(false);
-                    }}
+              </div>
+              {chosen && (
+                <div className="join-card-reward">
+                  <div>
+                    <strong>{ar ? 'مكافأتك' : 'YOUR REWARD'}</strong>
+                    <span>
+                      {chosen.threshold} {ar ? 'أختام للمكافأة' : 'stamps to your reward'}
+                    </span>
+                  </div>
+                  <svg
+                    viewBox="0 0 50 48"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
                   >
-                    {info.programs.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-              )}
-              {info.programs.find((p) => p.id === program) && (
-                <div className="join-program">
-                  <strong>{info.programs.find((p) => p.id === program)!.rewardTitle}</strong>
-                  <span>
-                    {info.programs.find((p) => p.id === program)!.threshold}{' '}
-                    {ar ? 'أختام للمكافأة' : 'stamps to your reward'}
-                  </span>
+                    <rect x="2" y="13.5" width="46" height="11" rx="3.6" />
+                    <path d="M5.6 24.5v16.7a5 5 0 0 0 5 5h28.8a5 5 0 0 0 5-5V24.5M25 13.5v32.7" />
+                    <path d="M25 13.5C21.5 7 17.5 2 13 2c-3.3 0-5 2.2-5 5 0 3.6 2.6 6.5 6 6.500M25 13.500C28.5 7 32.5 2 37 2c3.3 0 5 2.2 5 5 0 3.6-2.6 6.5-6 6.5" />
+                  </svg>
                 </div>
               )}
-              {deviceBound && (
-                <p className="join-welcome">
-                  <strong>
-                    {session?.user.displayName
-                      ? (ar ? 'أهلًا ' : 'Welcome back, ') + session.user.displayName
-                      : ar
-                        ? 'أهلًا بيك تاني'
-                        : 'Welcome back'}
-                  </strong>
-                  <span>
-                    {ar
-                      ? 'الموبايل ده عارفك. الكارت ده هيتضاف لكروتك على طول.'
-                      : 'This phone knows you. This card joins your cards right away.'}
-                  </span>
-                </p>
-              )}
-              {!deviceBound && (
-                <>
-                  <label>
-                    {ar ? 'اسمك' : 'Your name'}
-                    <input
-                      required
-                      autoComplete="name"
-                      maxLength={60}
-                      {...fieldProps(validation, 'displayName')}
-                      value={alias}
-                      onChange={(event) => setAlias(event.target.value)}
-                    />
-                  </label>
-                  <label>
-                    {ar ? 'رقم موبايلك' : 'Mobile number'}
-                    <PhoneInput
-                      lang={lang}
-                      aria-label={ar ? 'رقم موبايلك' : 'Mobile number'}
-                      required
-                      {...fieldProps(validation, 'phone')}
-                      value={phone}
-                      onChange={(event) => {
-                        setPhone(event.target.value);
-                        setAskPhone(false);
-                      }}
-                    />
-                  </label>
-                </>
-              )}
-              <details>
-                <summary>{ar ? 'الشروط والخصوصية' : 'Terms and privacy'}</summary>
-                <p>{info.merchant.terms}</p>
-                <p>{info.programs.find((p) => p.id === program)?.rewardTerms}</p>
-                <p>
-                  {ar
-                    ? 'بنحفظ اسمك ورقمك للكارت واسترجاعه بطلبك، وبنربطه بالجهاز ده. ممكن نستخدم موقعك لحظة السكان بس لتأكيد الزيارة، ومش بنحفظه. التسجيل مش موافقة على التسويق.'
-                    : 'Your name and number are used for your card and recovery you request. The card is linked to this device. Your location may be used only at the moment you scan, to confirm the visit, and is never stored. Registration does not opt you into marketing.'}
-                </p>
-                {import.meta.env.DEV && (
-                  <p className="muted">
-                    {ar
-                      ? 'مسودة محلية، والمراجعة القانونية مطلوبة قبل الإطلاق.'
-                      : 'Local draft. Legal review is required before launch.'}
+            </div>
+          </div>
+          <div className="join-sheet">
+            {joinCode ? (
+              <JoinWithCode
+                merchantId={info.merchant.id}
+                merchantName={info.merchant.name}
+                phone={phone}
+                lang={lang}
+                onBack={() => setJoinCode(null)}
+                onLinked={async () => {
+                  await refresh();
+                  const result = await api<{ membershipId: string; alreadyMember: boolean }>(
+                    '/me/memberships',
+                    { method: 'POST', key: crypto.randomUUID(), body: joinCode },
+                  );
+                  await saveNotify(info.merchant.id);
+                  await openCard(result);
+                }}
+              />
+            ) : (
+              <form
+                ref={joinForm}
+                className="customer-first-visit"
+                onSubmit={(event) => void join(event)}
+              >
+                <FieldErrors error={validation} lang={lang} />
+                {error && (
+                  <p className="notice error" role="alert">
+                    {error}
                   </p>
                 )}
-                <nav
-                  className="legal-links"
-                  aria-label={ar ? 'اقرأ الشروط والخصوصية' : 'Read terms and privacy'}
-                >
-                  <a href={'/privacy?lang=' + lang} target="_blank" rel="noopener noreferrer">
-                    {ar ? 'الخصوصية كاملة' : 'Full privacy notice'}
-                  </a>
-                  <a href={'/terms?lang=' + lang} target="_blank" rel="noopener noreferrer">
-                    {ar ? 'شروط الاستخدام' : 'Terms of use'}
-                  </a>
-                </nav>
-              </details>
-              <label className="checkbox-label">
-                <input
-                  required
-                  type="checkbox"
-                  {...fieldProps(validation, 'acceptedTerms')}
-                  checked={terms}
-                  onChange={(event) => setTerms(event.target.checked)}
-                />
-                {ar
-                  ? 'موافق على شروط البرنامج والمكافأة والخصوصية'
-                  : 'I accept the program, reward and privacy terms'}
-              </label>
-              <label className="checkbox-label join-notify">
-                <input
-                  type="checkbox"
-                  checked={notify}
-                  onChange={(event) => setNotify(event.target.checked)}
-                />
-                <span>
-                  <strong>
+                {info.programs.length > 1 && (
+                  <label>
+                    {ar ? 'اختار كارتك' : 'Choose your card'}
+                    <Select
+                      value={program}
+                      onChange={(event) => {
+                        setProgram(event.target.value);
+                        setTerms(false);
+                      }}
+                    >
+                      {info.programs.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                )}
+                {deviceBound && (
+                  <p className="join-hello">
+                    <strong>
+                      {session?.user.displayName
+                        ? (ar ? 'أهلًا ' : 'Welcome back, ') + session.user.displayName
+                        : ar
+                          ? 'أهلًا بيك تاني'
+                          : 'Welcome back'}
+                    </strong>
+                    <span>
+                      {ar
+                        ? 'الموبايل ده عارفك. الكارت ده هيتضاف لكروتك على طول.'
+                        : 'This phone knows you. This card joins your cards right away.'}
+                    </span>
+                  </p>
+                )}
+                {!deviceBound && (
+                  <>
+                    <label>
+                      {ar ? 'اسمك' : 'Your name'}
+                      <input
+                        required
+                        autoComplete="name"
+                        maxLength={60}
+                        {...fieldProps(validation, 'displayName')}
+                        value={alias}
+                        onChange={(event) => setAlias(event.target.value)}
+                      />
+                    </label>
+                    <label>
+                      {ar ? 'رقم موبايلك' : 'Mobile number'}
+                      <PhoneInput
+                        lang={lang}
+                        aria-label={ar ? 'رقم موبايلك' : 'Mobile number'}
+                        required
+                        {...fieldProps(validation, 'phone')}
+                        value={phone}
+                        onChange={(event) => {
+                          setPhone(event.target.value);
+                          setAskPhone(false);
+                        }}
+                      />
+                    </label>
+                  </>
+                )}
+                <details>
+                  <summary>{ar ? 'الشروط والخصوصية' : 'Terms and privacy'}</summary>
+                  <p>{info.merchant.terms}</p>
+                  {chosen && (
+                    <p>
+                      <strong>{chosen.rewardTitle}</strong>
+                    </p>
+                  )}
+                  <p>{chosen?.rewardTerms}</p>
+                  <p>
+                    {ar
+                      ? 'بنحفظ اسمك ورقمك للكارت واسترجاعه بطلبك، وبنربطه بالجهاز ده. ممكن نستخدم موقعك لحظة السكان بس لتأكيد الزيارة، ومش بنحفظه. التسجيل مش موافقة على التسويق.'
+                      : 'Your name and number are used for your card and recovery you request. The card is linked to this device. Your location may be used only at the moment you scan, to confirm the visit, and is never stored. Registration does not opt you into marketing.'}
+                  </p>
+                  {import.meta.env.DEV && (
+                    <p className="muted">
+                      {ar
+                        ? 'مسودة محلية، والمراجعة القانونية مطلوبة قبل الإطلاق.'
+                        : 'Local draft. Legal review is required before launch.'}
+                    </p>
+                  )}
+                  <nav
+                    className="legal-links"
+                    aria-label={ar ? 'اقرأ الشروط والخصوصية' : 'Read terms and privacy'}
+                  >
+                    <a href={'/privacy?lang=' + lang} target="_blank" rel="noopener noreferrer">
+                      {ar ? 'الخصوصية كاملة' : 'Full privacy notice'}
+                    </a>
+                    <a href={'/terms?lang=' + lang} target="_blank" rel="noopener noreferrer">
+                      {ar ? 'شروط الاستخدام' : 'Terms of use'}
+                    </a>
+                  </nav>
+                </details>
+                <label className="join-check">
+                  <input
+                    required
+                    type="checkbox"
+                    {...fieldProps(validation, 'acceptedTerms')}
+                    checked={terms}
+                    onChange={(event) => setTerms(event.target.checked)}
+                  />
+                  {ar
+                    ? 'موافق على شروط البرنامج والمكافأة والخصوصية'
+                    : 'I accept the program, reward and privacy terms'}
+                </label>
+                <label className="join-check">
+                  <input
+                    type="checkbox"
+                    checked={notify}
+                    onChange={(event) => setNotify(event.target.checked)}
+                  />
+                  <span>
                     {ar
                       ? 'فكّرني لما مكافأتي تقرب أو تجهز'
                       : 'Remind me when my reward is close or ready'}
-                  </strong>
+                  </span>
                   <small>
                     {ar
                       ? 'على الموبايل وواتساب، من المحل ده بس. تقدر تقفلها في أي وقت.'
                       : 'On your phone and WhatsApp, from this shop only. Turn it off any time.'}
                   </small>
-                </span>
-              </label>
-              {askPhone && (
-                <div className="join-phone-check" role="alert">
-                  <span>{ar ? 'ده رقمك؟' : 'Is this your number?'}</span>
-                  <bdi dir="ltr" className="join-phone-number">
-                    {phone}
-                  </bdi>
-                  <small>
-                    {ar
-                      ? 'ده اللي هيرجّعلك كروتك لو غيّرت موبايلك، فاتأكد إنه صح.'
-                      : 'It brings your cards back if you change phones, so make sure it is right.'}
-                  </small>
-                  <div className="form-actions">
-                    <button
-                      type="button"
-                      className="primary"
-                      disabled={busy}
-                      onClick={() => {
-                        phoneConfirmed.current = true;
-                        joinForm.current?.requestSubmit();
-                      }}
-                    >
-                      {ar ? 'أيوه، افتح الكارت' : 'Yes, open my card'}
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => {
-                        setAskPhone(false);
-                        joinForm.current
-                          ?.querySelector<HTMLInputElement>('input[type=tel],input[inputmode=tel]')
-                          ?.focus();
-                      }}
-                    >
-                      {ar ? 'عدّل الرقم' : 'Change it'}
-                    </button>
+                </label>
+                {askPhone && (
+                  <div className="join-phone-check" role="alert">
+                    <span>{ar ? 'ده رقمك؟' : 'Is this your number?'}</span>
+                    <bdi dir="ltr" className="join-phone-number">
+                      {phone}
+                    </bdi>
+                    <small>
+                      {ar
+                        ? 'ده اللي هيرجّعلك كروتك لو غيّرت موبايلك، فاتأكد إنه صح.'
+                        : 'It brings your cards back if you change phones, so make sure it is right.'}
+                    </small>
+                    <div className="form-actions">
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={busy}
+                        onClick={() => {
+                          phoneConfirmed.current = true;
+                          joinForm.current?.requestSubmit();
+                        }}
+                      >
+                        {ar ? 'أيوه، افتح الكارت' : 'Yes, open my card'}
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => {
+                          setAskPhone(false);
+                          joinForm.current
+                            ?.querySelector<HTMLInputElement>(
+                              'input[type=tel],input[inputmode=tel]',
+                            )
+                            ?.focus();
+                        }}
+                      >
+                        {ar ? 'عدّل الرقم' : 'Change it'}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              )}
-              <button
-                className="primary full"
-                hidden={askPhone}
-                disabled={busy || !prepared || !program || !legal || legal.locale !== lang}
-              >
-                {busy
-                  ? ar
-                    ? 'بنجهّز كارتك…'
-                    : 'Preparing your card…'
-                  : ar
-                    ? 'افتح الكارت'
-                    : 'Open my card'}
-              </button>
-              <p className="muted">
-                {ar
-                  ? 'كارتك هيفضل على الجهاز ده. لو غيّرت موبايلك، افتحه من الـWallet أو اطلب من الكاشير في أي محل Perks يرجعهولك.'
-                  : 'Your card stays on this device. If you change phones, open it from your Wallet or ask the cashier at any Perks shop to restore it.'}
-              </p>
-            </form>
-          )}
+                )}
+                <button
+                  className="primary full"
+                  hidden={askPhone}
+                  disabled={busy || !prepared || !program || !legal || legal.locale !== lang}
+                >
+                  {busy
+                    ? ar
+                      ? 'بنجهّز كارتك…'
+                      : 'Preparing your card…'
+                    : ar
+                      ? 'افتح الكارت'
+                      : 'Open my card'}
+                </button>
+                <p className="muted">
+                  {ar
+                    ? 'كارتك هيفضل على الجهاز ده. لو غيّرت موبايلك، افتحه من الـWallet أو اطلب من الكاشير في أي محل Perks يرجعهولك.'
+                    : 'Your card stays on this device. If you change phones, open it from your Wallet or ask the cashier at any Perks shop to restore it.'}
+                </p>
+              </form>
+            )}
+          </div>
         </>
       ) : error ? (
         <p className="notice error" role="alert">

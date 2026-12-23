@@ -1063,20 +1063,6 @@ td small {
   max-width: 580px;
   margin-block: 55px;
 }
-.join-brand h1 {
-  font-size: 35px;
-}
-.join-brand {
-  margin-bottom: 33px;
-}
-.join-program {
-  background: #f3f3f7;
-  border-color: #d2d4e3;
-}
-.join-program:has(input:checked) {
-  background: #e6e7ef;
-  border-color: #888cae;
-}
 .mobile-cashier {
   max-width: 800px;
 }
@@ -1795,9 +1781,6 @@ td small {
   }
   .join-page {
     margin-block: 32px;
-  }
-  .join-brand h1 {
-    font-size: 30px;
   }
   .auth-reset {
     padding-top: 30px;

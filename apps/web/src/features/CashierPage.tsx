@@ -1,7 +1,6 @@
 import { ActionLabel, Icon } from '../../../../packages/ui/src/Icon.js';
 import { Select } from '../controls/Select.js';
 import { CashierRequests } from './StampRequests.js';
-import { useSignOut } from '../sign-out.js';
 import { TeamCustomerRecovery } from './CustomerRecovery.js';
 import { AutoStampFeed } from './AutoStampFeed.js';
 import { CashierRedeemQueue } from './RedeemRequests.js';
@@ -39,12 +38,6 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
   // A menu-only shop has no stamps to give: its cashier gets the menu to show customers.
   const menuOnly = grant.services === 'menu',
     hasMenu = grant.services !== 'loyalty';
-  // Ending the shift signs the cashier out; a customer card on this phone stays.
-  const signOut = useSignOut(
-    lang,
-    () => location.assign('/cashier/login'),
-    (e) => setError(errorText(e, lang)),
-  );
   const [branch, setBranch] = useState(grant.branches[0]?.id || ''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -134,21 +127,19 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
     }
   };
   return (
-    <div className="mobile-cashier" style={{ '--brand': grant.primary_color } as CSSProperties}>
+    <div
+      className={
+        'mobile-cashier' +
+        (hasMenu && (menuOnly || (tabs && tab === 'orders')) ? ' orders-open' : '')
+      }
+      style={{ '--brand': grant.primary_color } as CSSProperties}
+    >
       <div className="page-heading">
         <div>
           <span className="eyebrow">{grant.name}</span>
           <h1>{ar ? 'الكاشير' : 'Cashier'}</h1>
         </div>
-        <button
-          className="secondary small"
-          data-guide="cashier-lock"
-          onClick={() => void signOut.request()}
-        >
-          {ar ? 'قفل الوردية' : 'Lock shift'}
-        </button>
       </div>
-      <InstallAppButton lang={lang} portal="cashier" />
       {!offShift && branches.length > 1 && (
         <label className="branch-picker">
           {ar ? 'الفرع' : 'Branch'}
@@ -338,6 +329,7 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
           )}
         </div>
       )}
+      <InstallAppButton lang={lang} portal="cashier" />
       {correction && (
         <div className="modal-backdrop">
           <form

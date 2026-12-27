@@ -397,7 +397,12 @@ function PortalApp() {
                   <bdi className="signed-in">
                     {shownEmail(session.user.email) || session.user.displayName}
                   </bdi>
-                  <button className="secondary small" onClick={() => void logout()}>
+                  {/* The one way out for staff: a cashier leaving the counter uses it too. */}
+                  <button
+                    className="secondary small"
+                    data-guide="staff-sign-out"
+                    onClick={() => void logout()}
+                  >
                     {ar ? 'خروج' : 'Sign out'}
                   </button>
                   {/* Last in the row: the far corner of the header (top-left in Arabic). */}

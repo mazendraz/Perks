@@ -224,7 +224,7 @@ try {
 
   // A write is in flight when the tab is hidden: the reload waits for the response.
   const arrived = new Promise<void>((done) => (postArrived = done));
-  await cashier.getByRole('button', { name: 'Lock shift' }).click();
+  await cashier.getByRole('button', { name: 'Sign out' }).click();
   await arrived;
   await setHidden(cashier, true);
   await settle(cashier);

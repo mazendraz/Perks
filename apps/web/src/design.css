@@ -4070,6 +4070,10 @@ input[type='number']::-webkit-outer-spin-button {
 .workspace-cashier.compact-workspace .workspace-content {
   max-width: 800px;
 }
+/* The orders board needs the width for its three columns. */
+.workspace-cashier.compact-workspace .workspace-content:has(.mobile-cashier.orders-open) {
+  max-width: 1292px;
+}
 .compact-nav {
   display: flex;
   gap: 8px;

@@ -308,11 +308,11 @@ export const GUIDES: Guide[] = [
     title: { ar: 'خلّصت ورديتي', en: 'My shift is over' },
     steps: [
       {
-        voice: 'cashier-lock-1',
+        voice: 'cashier-sign-out-1',
         mood: 'point-up',
-        target: 'cashier-lock',
-        ar: 'قبل ما تسيب الجهاز، دوس «قفل الوردية». هيخرّجك من حسابك، عشان محدش يضيف أختام باسمك.',
-        en: 'Before leaving the device, tap “Lock shift”. It signs you out so nobody adds stamps under your name.',
+        target: 'staff-sign-out',
+        ar: 'قبل ما تسيب الجهاز، دوس «خروج» فوق، عشان محدش يضيف أختام باسمك.',
+        en: 'Before leaving the device, tap “Sign out” at the top, so nobody adds stamps under your name.',
       },
     ],
   },

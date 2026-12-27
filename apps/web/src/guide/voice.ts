@@ -39,7 +39,6 @@ export const RECORDED_VOICE: ReadonlySet<string> = new Set<string>([
   'cashier-mistake-2',
   'cashier-abuse-1',
   'cashier-abuse-2',
-  'cashier-lock-1',
   'merchant-tour-sections',
   'merchant-tour-checklist',
   'merchant-tour-overview',

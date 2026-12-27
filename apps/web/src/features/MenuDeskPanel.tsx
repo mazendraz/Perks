@@ -16,17 +16,21 @@ export function MenuDeskPanel({
   lang,
   branch,
   hours = false,
+  compact = false,
 }: {
   merchantId: string;
   lang: Language;
   branch?: string;
   hours?: boolean;
+  /** At the counter: two small buttons beside the orders' title, so the orders come first. */
+  compact?: boolean;
 }) {
   const ar = lang === 'ar';
   const [desk, setDesk] = useState<MenuDesk | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(''),
-    [query, setQuery] = useState('');
+    [query, setQuery] = useState(''),
+    [open, setOpen] = useState<'pause' | 'stock' | null>(null);
   const base = '/merchants/' + merchantId + '/menu-desk';
   useEffect(() => {
     let active = true;
@@ -74,81 +78,181 @@ export function MenuDeskPanel({
   );
   const time = (at: string) =>
     new Date(at).toLocaleTimeString(intlLocale(lang), { hour: 'numeric', minute: '2-digit' });
+  type Desk = MenuDesk['branches'][number];
+  const stateText = (b: Desk) =>
+    b.state === 'paused'
+      ? ar
+        ? 'الطلبات من المنيو واقفة'
+        : 'Menu orders are paused'
+      : b.state === 'closed'
+        ? ar
+          ? 'برّه مواعيد الطلبات'
+          : 'Outside order hours'
+        : ar
+          ? 'المنيو بيستقبل طلبات'
+          : 'Taking menu orders';
+  const pausedText = (b: Desk) =>
+    b.pausedUntil
+      ? (ar ? 'بترجع لوحدها ' : 'Back at ') + time(b.pausedUntil)
+      : ar
+        ? 'لحد ما ترجّعها'
+        : 'Until you resume';
+  const resume = (b: Desk) => (
+    <button
+      type="button"
+      className="primary small"
+      disabled={!!busy}
+      aria-busy={busy === 'pause' + b.id}
+      onClick={() =>
+        void change('pause' + b.id, `/branches/${b.id}/pause`, 'POST', { minutes: null })
+      }
+    >
+      {ar ? 'رجّع الطلبات' : 'Resume orders'}
+    </button>
+  );
+  const pauseChoices = (b: Desk) => (
+    <div className="menu-desk-choices">
+      {PAUSES.map((minutes) => (
+        <button
+          key={minutes}
+          type="button"
+          className="secondary small"
+          disabled={!!busy}
+          onClick={() => {
+            setOpen(null);
+            void change('pause' + b.id, `/branches/${b.id}/pause`, 'POST', { minutes });
+          }}
+        >
+          {minutes === 0
+            ? ar
+              ? 'لحد ما أرجّعها'
+              : 'Until I resume'
+            : minutes === 60
+              ? ar
+                ? 'ساعة'
+                : '1 hour'
+              : ar
+                ? `${minutes} دقيقة`
+                : `${minutes} min`}
+        </button>
+      ))}
+    </div>
+  );
+  const stockList = (
+    <>
+      <p className="muted">
+        {ar
+          ? 'علّم على اللي خلص، وهيقف طلبه من المنيو على طول. شيل العلامة لما يرجع.'
+          : 'Tick what ran out and customers cannot order it. Untick it when it is back.'}
+      </p>
+      {desk.items.length > 8 && (
+        <input
+          type="search"
+          aria-label={ar ? 'دوّر على صنف' : 'Find an item'}
+          placeholder={ar ? 'دوّر على صنف' : 'Find an item'}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      )}
+      <ul className="menu-desk-items">
+        {shown.map((item) => (
+          <li key={item.id}>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={item.soldOut}
+                disabled={busy === item.id}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  // Shown at once; the server's answer then replaces it.
+                  setDesk({
+                    ...desk,
+                    items: desk.items.map((i) => (i.id === item.id ? { ...i, soldOut: next } : i)),
+                  });
+                  void change(item.id, '/items/' + item.id, 'POST', { soldOut: next });
+                }}
+              />
+              <span>
+                {menuText(item.name, lang)} <small>{menuText(item.category, lang)}</small>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+  const problem = error && (
+    <p className="error-text" role="alert">
+      {error}
+    </p>
+  );
+  if (compact) {
+    const here = branches[0];
+    const toggle = (what: 'pause' | 'stock') => setOpen(open === what ? null : what);
+    return (
+      <>
+        <div className="menu-desk-buttons">
+          {here && here.state !== 'paused' && (
+            <button
+              type="button"
+              className="secondary small"
+              aria-expanded={open === 'pause'}
+              onClick={() => toggle('pause')}
+            >
+              {ar ? 'وقّف الطلبات' : 'Pause orders'}
+            </button>
+          )}
+          {desk.items.length > 0 && (
+            <button
+              type="button"
+              className="secondary small"
+              aria-expanded={open === 'stock'}
+              onClick={() => toggle('stock')}
+            >
+              {ar ? 'أصناف خلصت' : 'Sold out'}
+              {soldOut.length > 0 && <span className="badge">{soldOut.length}</span>}
+            </button>
+          )}
+        </div>
+        {problem}
+        {here && here.state !== 'open' && (
+          <div className={'menu-desk-branch ' + here.state} role="status">
+            <strong>{stateText(here)}</strong>
+            {here.state === 'paused' && (
+              <>
+                <small>{pausedText(here)}</small>
+                {resume(here)}
+              </>
+            )}
+          </div>
+        )}
+        {open === 'pause' && here && here.state !== 'paused' && (
+          <div className="menu-desk-open">{pauseChoices(here)}</div>
+        )}
+        {open === 'stock' && <div className="menu-desk-open">{stockList}</div>}
+      </>
+    );
+  }
   return (
     <div className="menu-desk">
-      {error && (
-        <p className="error-text" role="alert">
-          {error}
-        </p>
-      )}
+      {problem}
       {branches.map((b) => (
         <div className={'menu-desk-branch ' + b.state} key={b.id}>
           <div className="menu-desk-state" role="status">
-            <strong>
-              {b.state === 'paused'
-                ? ar
-                  ? 'الطلبات من المنيو واقفة'
-                  : 'Menu orders are paused'
-                : b.state === 'closed'
-                  ? ar
-                    ? 'برّه مواعيد الطلبات'
-                    : 'Outside order hours'
-                  : ar
-                    ? 'المنيو بيستقبل طلبات'
-                    : 'Taking menu orders'}
-            </strong>
+            <strong>{stateText(b)}</strong>
             <small>
               {branches.length > 1 || !branch ? b.name : ''}
               {b.state === 'paused'
-                ? (branches.length > 1 || !branch ? ' · ' : '') +
-                  (b.pausedUntil
-                    ? (ar ? 'بترجع لوحدها ' : 'Back at ') + time(b.pausedUntil)
-                    : ar
-                      ? 'لحد ما ترجّعها'
-                      : 'Until you resume')
+                ? (branches.length > 1 || !branch ? ' · ' : '') + pausedText(b)
                 : ''}
             </small>
           </div>
           {b.state === 'paused' ? (
-            <button
-              type="button"
-              className="primary small"
-              disabled={!!busy}
-              aria-busy={busy === 'pause' + b.id}
-              onClick={() =>
-                void change('pause' + b.id, `/branches/${b.id}/pause`, 'POST', { minutes: null })
-              }
-            >
-              {ar ? 'رجّع الطلبات' : 'Resume orders'}
-            </button>
+            resume(b)
           ) : (
             <details className="menu-desk-pause">
               <summary>{ar ? 'وقّف الطلبات شوية' : 'Pause orders'}</summary>
-              <div className="menu-desk-choices">
-                {PAUSES.map((minutes) => (
-                  <button
-                    key={minutes}
-                    type="button"
-                    className="secondary small"
-                    disabled={!!busy}
-                    onClick={() =>
-                      void change('pause' + b.id, `/branches/${b.id}/pause`, 'POST', { minutes })
-                    }
-                  >
-                    {minutes === 0
-                      ? ar
-                        ? 'لحد ما أرجّعها'
-                        : 'Until I resume'
-                      : minutes === 60
-                        ? ar
-                          ? 'ساعة'
-                          : '1 hour'
-                        : ar
-                          ? `${minutes} دقيقة`
-                          : `${minutes} min`}
-                  </button>
-                ))}
-              </div>
+              {pauseChoices(b)}
             </details>
           )}
           {hours && (
@@ -171,47 +275,7 @@ export function MenuDeskPanel({
             {ar ? 'أصناف خلصت' : 'Sold out items'}
             {soldOut.length > 0 && <span className="badge">{soldOut.length}</span>}
           </summary>
-          <p className="muted">
-            {ar
-              ? 'علّم على اللي خلص، وهيقف طلبه من المنيو على طول. شيل العلامة لما يرجع.'
-              : 'Tick what ran out and customers cannot order it. Untick it when it is back.'}
-          </p>
-          {desk.items.length > 8 && (
-            <input
-              type="search"
-              aria-label={ar ? 'دوّر على صنف' : 'Find an item'}
-              placeholder={ar ? 'دوّر على صنف' : 'Find an item'}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          )}
-          <ul className="menu-desk-items">
-            {shown.map((item) => (
-              <li key={item.id}>
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={item.soldOut}
-                    disabled={busy === item.id}
-                    onChange={(e) => {
-                      const next = e.target.checked;
-                      // Shown at once; the server's answer then replaces it.
-                      setDesk({
-                        ...desk,
-                        items: desk.items.map((i) =>
-                          i.id === item.id ? { ...i, soldOut: next } : i,
-                        ),
-                      });
-                      void change(item.id, '/items/' + item.id, 'POST', { soldOut: next });
-                    }}
-                  />
-                  <span>
-                    {menuText(item.name, lang)} <small>{menuText(item.category, lang)}</small>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
+          {stockList}
         </details>
       )}
     </div>

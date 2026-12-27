@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../../../../packages/ui/src/Icon.js';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import type {
@@ -42,7 +42,7 @@ const reasonLabel: Record<MenuRejectReason, [string, string]> = {
   busy: ['زحمة ومش هنلحق', 'Too busy'],
   other: ['سبب تاني', 'Another reason'],
 };
-/** What the counter works on, in the order it happens. */
+/** What the counter works on, in the order it happens; all three are on screen together. */
 const STAGES = ['new', 'accepted', 'ready'] as const;
 const stageLabel: Record<(typeof STAGES)[number], [string, string]> = {
   new: ['جديد', 'New'],
@@ -54,6 +54,31 @@ const POLL_MS = 4000;
 const RING_AGAIN_MS = 8000;
 // The menu's own switch (published, takes orders) changes rarely: checked now and then.
 const SUMMARY_MS = 60_000;
+
+/** Cards slide from where they were to where they are, so a changed order is seen moving. */
+function useMovingCards(root: React.RefObject<HTMLElement | null>, places: string) {
+  const before = useRef(new Map<string, { x: number; y: number }>());
+  useLayoutEffect(() => {
+    const box = root.current?.getBoundingClientRect();
+    const now = new Map<string, { x: number; y: number }>();
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    root.current?.querySelectorAll<HTMLElement>('[data-order-id]').forEach((card) => {
+      const id = card.dataset.orderId!;
+      const rect = card.getBoundingClientRect();
+      // Measured inside the board, so scrolling the page is not a move.
+      const at = { x: rect.left - box!.left, y: rect.top - box!.top };
+      now.set(id, at);
+      const was = before.current.get(id);
+      if (calm || !was || !card.animate) return;
+      if (Math.abs(was.x - at.x) < 2 && Math.abs(was.y - at.y) < 2) return;
+      card.animate(
+        [{ transform: `translate(${was.x - at.x}px, ${was.y - at.y}px)` }, { transform: 'none' }],
+        { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      );
+    });
+    before.current = now;
+  }, [places]);
+}
 
 type OrdersPage = {
   orders: StaffMenuOrder[];
@@ -89,7 +114,6 @@ export function MenuOrders({
     [failing, setFailing] = useState(false),
     [busy, setBusy] = useState<string>(),
     [showDone, setShowDone] = useState(false),
-    [stage, setStage] = useState<(typeof STAGES)[number]>('new'),
     // The order whose "ready in" or "why" choices are open.
     [asking, setAsking] = useState<{ id: string; what: 'accept' | 'reject' } | null>(null);
   const [alerts, setAlerts] = useQueueAlerts();
@@ -210,6 +234,14 @@ export function MenuOrders({
   const mineOnly = (list: StaffMenuOrder[]) =>
     branch ? list.filter((o) => !o.branchId || o.branchId === branch) : list;
   const active = mineOnly(page?.orders ?? []);
+  // The newest order comes first among the new ones, so it is always on screen; what is being
+  // prepared or waiting for pick-up keeps the order it came in.
+  const staged = STAGES.map((stage) => {
+    const orders = active.filter((o) => o.status === stage);
+    return { stage, orders: stage === 'new' ? orders.reverse() : orders };
+  });
+  const board = useRef<HTMLDivElement>(null);
+  useMovingCards(board, staged.map((s) => s.orders.map((o) => o.id).join()).join('|'));
   const done = mineOnly([...(page?.finished ?? []), ...older]);
   const waiting = active.filter((o) => o.status === 'new').length;
   const hidden =
@@ -223,7 +255,6 @@ export function MenuOrders({
   }, [branch, waiting > 0, alerts]);
   // Nothing to show for a shop whose menu does not take orders and has nothing open.
   if (hidden) return null;
-  const staged = active.filter((o) => o.status === stage);
   const hasOlder = older.length ? moreOlder : !!page?.moreFinished;
   const time = (at: string) =>
     new Date(at).toLocaleTimeString(intlLocale(lang), { hour: 'numeric', minute: '2-digit' });
@@ -389,28 +420,36 @@ export function MenuOrders({
   };
   return (
     <section className="panel menu-orders" aria-labelledby="menu-orders-heading">
-      <h2 id="menu-orders-heading">
-        <Icon name="shop" size={22} /> {ar ? 'طلبات المنيو' : 'Menu orders'}{' '}
-        {active.length > 0 && <span className="badge">{active.length}</span>}
-      </h2>
-      <label className="checkbox-label menu-orders-sound">
-        <input type="checkbox" checked={alerts} onChange={(e) => setAlerts(e.target.checked)} />
-        {ar ? 'رنّ لما طلب يوصل' : 'Ring for new orders'}
-      </label>
-      {branch && alerts && waiting > 0 && !soundReady() && (
-        <p className="notice warning" role="status">
-          {ar
-            ? 'دوس في أي حتة في الشاشة مرة واحدة عشان المتصفح يسمح بالصوت.'
-            : 'Tap anywhere once so the browser allows the sound.'}
-        </p>
-      )}
+      <div className="menu-orders-head">
+        <h2 id="menu-orders-heading">
+          <Icon name="shop" size={22} /> {ar ? 'طلبات المنيو' : 'Menu orders'}{' '}
+          {active.length > 0 && <span className="badge">{active.length}</span>}
+        </h2>
+        {branch && ordering && (
+          <MenuDeskPanel merchantId={merchantId} lang={lang} branch={branch} compact />
+        )}
+      </div>
+      <div className="menu-orders-sync">
+        <label className="checkbox-label">
+          <input type="checkbox" checked={alerts} onChange={(e) => setAlerts(e.target.checked)} />
+          {ar ? 'رنّ لما طلب يوصل' : 'Ring for new orders'}
+        </label>
+        {branch && alerts && waiting > 0 && !soundReady() && (
+          <span className="menu-orders-tap" role="status">
+            {ar ? 'دوس في أي حتة مرة عشان الصوت يشتغل' : 'Tap anywhere once to allow the sound'}
+          </span>
+        )}
+        {!failing && page && (
+          <small className="menu-orders-updated">
+            {(ar ? 'آخر تحديث ' : 'Updated ') + time(page.at)}
+          </small>
+        )}
+      </div>
       <p className={'menu-orders-sync' + (failing ? ' failing' : '')} role="status">
         {failing
           ? (ar ? 'مش قادرين نوصل للطلبات، بنحاول تاني لوحدنا' : 'Cannot reach orders, retrying') +
             (page ? (ar ? ' · آخر تحديث ' : ' · last updated ') + time(page.at) : '')
-          : page
-            ? (ar ? 'آخر تحديث ' : 'Updated ') + time(page.at)
-            : ''}
+          : ''}
         {failing && (
           <button
             type="button"
@@ -443,35 +482,21 @@ export function MenuOrders({
             : `${page.openCount} orders are open; the oldest ${page.orders.length} are shown. Handle those first.`}
         </p>
       )}
-      {branch && ordering && <MenuDeskPanel merchantId={merchantId} lang={lang} branch={branch} />}
-      {active.length > 0 && (
-        <div
-          className="menu-stages"
-          role="group"
-          aria-label={ar ? 'مراحل الطلبات' : 'Order stages'}
-        >
-          {STAGES.map((item) => {
-            const count = active.filter((o) => o.status === item).length;
-            return (
-              <button
-                key={item}
-                type="button"
-                aria-pressed={stage === item}
-                className={count ? '' : 'none'}
-                onClick={() => setStage(item)}
-              >
-                {stageLabel[item][ar ? 0 : 1]} <b>{count}</b>
-              </button>
-            );
-          })}
-        </div>
-      )}
       {active.length ? (
-        staged.length ? (
-          <ul className="menu-order-list">{staged.map(card)}</ul>
-        ) : (
-          <p className="muted">{ar ? 'مفيش طلبات هنا.' : 'No orders here.'}</p>
-        )
+        <div className="menu-board" ref={board}>
+          {staged.map(({ stage, orders }) => (
+            <section
+              key={stage}
+              className={'menu-board-stage ' + stage + (orders.length ? '' : ' none')}
+              aria-labelledby={'menu-stage-' + stage}
+            >
+              <h3 id={'menu-stage-' + stage}>
+                {stageLabel[stage][ar ? 0 : 1]} <b>{orders.length}</b>
+              </h3>
+              {orders.length > 0 && <ul className="menu-order-list">{orders.map(card)}</ul>}
+            </section>
+          ))}
+        </div>
       ) : page ? (
         <p className="muted">
           {ar

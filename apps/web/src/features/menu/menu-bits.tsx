@@ -96,6 +96,9 @@ export function Price({ item, lang }: { item: MenuItem; lang: Language }) {
   );
 }
 
+/** How many things are in the order. */
+export const CountBadge = ({ count }: { count: number }) => <b className="mv-count">{count}</b>;
+
 export function Marks({ item, lang }: { item: MenuItem; lang: Language }) {
   const marks = item.available
     ? (item.tags ?? []).slice(0, 2).map((tag) => tagNames[tag][lang])

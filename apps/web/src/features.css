@@ -369,6 +369,32 @@ td small {
   place-items: center;
   padding: 22px;
 }
+/* A long dialog scrolls with a thin bar that stays clear of the rounded corners. */
+.dialog {
+  --dialog-thumb: #c3c5d3;
+}
+/* A form taller than its dialog scrolls; its fields never squeeze over each other. */
+.dialog > * {
+  flex-shrink: 0;
+}
+.dialog::-webkit-scrollbar {
+  width: 12px;
+}
+.dialog::-webkit-scrollbar-track {
+  margin-block: 20px;
+  background: transparent;
+}
+.dialog::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 99px;
+  background: var(--dialog-thumb) content-box;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .dialog {
+    scrollbar-width: thin;
+    scrollbar-color: var(--dialog-thumb) transparent;
+  }
+}
 .dialog {
   width: 100%;
   max-width: 480px;
@@ -1348,6 +1374,7 @@ button[aria-busy='true']::after {
   font-weight: 400;
 }
 .status-pill {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   min-height: 26px;
@@ -1720,6 +1747,7 @@ button[aria-busy='true']::after {
 }
 .compare-plan header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;

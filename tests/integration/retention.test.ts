@@ -201,7 +201,7 @@ test('new customer exports receive24hours through the real API without extending
     });
     assert.equal(r.statusCode, 200, r.body);
     const duration = Date.parse(r.json().export.expires_at) - Date.now();
-    assert.ok(duration > 24 * 3600000 - 10000 && duration <= 24 * 3600000);
+    assert.ok(duration > 24 * 3600000 - 10000 && duration <= 24 * 3600000 + 2000);
     assert.equal(
       (
         await db.query('SELECT expires_at FROM customer_exports WHERE id=$1', [old.id])

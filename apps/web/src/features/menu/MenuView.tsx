@@ -33,7 +33,15 @@ import {
 import { SentOrders } from './SentOrders.js';
 import { ItemDetails, ItemPrices, ItemSteps } from './ItemDetails.js';
 import { MenuIcon } from './menu-art.js';
-import { categoryIcon, Marks, pictured, Price, ProductImage, type ImageUrl } from './menu-bits.js';
+import {
+  categoryIcon,
+  CountBadge,
+  Marks,
+  pictured,
+  Price,
+  ProductImage,
+  type ImageUrl,
+} from './menu-bits.js';
 import { MenuHome } from './MenuHome.js';
 import { Loyalty, OfferCarousel, scroller, ShopMark, type MenuCard } from './MenuParts.js';
 import { StyleBody } from './MenuStyles.js';
@@ -361,7 +369,7 @@ export function MenuView({
           onClick={() => listDialog.current?.showModal()}
         >
           <MenuIcon name="bag" />
-          {count > 0 && <b>{count}</b>}
+          {count > 0 && <CountBadge count={count} />}
         </button>
       )}
     </>
@@ -544,7 +552,7 @@ export function MenuView({
               >
                 <span>{ar ? 'شوف طلبك' : 'View order'}</span>
                 <span className="mv-list-sum">
-                  <b>{count}</b>
+                  <CountBadge count={count} />
                   <bdi>{formatPrice(total, lang)}</bdi>
                 </span>
               </button>

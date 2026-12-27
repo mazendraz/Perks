@@ -1008,6 +1008,7 @@
   background: none;
   color: var(--m-text);
   font: inherit;
+  box-shadow: none;
   outline: none;
 }
 .mv-find input::placeholder {

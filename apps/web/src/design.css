@@ -4689,9 +4689,15 @@ div.error-text::before {
     sans-serif;
   text-align: center;
 }
-.notice.error > .text-button {
-  margin-inline-start: auto;
+.notice.error {
+  /* The mark and its sentence stay together; only a button goes to the far end. */
+  justify-content: flex-start;
+}
+.notice.error > button {
   flex: none;
+  margin-inline-start: auto;
+}
+.notice.error > .text-button {
   color: #7c2419;
   font-weight: 700;
   background: #fff;
@@ -4806,11 +4812,17 @@ textarea {
 h1,
 h2,
 h3 {
-  text-wrap: balance;
+  text-wrap-style: balance;
 }
+/* Only the style: the "text-wrap" shorthand would also undo a parent's "nowrap". */
 p,
 small {
-  text-wrap: pretty;
+  text-wrap-style: pretty;
+}
+/* A name in the other language keeps its own direction and sits on the page's side. */
+:where([dir='auto']:not(input, textarea)) {
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
 }
 .kpi strong,
 td,

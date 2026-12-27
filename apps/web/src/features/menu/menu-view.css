@@ -56,6 +56,13 @@
   outline: 2px solid var(--m-ink);
   outline-offset: 2px;
 }
+/* The focus ring follows the shape of what it surrounds. */
+.menu-view :is(.mv-tile-open, .mv-best-open, .mv-row-open) {
+  border-radius: var(--m-r-md);
+}
+.menu-view :is(.mv-card-open, .mv-offer-open) {
+  border-radius: var(--m-r-lg);
+}
 .menu-view ul {
   list-style: none;
   margin: 0;
@@ -126,6 +133,26 @@
   background: var(--m-blob-1);
   opacity: 0.6;
 }
+/* A list that mixes photos and cutouts: one plain frame with one thin edge for all of them, and
+   the product alone as large as in the photos beside it. */
+.menu-view ul:has(.mv-frame:is([data-kind='photo'], [data-kind='studio'])) .mv-frame.decor::before {
+  display: none;
+}
+.menu-view
+  ul:has(.mv-frame:is([data-kind='photo'], [data-kind='studio']))
+  .mv-frame[data-kind='cut']:not(.thumb, .round)
+  .mv-shot-img {
+  padding: 4% 5% 3%;
+}
+.mv-frame:not(.podium)::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-text) 9%, transparent);
+  pointer-events: none;
+}
 .mv-shot[data-kind='none'] {
   display: grid;
   place-items: center;
@@ -173,6 +200,7 @@
   white-space: nowrap;
 }
 .mv-price small {
+  display: inline;
   font-size: 0.8em;
   font-weight: 500;
 }
@@ -365,21 +393,26 @@
 .menu-view .mv-cart:disabled {
   opacity: 0.45;
 }
-.mv-cart b {
-  position: absolute;
-  inset-block-start: 4px;
-  inset-inline-end: 2px;
+/* How many things are in the order: one badge, wherever it shows. */
+.mv-count {
   display: grid;
   place-items: center;
-  min-width: 19px;
-  height: 19px;
-  padding-inline: 4px;
+  box-sizing: border-box;
+  min-width: 22px;
+  height: 22px;
+  padding-inline: 5px;
+  border: 1.5px solid var(--m-band);
   border-radius: 99px;
-  background: var(--m-band);
-  color: var(--m-on-band);
-  font-size: 11.5px;
+  background: var(--m-on-band);
+  color: var(--m-band);
+  font-size: 12.5px;
   font-weight: 700;
   line-height: 1;
+}
+.mv-cart .mv-count {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 0;
 }
 .mv-name {
   display: block;
@@ -428,6 +461,7 @@
   min-height: 48px;
   border: 0;
   background: none;
+  box-shadow: none;
   color: var(--m-text);
   font: inherit;
   outline: none;
@@ -858,6 +892,13 @@
   background: var(--m-tint);
   color: var(--m-ink);
 }
+/* An odd last section takes the whole row. */
+.mv-category-grid li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.mv-category-grid.show-photos li:last-child:nth-child(odd) .mv-frame {
+  aspect-ratio: 2 / 1;
+}
 .mv-category-grid.show-photos .mv-frame {
   width: 100%;
 }
@@ -1038,29 +1079,21 @@
   align-items: center;
   gap: 10px;
 }
-.mv-list-sum b {
-  display: grid;
-  place-items: center;
-  min-width: 26px;
-  height: 26px;
-  padding-inline: 6px;
-  border-radius: 99px;
-  background: var(--m-on-band);
-  color: var(--m-band);
-  font-size: 14px;
-}
 .mv-dialog {
   width: min(460px, calc(100% - 24px));
   max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   padding: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   border: 0;
   border-radius: calc(var(--m-r-lg) + 6px);
   background: var(--m-surface);
   color: var(--m-text);
   font-family: var(--m-font-body);
+}
+/* The dialog clips its corners; what is inside it scrolls. */
+.mv-dialog[open] {
+  display: flex;
 }
 .mv-dialog::backdrop {
   background: rgb(20 12 8 / 0.5);
@@ -1075,6 +1108,12 @@
 }
 .mv-dialog-body {
   position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: color-mix(in srgb, var(--m-muted) 55%, transparent) transparent;
+  scrollbar-width: thin;
 }
 .mv-dialog-copy {
   display: grid;
@@ -1319,6 +1358,41 @@
   max-width: 560px;
   min-height: 100dvh;
   margin: 0 auto;
+}
+/* A computer: the templates that list items side by side use the width; one-item ones stay. */
+@media (min-width: 1024px) {
+  .public-merchant-menu:has(
+    > :is(.style-photo, .style-list, .style-grid, .style-picks, .style-editorial, .style-explore)
+  ) {
+    max-width: 1040px;
+  }
+}
+@container (min-width: 900px) {
+  .mv-gallery {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .mv-category-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .mv-category-grid li:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  .mv-category-grid.show-photos li:last-child:nth-child(odd) .mv-frame {
+    aspect-ratio: var(--m-ratio);
+  }
+  .mv-best-card {
+    flex-basis: 220px;
+  }
+  .mv-dock {
+    max-width: 560px;
+    margin-inline: auto;
+  }
+  .menu-view .mv-loyalty,
+  .mv-search,
+  .mv-offers {
+    max-width: 640px;
+    margin-inline: auto;
+  }
 }
 .public-merchant-menu > .menu-view {
   min-height: 100dvh;

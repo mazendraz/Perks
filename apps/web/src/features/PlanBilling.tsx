@@ -95,6 +95,7 @@ interface BillingState {
     billing_period: string | null;
     addon_key: string | null;
     quantity: number | null;
+    menu_choice: 'none' | 'display' | 'orders' | null;
     note: string | null;
     status: string;
     created_at: string;
@@ -351,7 +352,15 @@ export function PlanBilling({ merchantId, lang }: { merchantId: string; lang: La
                     : 'annual'
                   : ar
                     ? 'شهري'
-                    : 'monthly');
+                    : 'monthly') +
+                (r.menu_choice
+                  ? ' · ' +
+                    {
+                      none: ar ? 'من غير منيو' : 'no menu',
+                      display: ar ? 'منيو للعرض بس' : 'menu to browse only',
+                      orders: ar ? 'منيو بالطلب' : 'menu with ordering',
+                    }[r.menu_choice]
+                  : '');
           return (
             <div className="panel plan-request open" key={r.id}>
               <strong>{ar ? 'طلب من صاحب المحل' : 'Request from the owner'}</strong>

@@ -1,6 +1,24 @@
 import { z } from 'zod';
 import { addonKeys } from './entitlements.js';
 
+export const menuChoices = ['none', 'display', 'orders'] as const;
+export type MenuChoice = (typeof menuChoices)[number];
+
+/**
+ * The menus a plan leaves to the owner: only plans that sell one as an add-on ask. What the plan
+ * already includes is the least the shop gets.
+ */
+export function planMenuChoices(plan: {
+  entitlements: Record<string, unknown>;
+  addons: { key: string }[];
+}): MenuChoice[] {
+  const sells = (key: string) => plan.addons.some((addon) => addon.key === key);
+  const included = plan.entitlements.digital_menu;
+  if (included === 'orders' || !sells('menu_orders')) return [];
+  if (included === 'display') return ['display', 'orders'];
+  return ['none', ...(sells('menu_display') ? (['display'] as const) : []), 'orders'];
+}
+
 const note = z.string().trim().max(500).optional();
 export const planRequestInput = z.discriminatedUnion('kind', [
   z
@@ -8,6 +26,8 @@ export const planRequestInput = z.discriminatedUnion('kind', [
       kind: z.literal('change_plan'),
       plan: z.string().regex(/^[a-z][a-z0-9_]{1,31}$/),
       billingPeriod: z.enum(['monthly', 'annual']),
+      /** The menu that comes with the plan, on plans that sell it as an add-on. */
+      menu: z.enum(menuChoices).optional(),
       note,
     })
     .strict(),

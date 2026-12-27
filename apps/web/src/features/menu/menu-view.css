@@ -1240,38 +1240,6 @@
   color: var(--m-muted);
   font-weight: 700;
 }
-.mv-receipt {
-  justify-items: center;
-  text-align: center;
-}
-.mv-receipt-mark {
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  margin-block-end: 6px;
-  border-radius: 50%;
-  background: var(--m-band);
-  color: var(--m-on-band);
-}
-.mv-receipt h3 {
-  padding: 0;
-}
-.mv-receipt time {
-  color: var(--m-muted);
-  font-size: 14px;
-}
-.mv-receipt .mv-lines,
-.mv-receipt .mv-total {
-  width: 100%;
-  text-align: start;
-}
-.mv-receipt-actions {
-  display: grid;
-  gap: 6px;
-  width: 100%;
-  margin-block-start: 16px;
-}
 .menu-view .mv-close,
 .mv-dialog .mv-close {
   position: absolute;
@@ -1352,12 +1320,32 @@
   );
 }
 
-/* A display-only menu: the items, their prices and choices, but nothing to add to an order. */
-.menu-view.view-only .mv-plus,
-.menu-view.view-only .mv-add,
-.menu-view.view-only .mv-feature-row .mv-main-button,
-.menu-view.view-only .mv-spin-copy .mv-main-button {
-  display: none;
+/* A menu that takes no orders: sizes and extras are a price list, with nothing to tick. */
+.mv-prices {
+  margin: 14px 0 0;
+}
+.mv-prices h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.mv-prices ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mv-prices li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-block-end: 1px solid var(--m-line);
+}
+.mv-prices li:last-child {
+  border-block-end: 0;
+}
+.mv-prices li > bdi {
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 /* An order sent to the shop, followed live at the bottom of the menu. */

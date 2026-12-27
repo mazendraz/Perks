@@ -40,11 +40,14 @@ export function OnboardingMenuStep({
   draft,
   lang,
   endpoint,
+  ordering,
   onSaved,
 }: {
   draft: DraftLike;
   lang: Language;
   endpoint: string;
+  /** Whether the menu picked so far takes orders. */
+  ordering: boolean;
   onSaved: (draft: never) => void;
 }) {
   const ar = lang === 'ar';
@@ -251,7 +254,7 @@ export function OnboardingMenuStep({
                 brand={brand}
                 imageUrl={() => ''}
                 logoUrl={logoUrl}
-                ordering={false}
+                ordering={ordering}
               />
             ) : (
               <p className="muted onboarding-menu-empty">

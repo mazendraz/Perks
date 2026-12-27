@@ -65,7 +65,7 @@ async function billingState(db: DB, mid: string) {
     [mid],
   );
   const requests = await db.query(
-    `SELECT r.id,r.kind,r.plan_key,r.billing_period,r.addon_key,r.quantity,r.note,r.status,r.created_at,r.closed_at,r.close_reason,
+    `SELECT r.id,r.kind,r.plan_key,r.billing_period,r.addon_key,r.quantity,r.menu_choice,r.note,r.status,r.created_at,r.closed_at,r.close_reason,
       u.display_name AS requested_by_name
      FROM plan_requests r LEFT JOIN users u ON u.id=r.requested_by WHERE r.merchant_id=$1 ORDER BY r.created_at DESC LIMIT 10`,
     [mid],
@@ -152,13 +152,19 @@ async function setAddon(
       )
     ).rows[0];
     requireCondition(offer, 'ADDON_NOT_IN_PLAN', 409);
-    // The menu is one add-on, on or off; choosing one level of it replaces the other.
+    // The menu is one add-on, on or off; choosing one level of it replaces the other, and any
+    // smaller menu that was waiting for the end of the period.
     const menu = key === 'menu_display' || key === 'menu_orders';
     requireCondition(!menu || quantity === 1, 'VALIDATION_FAILED', 422);
     if (menu)
       await db.query(
         "DELETE FROM subscription_addons WHERE merchant_id=$1 AND key IN ('menu_display','menu_orders') AND key<>$2",
         [m, key],
+      );
+    if (menu)
+      await db.query(
+        'UPDATE merchant_subscriptions SET pending_menu=NULL,pending_menu_at=NULL,pending_menu_plan_id=NULL WHERE merchant_id=$1 AND pending_plan_id IS NULL AND pending_menu IS NOT NULL',
+        [m],
       );
     requireCondition(
       offer.max_total === null ||
@@ -310,6 +316,9 @@ export function billingModule(app: FastifyInstance, pools: Pools) {
             b.reason,
           ])
         ).rows[0].r;
+        // The menu picked with the plan: no second request for ordering.
+        if (r.menu_choice)
+          await db.query('SELECT choose_plan_menu($1,$2,$3)', [m, r.menu_choice, b.reason]);
       } else {
         const current = (
           await db.query(

@@ -28,7 +28,7 @@ export type SentOrder = {
 export type OrderStampResult =
   | { outcome: 'awarded'; quantity: number; balanceAfter: number; rewardEarned: boolean }
   | { outcome: 'not_eligible'; reason: string; nextAt?: string };
-/** Sends the order through the live menu, or keeps the receipt to show the cashier. */
+/** Sends the order through the live menu and follows it. */
 export type MenuOrdering = {
   code: string;
   send: (

@@ -52,6 +52,10 @@ export function draftMenuModule(app: FastifyInstance, pools: Pools, c: Config) {
       data.services !== 'menu' && data.program?.rewardTitle
         ? { slug: data.slug, reward: data.program.rewardTitle }
         : null,
+    // What the shop gets when it is created (set_merchant_services): only these two plans show.
+    ordering: data.plan !== 'menu' && data.plan !== 'growth',
+    level: data.plan === 'menu' || data.plan === 'growth' ? 'display' : 'orders',
+    branches: [],
   });
   const store = (actor: Actor, draft: string, picture: Picture) =>
     transaction(

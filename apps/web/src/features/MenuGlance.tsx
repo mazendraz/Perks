@@ -90,7 +90,7 @@ export function MenuGlance({
         <div className="menu-glance-text">
           {view !== 'cashier' && (
             <p className="menu-glance-kind">
-              {menu.ordering
+              {menu.level === 'orders'
                 ? ar
                   ? 'منيو بالطلبات: الزبون بيبعت طلبه من موبايله، والطلب بيرن عند الكاشير.'
                   : 'Menu with ordering: customers send their order from their phone and it rings at the cashier.'

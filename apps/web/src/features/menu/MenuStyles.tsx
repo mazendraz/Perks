@@ -56,8 +56,9 @@ export type BodyProps = {
   imageUrl: ImageUrl;
   fit: ImageFit;
   open: (item: MenuItem) => void;
-  /** Straight into the order, or open first when there is something to choose. */
-  quick: (item: MenuItem) => void;
+  /** Straight into the order, or open first when there is something to choose. Absent on a menu
+   *  that takes no orders: then no template draws an order button. */
+  quick?: (item: MenuItem) => void;
   /** An item or the order is open over the menu: Stories wait. */
   paused: boolean;
   searching: boolean;
@@ -65,7 +66,6 @@ export type BodyProps = {
   setQuery: (query: string) => void;
   /** The menu's own name, when it says more than the shop name. */
   title: string;
-  openList: () => void;
   listCount: number;
   /** The section to show first (from the first page), and a counter to ask again. */
   focus?: { id: string; seq: number };
@@ -308,7 +308,7 @@ function PriceBody({
                           ))}
                         </p>
                       ) : null}
-                      {item.available && (
+                      {quick && item.available && (
                         <button
                           type="button"
                           className="mv-outline-button"
@@ -350,7 +350,7 @@ function Feature({
   imageUrl: ImageUrl;
   fit: ImageFit;
   open: (item: MenuItem) => void;
-  quick: (item: MenuItem) => void;
+  quick?: (item: MenuItem) => void;
 }) {
   const kind = staticKind(item);
   const description = menuText(item.description, lang);
@@ -387,7 +387,7 @@ function Feature({
         {description && <p dir="auto">{description}</p>}
         <div className="mv-feature-row">
           <Price item={item} lang={lang} />
-          {item.available && (
+          {quick && item.available && (
             <button
               type="button"
               className="mv-main-button compact"
@@ -516,7 +516,7 @@ function Row({
   imageUrl: ImageUrl;
   fit: ImageFit;
   open: (item: MenuItem) => void;
-  quick: (item: MenuItem) => void;
+  quick?: (item: MenuItem) => void;
   icon: ReturnType<typeof categoryIcon>;
 }) {
   const description = menuText(item.description, lang);
@@ -644,7 +644,7 @@ function CarouselBody({
         <Price item={item} lang={lang} />
         <Marks item={item} lang={lang} />
         {description && <p dir="auto">{description}</p>}
-        {item.available && (
+        {quick && item.available && (
           <button type="button" className="mv-main-button" onClick={() => quick(item)}>
             <span>
               {hasChoices(item)
@@ -776,6 +776,7 @@ function BuildBody({
   imageUrl,
   fit,
   open,
+  quick,
   searching,
   title,
   focus,
@@ -800,24 +801,36 @@ function BuildBody({
     <div className="mv-builder" ref={top}>
       <div className="mv-build-intro">
         <h2 className="mv-big-title">
-          <bdi>{title || (ar(lang) ? 'ركّب طلبك' : 'Build your order')}</bdi>
+          <bdi>
+            {title ||
+              (quick
+                ? ar(lang)
+                  ? 'ركّب طلبك'
+                  : 'Build your order'
+                : ar(lang)
+                  ? 'المنيو'
+                  : 'Menu')}
+          </bdi>
         </h2>
-        <ol className="mv-steps small" aria-label={ar(lang) ? 'الخطوات' : 'Steps'}>
-          {[
-            ar(lang) ? 'القسم' : 'Section',
-            ar(lang) ? 'الصنف' : 'Item',
-            ar(lang) ? 'اختياراتك' : 'Your choices',
-          ].map((label, at) => (
-            <li
-              key={label}
-              className={at + 1 < step ? 'done' : at + 1 === step ? 'now' : undefined}
-              aria-current={at + 1 === step ? 'step' : undefined}
-            >
-              <span>{at + 1 < step ? <MenuIcon name="check" size={14} /> : at + 1}</span>
-              <small>{label}</small>
-            </li>
-          ))}
-        </ol>
+        {/* The steps lead to an order: a menu that takes none is just sections and items. */}
+        {quick && (
+          <ol className="mv-steps small" aria-label={ar(lang) ? 'الخطوات' : 'Steps'}>
+            {[
+              ar(lang) ? 'القسم' : 'Section',
+              ar(lang) ? 'الصنف' : 'Item',
+              ar(lang) ? 'اختياراتك' : 'Your choices',
+            ].map((label, at) => (
+              <li
+                key={label}
+                className={at + 1 < step ? 'done' : at + 1 === step ? 'now' : undefined}
+                aria-current={at + 1 === step ? 'step' : undefined}
+              >
+                <span>{at + 1 < step ? <MenuIcon name="check" size={14} /> : at + 1}</span>
+                <small>{label}</small>
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
       {step === 1 && offers}
       {!categories.length && <Empty lang={lang} searching={searching} />}
@@ -1095,7 +1108,7 @@ function StoriesBody({
           </ul>
         )}
         <div className="mv-story-actions">
-          {item?.available && (
+          {quick && item?.available && (
             <button type="button" className="mv-story-add" onClick={() => quick(item)}>
               <span>
                 {hasChoices(item)
@@ -1286,7 +1299,7 @@ function Shelf({
   imageUrl: ImageUrl;
   fit: ImageFit;
   open: (item: MenuItem) => void;
-  quick: (item: MenuItem) => void;
+  quick?: (item: MenuItem) => void;
   all: () => void;
 }) {
   const track = useRef<HTMLUListElement>(null);
@@ -1710,14 +1723,16 @@ function SwipeBody({
                 >
                   <MenuIcon name="heart" size={26} />
                 </button>
-                <button
-                  type="button"
-                  className="add"
-                  aria-label={(rtl ? 'ضيف للطلب: ' : 'Add to order: ') + itemName(item, lang)}
-                  onClick={() => quick(item)}
-                >
-                  <MenuIcon name="plus" size={22} />
-                </button>
+                {quick && (
+                  <button
+                    type="button"
+                    className="add"
+                    aria-label={(rtl ? 'ضيف للطلب: ' : 'Add to order: ') + itemName(item, lang)}
+                    onClick={() => quick(item)}
+                  >
+                    <MenuIcon name="plus" size={22} />
+                  </button>
+                )}
               </div>
               <p className="mv-swipe-hint" role="status">
                 {note ||
@@ -1793,10 +1808,13 @@ function SwipeBody({
                   <AddButton
                     item={entry}
                     lang={lang}
-                    quick={(chosen) => {
-                      tray.current?.close();
-                      quick(chosen);
-                    }}
+                    quick={
+                      quick &&
+                      ((chosen) => {
+                        tray.current?.close();
+                        quick(chosen);
+                      })
+                    }
                   />
                 </li>
               ))}

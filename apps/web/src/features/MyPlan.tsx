@@ -8,6 +8,7 @@ import {
   type AddonKey,
   type EffectiveEntitlements,
 } from '../../../../packages/contracts/src/entitlements.js';
+import { planMenuChoices, type MenuChoice } from '../../../../packages/contracts/src/owner-plan.js';
 import { annualPaidMonths } from '../../../../packages/contracts/src/plan-catalog.js';
 import { api, ApiError, errorText } from '../api.js';
 import { addonLabel, day, featureLabel, levelLabel, limitLabel, money } from './billing-labels.js';
@@ -27,6 +28,9 @@ export interface PlanState {
     pastDueSince: string | null;
     pendingPlan: string | null;
     pendingEffectiveAt: string | null;
+    /** A smaller menu that starts when the current period ends. */
+    pendingMenu?: MenuChoice | null;
+    pendingMenuAt?: string | null;
   };
   /** False: new stamps and menu orders wait for the payment. */
   serviceOpen?: boolean;
@@ -60,13 +64,14 @@ export interface PlanState {
     billing_period: string | null;
     addon_key: string | null;
     quantity: number | null;
+    menu_choice?: MenuChoice | null;
     status: 'open' | 'approved' | 'declined' | 'withdrawn';
     created_at: string;
     close_reason: string | null;
   } | null;
 }
 type Ask =
-  | { kind: 'change_plan'; plan: string; billingPeriod: 'monthly' | 'annual' }
+  | { kind: 'change_plan'; plan: string; billingPeriod: 'monthly' | 'annual'; menu?: MenuChoice }
   | { kind: 'addon'; addonKey: AddonKey; quantity: number };
 
 const PHONE = '01006111380';
@@ -82,6 +87,24 @@ const taglines: Record<string, [string, string]> = {
 const menuRank = { none: 0, display: 1, orders: 2 } as const;
 const menuLevelOf = (value: unknown) =>
   value === 'display' || value === 'orders' ? value : 'none';
+const menuChoiceText: Record<MenuChoice, [string, string]> = {
+  none: ['من غير منيو', 'No menu'],
+  display: ['منيو للعرض بس', 'Menu to browse only'],
+  orders: ['منيو بالطلب', 'Menu with ordering'],
+};
+const menuChoiceHint: Record<MenuChoice, [string, string]> = {
+  none: ['الكارت بس', 'Loyalty card only'],
+  display: [
+    'الزبون بيتفرّج على الأصناف والأسعار ويطلب من الكاشير.',
+    'Customers browse items and prices and order at the counter.',
+  ],
+  orders: [
+    'الزبون بيبعت طلبه من موبايله ويرن عند الكاشير.',
+    'Customers send their order from their phone and it rings at the cashier.',
+  ],
+};
+const isMenuAddon = (key: string) => key === 'menu_display' || key === 'menu_orders';
+const menuAddonOf = (choice: MenuChoice) => (choice === 'orders' ? 'menu_orders' : 'menu_display');
 const kindWords = {
   branch: ['الفروع', 'Branches'],
   program: ['برامج الأختام', 'Stamp programs'],
@@ -196,6 +219,13 @@ export function PlanBanners({
             : ''),
     });
   }
+  if (kind === 'info' && s.pendingMenu && !s.pendingPlan)
+    lines.push({
+      tone: 'info',
+      text: ar
+        ? `المنيو زي ما هو لحد ${day(s.pendingMenuAt ?? null, lang)}، وبعدها هيبقى: ${menuChoiceText[s.pendingMenu][0]}.`
+        : `Your menu stays as it is until ${day(s.pendingMenuAt ?? null, lang)}. After that: ${menuChoiceText[s.pendingMenu][1].toLowerCase()}.`,
+    });
   if (kind === 'info' && s.cancelAtPeriodEnd && s.status !== 'cancelled')
     lines.push({
       tone: 'warning',
@@ -410,9 +440,32 @@ export function MyPlan({
     })
     .filter((x) => x !== null);
 
+  const menuLevel = menuLevelOf(e.features.digital_menu);
+  /** What a menu costs a month on a plan; 0 when the plan includes it. */
+  const menuCost = (plan: PlanState['catalog'][number] | undefined, choice: MenuChoice) =>
+    choice === 'none' || plan?.entitlements.digital_menu === choice
+      ? 0
+      : (plan?.addons.find((x) => x.key === menuAddonOf(choice))?.unitAmountMinor ?? 0);
+  // Starts on the menu the shop has now, so nothing changes without the owner changing it.
+  const askPlan = (plan: PlanState['catalog'][number], billingPeriod: 'monthly' | 'annual') => {
+    const choices = planMenuChoices(plan);
+    startAsk({
+      kind: 'change_plan',
+      plan: plan.key,
+      billingPeriod,
+      ...(choices.length ? { menu: choices.includes(menuLevel) ? menuLevel : choices[0]! } : {}),
+    });
+  };
   const askText = (a: Ask) => {
     if (a.kind === 'addon') {
       const offer = current?.addons.find((x) => x.key === a.addonKey);
+      if (isMenuAddon(a.addonKey))
+        return (
+          addonLabel(a.addonKey, lang) +
+          (offer
+            ? ` = ${money(offer.unitAmountMinor, s.currency, lang)} ${ar ? 'في الشهر' : 'a month'}`
+            : '')
+        );
       return ar
         ? `${addonLabel(a.addonKey, lang)} × ${a.quantity}${offer ? ` = ${money(offer.unitAmountMinor * a.quantity, s.currency, lang)} في الشهر زيادة` : ''}`
         : `${addonLabel(a.addonKey, lang)} × ${a.quantity}${offer ? ` = ${money(offer.unitAmountMinor * a.quantity, s.currency, lang)} more a month` : ''}`;
@@ -429,13 +482,40 @@ export function MyPlan({
     const diff =
       amount === undefined
         ? null
-        : perMonth(amount, a.billingPeriod) - perMonth(s.priceMinor, s.billingPeriod);
+        : perMonth(amount, a.billingPeriod) -
+          perMonth(s.priceMinor, s.billingPeriod) +
+          (a.menu
+            ? menuCost(target, a.menu) -
+              state.addons
+                .filter((x) => isMenuAddon(x.key))
+                .reduce((sum, x) => sum + x.unit_amount_minor, 0)
+            : 0);
     const delta =
       diff === null || diff === 0
         ? ''
         : ar
           ? ` يعني ${diff > 0 ? 'زيادة' : 'توفير'} ${money(Math.abs(diff), s.currency, lang)} في الشهر عن دلوقتي.`
           : ` That is ${money(Math.abs(diff), s.currency, lang)} a month ${diff > 0 ? 'more' : 'less'} than now.`;
+    const extra = a.menu ? menuCost(target, a.menu) : 0;
+    const menu = a.menu
+      ? ' ' +
+        menuChoiceText[a.menu][ar ? 0 : 1] +
+        (a.menu === 'none'
+          ? ''
+          : extra
+            ? ` + ${money(extra, s.currency, lang)} ${ar ? 'في الشهر' : 'a month'}`
+            : ar
+              ? ' داخل في الباقة'
+              : ' included') +
+        '.'
+      : '';
+    const until = s.currentPeriodEnd ?? s.trialEndsAt;
+    const keeps =
+      a.menu && !lower && until && menuRank[a.menu] < menuRank[menuLevel]
+        ? ar
+          ? ` المنيو اللي عندك شغال لحد ${day(until, lang)}.`
+          : ` The menu you have now keeps running until ${day(until, lang)}.`
+        : '';
     const when = lower
       ? ar
         ? ` التغيير بيبدأ يوم التجديد ${day(s.currentPeriodEnd, lang)}، وهتختار اللي يفضل شغال.`
@@ -443,7 +523,7 @@ export function MyPlan({
       : ar
         ? ' بيبدأ أول ما الدفع يتسجل.'
         : ' It starts as soon as the payment is recorded.';
-    return head + delta + when;
+    return head + menu + delta + when + keeps;
   };
 
   return (
@@ -516,6 +596,7 @@ export function MyPlan({
                     kind: 'change_plan',
                     plan: state.request.plan_key!,
                     billingPeriod: (state.request.billing_period as 'monthly') || 'monthly',
+                    ...(state.request.menu_choice ? { menu: state.request.menu_choice } : {}),
                   },
             )}
           </p>
@@ -807,9 +888,7 @@ export function MyPlan({
                     <button
                       className={lower ? 'secondary small' : 'primary small'}
                       disabled={busy || !!open || amount === undefined}
-                      onClick={() =>
-                        startAsk({ kind: 'change_plan', plan: p.key, billingPeriod: period })
-                      }
+                      onClick={() => askPlan(p, period)}
                     >
                       {p.key === e.plan.key
                         ? ar
@@ -881,7 +960,48 @@ export function MyPlan({
           >
             <h2 id="plan-ask-title">{ar ? 'تأكيد الطلب' : 'Confirm your request'}</h2>
             <p>{askText(ask)}</p>
-            {ask.kind === 'addon' && (
+            {ask.kind === 'change_plan' &&
+              ask.menu &&
+              (() => {
+                const target = state.catalog.find((p) => p.key === ask.plan)!;
+                return (
+                  <fieldset className="plan-choices">
+                    <legend>{ar ? 'المنيو هيبقى إزاي؟' : 'Which menu?'}</legend>
+                    {planMenuChoices(target).map((choice) => {
+                      const cost = menuCost(target, choice);
+                      return (
+                        <label key={choice} className="plan-choice">
+                          <input
+                            type="radio"
+                            name="plan-menu"
+                            value={choice}
+                            checked={ask.menu === choice}
+                            onChange={() => setAsk({ ...ask, menu: choice })}
+                          />
+                          <span className="plan-choice-body">
+                            <span className="plan-choice-head">
+                              <strong>{menuChoiceText[choice][ar ? 0 : 1]}</strong>
+                              <span className="plan-choice-price">
+                                {choice === 'none'
+                                  ? ''
+                                  : cost
+                                    ? '+ ' +
+                                      money(cost, s.currency, lang) +
+                                      (ar ? ' / شهريًا' : ' / month')
+                                    : ar
+                                      ? 'داخل في الباقة'
+                                      : 'Included'}
+                              </span>
+                            </span>
+                            <small className="muted">{menuChoiceHint[choice][ar ? 0 : 1]}</small>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </fieldset>
+                );
+              })()}
+            {ask.kind === 'addon' && !isMenuAddon(ask.addonKey) && (
               <label>
                 {ar ? 'العدد' : 'Quantity'}
                 <input

@@ -112,10 +112,11 @@ export function AddButton({
 }: {
   item: MenuItem;
   lang: Language;
-  quick: (item: MenuItem) => void;
+  /** Absent on a menu that takes no orders. */
+  quick?: (item: MenuItem) => void;
   className?: string;
 }) {
-  if (!item.available) return null;
+  if (!quick || !item.available) return null;
   return (
     <button
       type="button"

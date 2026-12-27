@@ -29,7 +29,7 @@ import {
   type SentOrder,
 } from './menu-order.js';
 import { SentOrders } from './SentOrders.js';
-import { ItemDetails, ItemSteps } from './ItemDetails.js';
+import { ItemDetails, ItemPrices, ItemSteps } from './ItemDetails.js';
 import { MenuIcon } from './menu-art.js';
 import { categoryIcon, Marks, pictured, Price, ProductImage, type ImageUrl } from './menu-bits.js';
 import { MenuHome } from './MenuHome.js';
@@ -70,7 +70,7 @@ export function MenuView({
   listKey,
   live = false,
   onEvent,
-  ordering = true,
+  ordering,
   orders,
   branches,
   branch,
@@ -94,9 +94,11 @@ export function MenuView({
   live?: boolean;
   /** The customers' page counts item views and confirmed orders; the preview counts nothing. */
   onEvent?: (event: MenuEvent) => void;
-  /** False on a display-only menu: customers look and choose at the counter, with no order list. */
-  ordering?: boolean;
-  /** The live menu of a shop that takes orders: the order is sent to the shop and followed here. */
+  /** The server's answer, for customers and the owner's preview alike. False: nothing about
+   *  ordering is drawn, in any template. */
+  ordering: boolean;
+  /** The live menu sends the order to the shop and follows it here. The owner's preview has
+   *  everything but this. */
   orders?: MenuOrdering;
   /** Where the order goes: the branch from the QR, or the customer's pick among these. */
   branches?: OrderBranch[];
@@ -226,10 +228,10 @@ export function MenuView({
   };
   const opened = openedId ? items.get(openedId) : undefined;
   const add = (line: ListLine) => setLines(addLine(lines, line));
-  const quick = (item: MenuItem) =>
-    !ordering || hasChoices(item)
-      ? open(item)
-      : add({ item: item.id, size: 0, extras: [], count: 1 });
+  const quick = ordering
+    ? (item: MenuItem) =>
+        hasChoices(item) ? open(item) : add({ item: item.id, size: 0, extras: [], count: 1 })
+    : undefined;
   const page = () => scroller(root.current) ?? document.scrollingElement;
   const goCategory = (id: string) => {
     homeScroll.current = page()?.scrollTop ?? 0;
@@ -363,8 +365,7 @@ export function MenuView({
         (logoUrl ? ' has-logo' : '') +
         (readableOn(look.surface) === '#ffffff' ? ' dark-page' : '') +
         (settings.density === 'compact' ? ' compact' : '') +
-        (home ? ' at-home' : '') +
-        (ordering ? '' : ' view-only')
+        (home ? ' at-home' : '')
       }
       style={{
         ...menuThemeStyle(look, menu.lettering === 'shop' ? undefined : style),
@@ -442,8 +443,7 @@ export function MenuView({
               query={query}
               setQuery={setQuery}
               title={showTitle ? title : ''}
-              openList={() => listDialog.current?.showModal()}
-              listCount={count}
+              listCount={ordering ? count : 0}
               focus={focus}
               offers={
                 !hasHome && sectionOn('offers') && style !== 'stories' && !needle ? (
@@ -511,7 +511,9 @@ export function MenuView({
       >
         {opened && (
           <div className="mv-dialog-body">
-            {steps ? (
+            {!ordering ? (
+              <ItemPrices item={opened} lang={lang} imageUrl={imageUrl} fit={fit} />
+            ) : steps ? (
               <ItemSteps
                 key={opened.id}
                 item={opened}
@@ -542,68 +544,66 @@ export function MenuView({
           </div>
         )}
       </dialog>
-      <dialog
-        ref={listDialog}
-        className="mv-dialog"
-        aria-label={ar ? 'طلبك' : 'Your order'}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) listDialog.current?.close();
-        }}
-      >
-        <div className="mv-dialog-body">
-          {dropped.length > 0 && !lines.length && (
-            <div className="mv-dialog-copy mv-dropped" role="alert">
-              <h3>{ar ? 'الصنف خلص' : 'Sold out'}</h3>
-              <p>
-                {ar
-                  ? `${dropped.join('، ')} خلص وإنت بتطلب، فاتشال من طلبك. اختار حاجة تانية.`
-                  : `${dropped.join(', ')} ran out while you were ordering, so it was taken off. Choose something else.`}
-              </p>
-              <button
-                type="button"
-                className="mv-main-button"
-                onClick={() => {
-                  setDropped([]);
-                  listDialog.current?.close();
+      {ordering && (
+        <dialog
+          ref={listDialog}
+          className="mv-dialog"
+          aria-label={ar ? 'طلبك' : 'Your order'}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) listDialog.current?.close();
+          }}
+        >
+          <div className="mv-dialog-body">
+            {dropped.length > 0 && !lines.length && (
+              <div className="mv-dialog-copy mv-dropped" role="alert">
+                <h3>{ar ? 'الصنف خلص' : 'Sold out'}</h3>
+                <p>
+                  {ar
+                    ? `${dropped.join('، ')} خلص وإنت بتطلب، فاتشال من طلبك. اختار حاجة تانية.`
+                    : `${dropped.join(', ')} ran out while you were ordering, so it was taken off. Choose something else.`}
+                </p>
+                <button
+                  type="button"
+                  className="mv-main-button"
+                  onClick={() => {
+                    setDropped([]);
+                    listDialog.current?.close();
+                  }}
+                >
+                  <span>{ar ? 'ارجع للمنيو' : 'Back to the menu'}</span>
+                </button>
+              </div>
+            )}
+            {lines.length > 0 && (
+              <CustomerList
+                dropped={dropped}
+                lines={lines}
+                items={items}
+                lang={lang}
+                change={setLines}
+                send={orders?.send}
+                nearest={orders?.nearest}
+                branches={branches}
+                branch={branch}
+                chooseBranch={chooseBranch}
+                onStale={onStale}
+                onSent={(order) => {
+                  updateSent((list) => [order, ...list]);
+                  setLines([]);
                 }}
-              >
-                <span>{ar ? 'ارجع للمنيو' : 'Back to the menu'}</span>
-              </button>
-            </div>
-          )}
-          {lines.length > 0 && (
-            <CustomerList
-              dropped={dropped}
-              lines={lines}
-              items={items}
-              lang={lang}
-              change={setLines}
-              send={orders?.send}
-              nearest={orders?.nearest}
-              branches={branches}
-              branch={branch}
-              chooseBranch={chooseBranch}
-              onStale={onStale}
-              onSent={(order) => {
-                updateSent((list) => [order, ...list]);
-                setLines([]);
-              }}
-              detailsKey={orders?.code}
-              onConfirm={() =>
-                onEvent?.({
-                  kind: 'order',
-                  lines: lines.map((line) => ({ id: line.item, count: line.count })),
-                })
-              }
-              done={(clear) => {
-                if (clear) setLines([]);
-                listDialog.current?.close();
-              }}
-            />
-          )}
-          {closeButton(listDialog)}
-        </div>
-      </dialog>
+                detailsKey={orders?.code}
+                onConfirm={() =>
+                  onEvent?.({
+                    kind: 'order',
+                    lines: lines.map((line) => ({ id: line.item, count: line.count })),
+                  })
+                }
+              />
+            )}
+            {closeButton(listDialog)}
+          </div>
+        </dialog>
+      )}
     </article>
   );
 }

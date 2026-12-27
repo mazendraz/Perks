@@ -76,6 +76,17 @@ type StepId = 'name' | 'card' | 'menu' | 'payment' | 'publish';
 const MENU_PLANS = ['menu', 'menu_orders'];
 const isMenuPlan = (key?: string) => MENU_PLANS.includes(key ?? '');
 /** Whether a chosen plan still matches what the shop takes (it can change on the first step). */
+/** The menu the owner picked so far: in the order, or on the landing page before it. */
+const pickedOrdering = (services: OnboardingServices, order: Order | null) => {
+  if (order) return order.plan_key === 'menu_orders' || order.menu_addon === 'menu_orders';
+  try {
+    return services === 'menu'
+      ? localStorage.getItem(SIGNUP_PLAN_KEY) === 'menu_orders'
+      : localStorage.getItem(SIGNUP_MENU_KEY) === 'order';
+  } catch {
+    return false;
+  }
+};
 const orderFits = (services: OnboardingServices, order: Order | null) =>
   !!order &&
   (services === 'menu'
@@ -437,6 +448,7 @@ export function MerchantOnboarding({
             draft={draft}
             lang={lang}
             endpoint={endpoint}
+            ordering={pickedOrdering(services, fits ? order : null)}
             onSaved={(next: Draft) => {
               setDraft(next);
               advance();
@@ -978,6 +990,19 @@ function PaymentStep({
             addon.addon_key === (menuKind === 'order' ? 'menu_orders' : 'menu_display'),
         ) ?? null)
       : null;
+  /** What each menu costs with the plan picked below. */
+  const menuPrice = (kind: 'show' | 'order') => {
+    const price = menuAddons.find(
+      (addon) =>
+        addon.plan_key === selected &&
+        addon.addon_key === (kind === 'order' ? 'menu_orders' : 'menu_display'),
+    )?.amount_minor;
+    return price
+      ? '+ ' + money(ar, price) + (ar ? ' / شهريًا' : ' / month')
+      : ar
+        ? 'داخل في الباقة'
+        : 'included';
+  };
   const monthly = (plan: Plan) => plan.amount_minor + (addonFor(plan.plan_key)?.amount_minor ?? 0);
 
   async function choose(event: FormEvent<HTMLFormElement>) {
@@ -1039,7 +1064,8 @@ function PaymentStep({
                 aria-pressed={menuKind === 'show'}
                 onClick={() => setMenuKind('show')}
               >
-                {ar ? 'منيو للعرض' : 'Menu to browse'}
+                {ar ? 'منيو للعرض بس' : 'Menu to browse only'}
+                {selected && <small> · {menuPrice('show')}</small>}
               </button>
               <button
                 type="button"
@@ -1047,7 +1073,8 @@ function PaymentStep({
                 aria-pressed={menuKind === 'order'}
                 onClick={() => setMenuKind('order')}
               >
-                {ar ? 'منيو بالطلبات' : 'Menu with ordering'}
+                {ar ? 'منيو بالطلب' : 'Menu with ordering'}
+                {selected && <small> · {menuPrice('order')}</small>}
               </button>
             </div>
             <small className="field-hint">
@@ -1092,10 +1119,10 @@ function PaymentStep({
                   <small className="plan-choice-menu">
                     {addonFor(plan.plan_key)
                       ? ar
-                        ? `الكارت ${money(ar, plan.amount_minor)} + ${menuKind === 'order' ? 'المنيو بالطلبات' : 'المنيو'} ${money(ar, addonFor(plan.plan_key)!.amount_minor)}`
+                        ? `الكارت ${money(ar, plan.amount_minor)} + ${menuKind === 'order' ? 'المنيو بالطلب' : 'المنيو'} ${money(ar, addonFor(plan.plan_key)!.amount_minor)}`
                         : `Card ${money(ar, plan.amount_minor)} + ${menuKind === 'order' ? 'menu with ordering' : 'menu'} ${money(ar, addonFor(plan.plan_key)!.amount_minor)}`
                       : ar
-                        ? `${menuKind === 'order' ? 'المنيو بالطلبات' : 'المنيو'} داخل في الباقة`
+                        ? `${menuKind === 'order' ? 'المنيو بالطلب' : 'المنيو'} داخل في الباقة`
                         : `${menuKind === 'order' ? 'Menu with ordering' : 'The menu'} is included`}
                   </small>
                 )}

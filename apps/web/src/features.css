@@ -2652,7 +2652,8 @@ input[inputmode='numeric'] {
   margin: 0 0 16px;
   padding: 0;
 }
-.onboarding-step .plan-choices > .plan-choice {
+.onboarding-step .plan-choices > .plan-choice,
+.dialog .plan-choices > .plan-choice {
   display: flex;
   flex-direction: row;
   align-items: flex-start;

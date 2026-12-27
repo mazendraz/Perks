@@ -8,7 +8,7 @@ import type {
 } from '../../../../../packages/contracts/src/merchant-menu.js';
 import { formatPrice, linePrice, menuText, type ListLine } from '../merchant-menu-format.js';
 import { MenuIcon } from './menu-art.js';
-import { Count, Marks, pictured, ProductImage, type ImageUrl } from './menu-bits.js';
+import { Count, Marks, pictured, Price, ProductImage, type ImageUrl } from './menu-bits.js';
 
 /*
  * Choosing an item: size, the shop's choice groups (milk, sugar, a sauce…), extras, a note and how
@@ -299,6 +299,53 @@ function AddBar({
         </span>
         <bdi>{formatPrice(choice.price, lang)}</bdi>
       </button>
+    </div>
+  );
+}
+
+/** The item on a menu that takes no orders: what there is and what it costs, nothing to choose. */
+export function ItemPrices({
+  item,
+  lang,
+  imageUrl,
+  fit,
+}: Pick<Props, 'item' | 'lang' | 'imageUrl' | 'fit'>) {
+  const ar = lang === 'ar';
+  const description = menuText(item.description, lang);
+  const list = (key: string, title: string, options: MenuOption[], added: boolean) => (
+    <section key={key} className="mv-prices">
+      <h4 dir="auto">{title}</h4>
+      <ul>
+        {options.map((entry, index) => (
+          <li key={index}>
+            <span dir="auto">{menuText(entry.name, lang)}</span>
+            {(!added || entry.price > 0) && (
+              <bdi>
+                {added && '+ '}
+                {formatPrice(entry.price, lang)}
+              </bdi>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+  return (
+    <div className={'mv-detail' + (pictured(item) ? '' : ' text-only')}>
+      {pictured(item) && (
+        <ProductImage item={item} imageUrl={imageUrl} fit={fit} large className="mv-detail-art" />
+      )}
+      <div className="mv-dialog-copy">
+        <h3 dir="auto">{menuText(item.name, lang)}</h3>
+        {!item.sizes?.length && <Price item={item} lang={lang} />}
+        <Marks item={item} lang={lang} />
+        {!!item.sizes?.length && list('sizes', ar ? 'الأحجام' : 'Sizes', item.sizes, false)}
+        {description && <p dir="auto">{description}</p>}
+        {(item.groups ?? []).map((group) =>
+          list(group.id, menuText(group.name, lang), group.options, true),
+        )}
+        {!!item.extras?.length && list('extras', ar ? 'إضافات' : 'Extras', item.extras, true)}
+      </div>
     </div>
   );
 }

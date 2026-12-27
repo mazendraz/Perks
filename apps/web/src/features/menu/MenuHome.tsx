@@ -60,7 +60,7 @@ export function MenuHome({
   /** The search field, when the customer opened it. */
   search: ReactNode;
   open: (item: MenuItem) => void;
-  quick: (item: MenuItem) => void;
+  quick?: (item: MenuItem) => void;
   goCategory: (id: string) => void;
 }) {
   const ar = lang === 'ar';

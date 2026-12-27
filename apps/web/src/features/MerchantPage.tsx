@@ -992,6 +992,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
             merchantId={grant.merchant_id}
             lang={lang}
             onOpenBrand={() => setTab('identity')}
+            onOpenPlan={() => setTab('subscription')}
           />
         )}
         {tab === 'materials' && <Materials grant={grant} lang={lang} />}

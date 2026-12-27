@@ -24,6 +24,8 @@ type Props = {
   setMenu: (menu: MerchantMenu) => void;
   lang: Language;
   brand: MenuBrand;
+  /** Whether this shop's menu takes orders, so each template shows what customers get. */
+  ordering: boolean;
   imageUrl: (id: string) => string;
   logoUrl: string | null;
   /** The picture behind the shop name on the first page, while it uploads. */
@@ -53,6 +55,7 @@ function TemplatePreview({
   imageUrl,
   logoUrl,
   hasItems,
+  ordering,
 }: {
   menu: MerchantMenu;
   style: MenuStyle;
@@ -61,6 +64,7 @@ function TemplatePreview({
   imageUrl: (id: string) => string;
   logoUrl: string | null;
   hasItems: boolean;
+  ordering: boolean;
 }) {
   const shown = hasItems ? menu : withSampleItems(menu, 'mixed');
   return (
@@ -72,6 +76,7 @@ function TemplatePreview({
           brand={brand}
           imageUrl={imageUrl}
           logoUrl={logoUrl}
+          ordering={ordering}
         />
       </span>
     </span>
@@ -121,6 +126,7 @@ export function LookSettings({
   setMenu,
   lang,
   brand,
+  ordering,
   imageUrl,
   logoUrl,
   heroUpload,
@@ -203,6 +209,7 @@ export function LookSettings({
               imageUrl={imageUrl}
               logoUrl={logoUrl}
               hasItems={hasItems}
+              ordering={ordering}
             />
             <strong>
               <bdi>{templateNames[value].name}</bdi>

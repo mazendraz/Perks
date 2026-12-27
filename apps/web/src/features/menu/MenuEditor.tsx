@@ -118,12 +118,15 @@ export function MenuEditor({
   draft,
   lang,
   onOpenBrand,
+  onOpenPlan,
 }: {
   merchantId?: string;
   draft?: DraftMenu;
   lang: Language;
   /** Opens the shop identity (logo, colors, font) in the dashboard. */
   onOpenBrand?: () => void;
+  /** Opens the shop's plan, where ordering is added. */
+  onOpenPlan?: () => void;
 }) {
   const ar = lang === 'ar';
   const other: Language = ar ? 'en' : 'ar';
@@ -139,6 +142,7 @@ export function MenuEditor({
   const [state, setState] = useState<MerchantMenuState>();
   const [tab, setTab] = useState<Tab>(draft ? 'look' : 'items');
   const [preview, setPreview] = useState<Language>(lang);
+  const [previewBranch, setPreviewBranch] = useState<string>();
   // The preview may show sample pictures of each kind, and a smaller or larger phone.
   const [sample, setSample] = useState<SampleKind | 'mine'>('mine');
   const [screen, setScreen] = useState<'small' | 'medium' | 'large'>('medium');
@@ -1381,6 +1385,7 @@ export function MenuEditor({
         setMenu={setMenu}
         lang={lang}
         brand={brand}
+        ordering={state.ordering}
         imageUrl={imageUrl}
         logoUrl={logoUrl}
         heroUpload={Object.values(uploads).find((upload) => upload.kind === 'hero')}
@@ -1643,6 +1648,10 @@ export function MenuEditor({
       imageUrl={imageUrl}
       logoUrl={logoUrl}
       loyalty={state.loyalty}
+      ordering={state.ordering}
+      branches={state.branches}
+      branch={previewBranch}
+      chooseBranch={setPreviewBranch}
       actions={
         <button
           type="button"
@@ -1682,6 +1691,25 @@ export function MenuEditor({
           {ar
             ? 'معاينة الإدارة للقراءة بس. الحفظ والنشر من حساب صاحب المحل.'
             : 'Admin preview is read-only. Saving and publishing happen from the owner account.'}
+        </p>
+      )}
+      {state.level === 'display' && onOpenPlan && !readOnly && (
+        <div className="notice me-ordering" role="note">
+          <span>
+            {ar
+              ? 'الطلب من المنيو محتاج إضافة. دلوقتي الزبون بيتفرّج على الأصناف والأسعار بس.'
+              : 'Ordering from the menu needs an add-on. For now customers only see items and prices.'}
+          </span>
+          <button type="button" className="secondary small" onClick={onOpenPlan}>
+            {ar ? 'شوف السعر واطلبها' : 'See the price and add it'}
+          </button>
+        </div>
+      )}
+      {state.level === 'orders' && !state.ordering && (
+        <p className="notice warning" role="note">
+          {ar
+            ? 'الطلب من المنيو واقف لحد ما الاشتراك يتجدد. الزبون شايف الأصناف والأسعار بس.'
+            : 'Menu orders are stopped until the subscription is renewed. Customers only see items and prices.'}
         </p>
       )}
       {restored && (

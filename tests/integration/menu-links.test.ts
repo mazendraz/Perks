@@ -95,6 +95,7 @@ test('the team sees the menu state; the link appears only once it is live', asyn
     published: false,
     hasUnpublishedChanges: false,
     ordering: true,
+    level: 'orders',
     categories: 0,
     items: 0,
   });

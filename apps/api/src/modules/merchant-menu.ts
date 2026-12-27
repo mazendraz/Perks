@@ -11,6 +11,7 @@ import {
   type MenuStats,
   type MenuSummary,
   type MerchantMenu,
+  type MenuLevel,
   type MerchantMenuState,
   type PublicMerchantMenu,
 } from '../../../../packages/contracts/src/merchant-menu.js';
@@ -50,8 +51,9 @@ type Db = { query: Pools['pool']['query'] };
 export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: Config) {
   const files = createFileStore(config);
   const small = new Map<string, Buffer>();
+  type Shop = MenuBrand & Pick<MerchantMenuState, 'loyalty' | 'ordering' | 'level' | 'branches'>;
   const state = (
-    { loyalty, ...brand }: MenuBrand & { loyalty: MenuLoyalty | null },
+    { loyalty, ordering, level, branches, ...brand }: Shop,
     row?: MenuRow,
   ): MerchantMenuState => ({
     menu: row?.draft ?? null,
@@ -62,11 +64,14 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
     hasUnpublishedChanges: row?.has_unpublished_changes ?? false,
     brand,
     loyalty,
+    ordering,
+    level,
+    branches,
   });
   const fields =
     'draft, published, revision, public_code, published IS NOT NULL AS is_published, published IS NOT NULL AND draft IS DISTINCT FROM published AS has_unpublished_changes';
   // The shop identity (logo, colors, font) every menu follows unless it has its own theme.
-  const brandOf = async (db: Db, m: string) => {
+  const brandOf = async (db: Db, m: string): Promise<Shop> => {
     const row = (
       await db.query<{
         name: string;
@@ -76,8 +81,16 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
         surface_color: string;
         brand_font: MenuBrand['font'];
         loyalty: MenuLoyalty | null;
+        ordering: boolean;
+        level: MenuLevel;
+        branches: MerchantMenuState['branches'];
       }>(
-        'SELECT name, logo_asset_id, primary_color, accent_color, surface_color, brand_font, menu_loyalty(id) AS loyalty FROM merchants WHERE id=$1',
+        `SELECT name, logo_asset_id, primary_color, accent_color, surface_color, brand_font,
+           menu_loyalty(id) AS loyalty, merchant_ordering(id) AS ordering, merchant_menu_level(id) AS level,
+           (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'name', b.name, 'address', b.address,
+              'located', b.latitude IS NOT NULL) ORDER BY b.name, b.id), '[]'::jsonb)
+            FROM branches b WHERE b.merchant_id = merchants.id AND b.status = 'active') AS branches
+         FROM merchants WHERE id=$1`,
         [m],
       )
     ).rows[0];
@@ -90,6 +103,9 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
       surface: row.surface_color,
       font: row.brand_font,
       loyalty: row.loyalty,
+      ordering: row.ordering,
+      level: row.level,
+      branches: row.branches,
     };
   };
 
@@ -130,6 +146,7 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
               published: boolean;
               changes: boolean;
               ordering: boolean;
+              level: MenuLevel;
               categories: number;
               items: number;
             } | null;
@@ -143,6 +160,7 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
           published: value.published,
           hasUnpublishedChanges: value.changes,
           ordering: value.ordering,
+          level: value.level,
           categories: value.categories,
           items: value.items,
         } satisfies MenuSummary;

@@ -111,6 +111,13 @@ test('owner drafts, publishes, revises and unpublishes; customers only see the p
       font: 'cairo',
     },
     loyalty,
+    // The preview gets the same answer as the customers' page.
+    ordering: true,
+    level: 'orders',
+    branches: [
+      { id: ids.branchA, name: 'الزمالك', address: '', located: false },
+      { id: ids.branchA2, name: 'المعادي', address: '', located: false },
+    ],
   });
 
   const draft = await write('save', 1, owner);

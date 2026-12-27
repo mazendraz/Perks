@@ -107,7 +107,7 @@ export function PublicMerchantMenu({ code }: { code: string }) {
     };
   }, [lang, data]);
   // A shop with ordering receives the order; one with a display menu has no order list at all.
-  const sendsOrders = data ? data.ordering !== false : false;
+  const sendsOrders = data?.ordering === true;
   const orders = useMemo(() => (sendsOrders ? menuOrdering(code) : undefined), [code, sendsOrders]);
   const ar = lang === 'ar';
   const missing = failure === 404 || failure === 400 || failure === 422;
@@ -125,7 +125,7 @@ export function PublicMerchantMenu({ code }: { code: string }) {
           listKey={'perks.menu-list.' + code}
           live
           onEvent={(event) => trackMenu(code, event)}
-          ordering={data.ordering !== false}
+          ordering={sendsOrders}
           orders={orders}
           branches={data.branches}
           branch={branch}
@@ -187,10 +187,19 @@ export function MerchantMenuEditor({
   merchantId,
   lang,
   onOpenBrand,
+  onOpenPlan,
 }: {
   merchantId: string;
   lang: Language;
   onOpenBrand?: () => void;
+  onOpenPlan?: () => void;
 }) {
-  return <MenuEditor merchantId={merchantId} lang={lang} onOpenBrand={onOpenBrand} />;
+  return (
+    <MenuEditor
+      merchantId={merchantId}
+      lang={lang}
+      onOpenBrand={onOpenBrand}
+      onOpenPlan={onOpenPlan}
+    />
+  );
 }

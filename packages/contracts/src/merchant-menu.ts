@@ -259,7 +259,14 @@ export type MerchantMenuState = {
   hasUnpublishedChanges: boolean;
   brand: MenuBrand;
   loyalty: MenuLoyalty | null;
+  /** The same answer the customers' page gets, so the preview is what customers see. */
+  ordering: boolean;
+  /** What the shop's plan has; `orders` without `ordering`: closed until the subscription is paid. */
+  level: MenuLevel;
+  /** The open branches, as the customers' page lists them. */
+  branches: { id: string; name: string; address: string; located: boolean }[];
 };
+export type MenuLevel = 'none' | 'display' | 'orders';
 /** The shop's running loyalty program, so the menu can invite customers to its card. */
 export type MenuLoyalty = { slug: string; reward: string };
 /** The menu's numbers for a period; a visitor is one phone, an order is one confirmed list. */
@@ -283,8 +290,10 @@ export type MenuSummary = {
   created: boolean;
   published: boolean;
   hasUnpublishedChanges: boolean;
-  /** Customers can build an order; false on a display-only menu. */
+  /** Customers can send an order right now. */
   ordering: boolean;
+  /** What the shop's plan has. */
+  level: MenuLevel;
   /** Sections that have at least one item. */
   categories: number;
   items: number;
@@ -292,8 +301,8 @@ export type MenuSummary = {
 export type PublicMerchantMenu = {
   merchant: { id: string } & MenuBrand;
   loyalty: MenuLoyalty | null;
-  /** False on a display-only menu (no order list). Missing on older payloads = ordering. */
-  ordering?: boolean;
+  /** Whether this menu takes orders; without it nothing about ordering is on the page. */
+  ordering: boolean;
   /** The shop's open branches an order can go to; `located`: it is on the map. */
   branches?: {
     id: string;

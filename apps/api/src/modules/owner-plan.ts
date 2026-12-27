@@ -9,6 +9,7 @@ import { getEntitlements } from '../entitlements.js';
 import type { ServiceConfig } from '../config.js';
 import {
   keepInput,
+  planMenuChoices,
   planRequestInput,
   walletMessageInput,
   walletPreviewQuery,
@@ -22,7 +23,7 @@ async function planState(db: DB, mid: string) {
   const s = (
     await db.query(
       `SELECT s.status,s.currency,s.billing_period,s.price_minor,s.trial_ends_at,s.current_period_start,s.current_period_end,
-        s.cancel_at_period_end,s.past_due_since,s.pending_effective_at,pp.key AS pending_key
+        s.cancel_at_period_end,s.past_due_since,s.pending_effective_at,s.pending_menu,s.pending_menu_at,pp.key AS pending_key
        FROM merchant_subscriptions s LEFT JOIN plans pp ON pp.id=s.pending_plan_id WHERE s.merchant_id=$1`,
       [mid],
     )
@@ -64,7 +65,7 @@ async function planState(db: DB, mid: string) {
   ).rows;
   const request = (
     await db.query(
-      `SELECT id,kind,plan_key,billing_period,addon_key,quantity,note,status,created_at,closed_at,close_reason
+      `SELECT id,kind,plan_key,billing_period,addon_key,quantity,menu_choice,note,status,created_at,closed_at,close_reason
        FROM plan_requests WHERE merchant_id=$1 AND (status='open' OR closed_at>clock_timestamp()-interval '14 days')
        ORDER BY created_at DESC LIMIT 1`,
       [mid],
@@ -94,6 +95,8 @@ async function planState(db: DB, mid: string) {
       pastDueSince: s.past_due_since,
       pendingPlan: s.pending_key,
       pendingEffectiveAt: s.pending_effective_at,
+      pendingMenu: s.pending_menu,
+      pendingMenuAt: s.pending_menu_at,
     },
     catalog,
     addons,
@@ -157,6 +160,24 @@ export function ownerPlanModule(app: FastifyInstance, pools: Pools, c: ServiceCo
                 ])
               ).rows[0];
               requireCondition(plan, 'NOT_FOUND', 404);
+              if (body.menu) {
+                const offer = (
+                  await db.query(
+                    `SELECT (SELECT enum_value FROM plan_entitlements WHERE plan_id=$1 AND key='digital_menu') AS digital_menu,
+                      (SELECT coalesce(jsonb_agg(jsonb_build_object('key',key)),'[]') FROM plan_addons
+                        WHERE plan_id=$1 AND currency=$2 AND is_active) AS addons`,
+                    [plan.id, s.currency],
+                  )
+                ).rows[0];
+                requireCondition(
+                  planMenuChoices({
+                    entitlements: { digital_menu: offer.digital_menu },
+                    addons: offer.addons,
+                  }).includes(body.menu),
+                  'VALIDATION_FAILED',
+                  422,
+                );
+              }
             } else {
               const offer = (
                 await db.query(
@@ -175,8 +196,8 @@ export function ownerPlanModule(app: FastifyInstance, pools: Pools, c: ServiceCo
             requireCondition(!open, 'PLAN_REQUEST_OPEN', 409);
             const row = (
               await db.query(
-                `INSERT INTO plan_requests(merchant_id,kind,plan_key,billing_period,addon_key,quantity,note,requested_by)
-                 VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+                `INSERT INTO plan_requests(merchant_id,kind,plan_key,billing_period,addon_key,quantity,menu_choice,note,requested_by)
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
                 [
                   m,
                   body.kind,
@@ -184,6 +205,7 @@ export function ownerPlanModule(app: FastifyInstance, pools: Pools, c: ServiceCo
                   body.kind === 'change_plan' ? body.billingPeriod : null,
                   body.kind === 'addon' ? body.addonKey : null,
                   body.kind === 'addon' ? body.quantity : null,
+                  (body.kind === 'change_plan' && body.menu) || null,
                   body.note || null,
                   actor.id,
                 ],

@@ -23,6 +23,7 @@ import { tokenHash } from '../crypto.js';
 import { audit, transaction, type DB, type Pools } from '../db.js';
 import { requireCondition } from '../errors.js';
 import { idempotencyKey, operation } from '../operations.js';
+import { emitOutbox } from '../outbox.js';
 import { merchantGrant } from '../policy.js';
 
 const publicParams = z.object({ code: z.string().regex(/^[a-f0-9]{32}$/) });
@@ -459,7 +460,8 @@ export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
     );
   });
 
-  // A payment recorded by mistake is taken back while the order is open and gave no stamp.
+  // A payment recorded by mistake is taken back while the order is open, together with the stamp it
+  // gave. One undo per stamp, so its id is the key: a repeated tap finds the payment already cleared.
   app.post('/api/v1/merchants/:m/menu-orders/:id/payment/undo', async (req) => {
     const actor = authenticated(req);
     const { m, id } = staffOrderParams.parse(req.params);
@@ -470,21 +472,42 @@ export function menuOrdersModule(app: FastifyInstance, pools: Pools) {
         const current = await lockedOrder(db, m, id, grant.role);
         if (!current.paid_at) return staffOrder(current);
         requireCondition(
-          menuOrderPaymentUndoable({
-            status: current.status,
-            paid: true,
-            stamped: current.stamped,
-          }),
+          menuOrderPaymentUndoable({ status: current.status, paid: true }),
           'MENU_ORDER_PAYMENT_FINAL',
           409,
         );
-        await db.query(
-          'UPDATE menu_orders SET paid_at=NULL, paid_by=NULL, updated_at=now() WHERE id=$1 AND merchant_id=$2',
-          [id, m],
+        const undone = await operation(
+          db,
+          actor,
+          {
+            scope: 'menu_order.payment_undo:' + id,
+            key: current.paid_at.toISOString().replace(/\./g, '-'),
+            payload: {},
+            merchantId: m,
+          },
+          async (operationId) =>
+            (await db.query('SELECT undo_menu_order_payment($1,$2) AS value', [id, operationId]))
+              .rows[0].value as {
+              correctionId?: string;
+              transactionId?: string;
+              membershipId?: string;
+              accountRevision?: number;
+            },
         );
         await audit(db, actor, 'menu_order.payment_undone', m, id, {
           total: Number(current.total),
+          ...(undone.correctionId ? { stampCorrectionId: undone.correctionId } : {}),
         });
+        if (undone.correctionId)
+          await emitOutbox(db, {
+            merchantId: m,
+            eventType: 'loyalty.corrected',
+            aggregateId: undone.membershipId!,
+            revision: undone.accountRevision!,
+            payload: { transactionId: undone.transactionId },
+            dedupeKey: 'correction:' + undone.correctionId,
+            kind: 'domain_event',
+          });
         return staffOrder(await lockedOrder(db, m, id, grant.role));
       },
       actor,

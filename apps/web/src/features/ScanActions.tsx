@@ -176,8 +176,8 @@ export function BlockDialog({
         </p>
         <p className="muted">
           {ar
-            ? 'مش هياخد أختام في المحل ده ولا هيوصلك منه إشعارات لحد ما تفك الحظر من قائمة السبام. الأختام اللي خدها قبل كده بتفضل زي ما هي.'
-            : 'They get no stamps at this shop and you get no notifications from them until you unblock them in the Spam list. Stamps they already have stay as they are.'}
+            ? 'مش هياخد أختام في المحل ده ولا هيوصلك منه إشعارات لحد ما تفك الحظر من «زباين موقوفين». الأختام اللي خدها قبل كده بتفضل زي ما هي.'
+            : 'They get no stamps at this shop and you get no notifications from them until you unblock them in “Blocked customers”. Stamps they already have stay as they are.'}
         </p>
         {error && (
           <p className="error-text" role="alert">
@@ -297,8 +297,8 @@ export function CashierStampScreen({
       {stamp.customerBlocked ? (
         <p className="muted">
           {ar
-            ? 'العميل ده محظور. تلاقيه في قائمة السبام.'
-            : 'This customer is blocked. See the Spam list.'}
+            ? 'العميل ده محظور. تلاقيه في «زباين موقوفين».'
+            : 'This customer is blocked. See “Blocked customers”.'}
         </p>
       ) : (
         <button className="danger-outline full" onClick={() => setDialog('block')}>
@@ -432,8 +432,8 @@ export function CashierRequestScreen({
           <p className="notice">
             {request.blocked
               ? ar
-                ? 'العميل ده محظور. تلاقيه في قائمة السبام.'
-                : 'This customer is blocked. See the Spam list.'
+                ? 'العميل ده محظور. تلاقيه في «زباين موقوفين».'
+                : 'This customer is blocked. See “Blocked customers”.'
               : closed[request.status][ar ? 0 : 1]}
           </p>
           {!request.blocked && (
@@ -519,7 +519,8 @@ export function SpamList({ grant, lang }: { grant: Grant; lang: Language }) {
     <section className="panel spam-list" aria-labelledby="spam-heading">
       <div className="section-heading">
         <h2 id="spam-heading">
-          {ar ? 'سبام' : 'Spam'} {blocks && <span className="badge">{blocks.length}</span>}
+          {ar ? 'زباين موقوفين' : 'Blocked customers'}{' '}
+          {blocks && <span className="badge">{blocks.length}</span>}
         </h2>
       </div>
       <p className="muted">

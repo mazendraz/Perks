@@ -2,6 +2,29 @@ export function resolveLanguage(saved: string | null, primary: string): 'ar' | '
   if (saved === 'ar' || saved === 'en') return saved;
   return primary.toLowerCase().startsWith('ar') ? 'ar' : 'en';
 }
+/** Keeps the language picked on this phone, for the menu, the card and the dashboard alike. */
+export function keepLanguage(lang: 'ar' | 'en') {
+  try {
+    localStorage.setItem('nuqta-language', lang);
+  } catch {
+    /* Kept for this page only. */
+  }
+}
+/** Takes ?lang= out of the address once it is kept, so a reload follows a later choice. */
+export function dropLanguageParam() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has('lang')) return;
+  url.searchParams.delete('lang');
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+}
+export function savedLanguage(): 'ar' | 'en' | undefined {
+  try {
+    const saved = localStorage.getItem('nuqta-language');
+    return saved === 'ar' || saved === 'en' ? saved : undefined;
+  } catch {
+    return undefined;
+  }
+}
 export function initialLanguage(): 'ar' | 'en' {
   let saved: string | null = null;
   try {

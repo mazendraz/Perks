@@ -311,6 +311,27 @@
   padding: 8px 10px;
   color: var(--m-ink);
 }
+/* No bar of section names here: the top bar itself stays, with the search in it. */
+.style-accordion .mv-top,
+.style-carousel .mv-top,
+.style-build .mv-top {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--m-surface);
+}
+.style-carousel .mv-chips.sticky {
+  top: 64px;
+}
+.style-explore .mv-find {
+  position: sticky;
+  top: 8px;
+  z-index: 3;
+}
+.style-accordion .mv-fold,
+.style-build .mv-builder {
+  scroll-margin-top: 72px;
+}
 .mv-top h1 {
   display: flex;
   justify-content: center;
@@ -419,6 +440,29 @@
 }
 .mv-body {
   padding-block-end: 100px;
+}
+/* The search, in the bar of section names while the top bar is out of sight. */
+.menu-view .mv-bar-search {
+  position: sticky;
+  inset-inline-end: -16px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  min-height: 44px;
+  margin: -2px -16px -2px auto;
+  background: linear-gradient(to var(--mv-to-start, left), var(--m-surface) 75%, transparent);
+  color: var(--m-ink);
+}
+.menu-view .mv-rail .mv-bar-search {
+  position: static;
+  justify-self: center;
+  margin: 0;
+  background: none;
+  color: inherit;
+}
+[dir='rtl'] .mv-bar-search {
+  --mv-to-start: right;
 }
 
 /* ---- Section names that stay at the top ---- */
@@ -1453,6 +1497,9 @@
   font: inherit;
   font-size: 16px;
 }
+.mv-order-details input[aria-invalid='true'] {
+  border-color: #b3261e;
+}
 .mv-order-problem {
   margin: 8px 0 0;
   color: #b3261e;
@@ -1462,6 +1509,38 @@
 .mv-sent-note {
   font-size: 12px;
   line-height: 1.4;
+}
+.mv-sent-orders .mv-sent-items {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mv-sent-items[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.menu-view .mv-sent-lines {
+  display: grid;
+  gap: 6px;
+  margin-block: 2px 6px;
+  font-size: 14px;
+}
+.mv-sent-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mv-sent-lines li > bdi {
+  white-space: nowrap;
+}
+.mv-sent-lines small {
+  display: block;
+  opacity: 0.85;
 }
 .mv-sent-orders .mv-sent-retry,
 .mv-sent-orders .mv-sent-stamp {

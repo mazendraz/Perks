@@ -182,8 +182,8 @@ export function RequestDecision({
         <div className="notice warning" role="alertdialog" aria-live="assertive">
           <p>
             {ar
-              ? 'هترفض الطلب وتحظر العميل ده في المحل. مش هياخد أختام ولا هيوصلك منه إشعارات لحد ما تفك الحظر من قائمة السبام.'
-              : 'This rejects the request and blocks this customer at your shop. They get no stamps and you get no notifications from them until you unblock them in the Spam list.'}
+              ? 'هترفض الطلب وتحظر العميل ده في المحل. مش هياخد أختام ولا هيوصلك منه إشعارات لحد ما تفك الحظر من «زباين موقوفين».'
+              : 'This rejects the request and blocks this customer at your shop. They get no stamps and you get no notifications from them until you unblock them in “Blocked customers”.'}
           </p>
           <div className="form-actions">
             <button
@@ -283,8 +283,8 @@ export function DecisionResult({ outcome, lang }: { outcome: DecisionOutcome; la
       <p className="notice" role="status">
         {outcome.blocked
           ? ar
-            ? 'الطلب اترفض والعميل اتحظر. تلاقيه في قائمة السبام.'
-            : 'Request rejected and the customer blocked. They are in the Spam list.'
+            ? 'الطلب اترفض والعميل اتحظر. تلاقيه في «زباين موقوفين».'
+            : 'Request rejected and the customer blocked. They are in “Blocked customers”.'
           : ar
             ? 'الطلب اترفض.'
             : 'Request rejected.'}
@@ -367,7 +367,7 @@ export function CashierRequests({
         </h2>
         <label className="checkbox-label">
           <input type="checkbox" checked={alerts} onChange={(e) => setAlerts(e.target.checked)} />
-          {ar ? 'صوت واهتزاز' : 'Sound and vibration'}
+          {ar ? 'صوت على الشاشة دي لما طلب يوصل' : 'Sound on this screen for new requests'}
         </label>
       </div>
       {error && (
@@ -398,7 +398,9 @@ export function CashierRequests({
       ))}
       {!requests.length && (
         <p className="muted">
-          {ar ? 'مفيش طلبات مفتوحة في الفرع.' : 'No open requests at this branch.'}
+          {ar
+            ? 'خلّي الزبون يمسح الكود، وطلبه هيظهر هنا.'
+            : 'Have the customer scan the code. Their request shows up here.'}
         </p>
       )}
     </section>

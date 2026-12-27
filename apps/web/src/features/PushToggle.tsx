@@ -51,6 +51,44 @@ function testMessage(result: TestPushResult, ar: boolean) {
   }
 }
 
+const PUSH_STATE = 'perks:push-state',
+  OPEN_PUSH = 'perks:open-push';
+let known: PushState = 'loading';
+
+// The sound rings only while the cashier screen is open; without notifications a closed or locked
+// phone stays silent. Said on the page, with the bell's own panel one tap away.
+export function PushOffNotice({ lang }: { lang: Language }) {
+  const ar = lang === 'ar',
+    [state, setState] = useState<PushState>(known);
+  useEffect(() => {
+    const changed = () => setState(known);
+    changed();
+    window.addEventListener(PUSH_STATE, changed);
+    return () => window.removeEventListener(PUSH_STATE, changed);
+  }, []);
+  if (state === 'on' || state === 'loading') return null;
+  return (
+    <div className="notice warning push-off" role="status">
+      <span>
+        <strong>{ar ? 'الإشعارات مقفولة.' : 'Notifications are off.'}</strong>{' '}
+        <span className="push-off-why">
+          {ar
+            ? 'لو قفلت الشاشة دي مش هتعرف إن فيه طلب جديد.'
+            : 'With this screen closed, new requests stay silent.'}
+        </span>
+      </span>
+      <button
+        type="button"
+        className="text-button small"
+        // Not the pointer event that closes the panel when the tap lands outside it.
+        onClick={() => window.dispatchEvent(new Event(OPEN_PUSH))}
+      >
+        {ar ? 'افتحها' : 'Turn on'}
+      </button>
+    </div>
+  );
+}
+
 // The cashier header's notifications control: a small bell that opens a compact panel with the two
 // things a cashier does here, turn notifications on (or off) and send a test. Nothing on the page
 // itself, so the setting never pushes the work down.
@@ -86,6 +124,18 @@ export function HeaderNotifications({ lang }: { lang: Language }) {
       navigator.serviceWorker?.removeEventListener('message', changed);
     };
   }, [lang]);
+  useEffect(() => {
+    known = state;
+    window.dispatchEvent(new Event(PUSH_STATE));
+  }, [state]);
+  useEffect(() => {
+    const show = () => {
+      setOpen(true);
+      bell.current?.focus();
+    };
+    window.addEventListener(OPEN_PUSH, show);
+    return () => window.removeEventListener(OPEN_PUSH, show);
+  }, []);
   useEffect(() => {
     if (!open) return;
     // Opening re-checks: the first check can predate the sign-in finishing (a forced password
@@ -137,8 +187,8 @@ export function HeaderNotifications({ lang }: { lang: Language }) {
     hint =
       state === 'on'
         ? ar
-          ? 'هيوصلك تنبيه مع كل سكان من عميل في فرعك، حتى والتطبيق مقفول.'
-          : 'You are alerted on every customer scan at your branch, even with the app closed.'
+          ? 'هيوصلك تنبيه مع كل طلب من المنيو أو طلب ختم في فرعك، حتى والتطبيق مقفول.'
+          : 'You are alerted to every menu order and stamp request at your branch, even with the app closed.'
         : state === 'needs-install'
           ? ar
             ? 'على الآيفون: ضيف Perks للشاشة الرئيسية الأول (مشاركة ← إضافة إلى الشاشة الرئيسية) وافتحه من هناك.'
@@ -156,8 +206,8 @@ export function HeaderNotifications({ lang }: { lang: Language }) {
                   ? 'الإشعارات مش متاحة على الجهاز ده دلوقتي.'
                   : 'Notifications are not available on this device right now.'
                 : ar
-                  ? 'اعرف فورًا مع كل سكان من عميل، حتى والتطبيق مقفول.'
-                  : 'Know right away about every customer scan, even with the app closed.';
+                  ? 'اعرف فورًا مع كل طلب من المنيو أو طلب ختم، حتى والتطبيق مقفول.'
+                  : 'Know right away about every menu order and stamp request, even with the app closed.';
   return (
     <div className="header-notify" ref={root}>
       <button

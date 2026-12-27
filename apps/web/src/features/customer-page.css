@@ -117,3 +117,25 @@
 .customer-rewards-link {
   margin-block: 4px 8px;
 }
+
+/* The stamp of an order sent from the shop's menu. */
+.order-stamps {
+  display: grid;
+  gap: 8px;
+}
+.order-stamp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.order-stamp > span {
+  display: grid;
+  gap: 2px;
+}
+.order-stamp > button {
+  flex: none;
+}

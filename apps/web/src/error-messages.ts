@@ -88,8 +88,12 @@ const messages: Record<string, Line> = {
     'The shop already started this order, so it cannot be cancelled here. Talk to the cashier.',
   ],
   MENU_ORDER_PAYMENT_FINAL: [
-    'الدفع ده مينفعش يتلغي: الطلب اتسلّم أو اتضاف له ختم.',
-    'This payment can no longer be undone: the order was handed over or gave a stamp.',
+    'الدفع ده مينفعش يتلغي: الطلب اتسلّم خلاص.',
+    'This payment can no longer be undone: the order was already handed over.',
+  ],
+  MENU_ORDER_STAMP_USED: [
+    'ختم الطلب ده اتحسب في مكافأة، فالدفع مينفعش يتلغي.',
+    'This order’s stamp counted toward a reward, so the payment cannot be undone.',
   ],
   RECEIPT_USED_TODAY: [
     'رقم الإيصال ده اتاخد بيه ختم النهارده. راجع الرقم مع العميل.',
@@ -489,8 +493,8 @@ const messages: Record<string, Line> = {
     'This stamp counted toward a reward the customer already received, so it cannot be revoked.',
   ],
   CUSTOMER_BLOCKED: [
-    'العميل ده محظور في المحل. فك الحظر من قائمة السبام الأول.',
-    'This customer is blocked at this shop. Unblock them from the Spam list first.',
+    'العميل ده محظور في المحل. فك الحظر من «زباين موقوفين» الأول.',
+    'This customer is blocked at this shop. Unblock them from “Blocked customers” first.',
   ],
   STAMP_UNAVAILABLE: [
     'مش متاح تاخد ختم من هنا دلوقتي. كلّم الكاشير.',

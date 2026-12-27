@@ -69,6 +69,8 @@ export type BodyProps = {
   listCount: number;
   /** The section to show first (from the first page), and a counter to ask again. */
   focus?: { id: string; seq: number };
+  /** Opens the search from the bar of section names, once the top bar has scrolled away. */
+  search?: () => void;
   /** Offers to show in the browsing (when the menu has no first page). */
   offers: ReactNode;
   offerList: MenuOffer[];
@@ -125,18 +127,31 @@ function useSpy(categories: Category[], prefix: string, bar: React.RefObject<HTM
   return { active, jump, sectionId };
 }
 
+const BarSearch = ({ lang, search }: { lang: Language; search: () => void }) => (
+  <button
+    type="button"
+    className="mv-bar-search"
+    aria-label={ar(lang) ? 'ابحث في المنيو' : 'Search the menu'}
+    onClick={search}
+  >
+    <MenuIcon name="search" size={20} />
+  </button>
+);
+
 /** The bar of section names that stays at the top while the sections scroll under it. */
 function SectionNav({
   categories,
   lang,
   spy,
   bar,
+  search,
   className = '',
 }: {
   categories: Category[];
   lang: Language;
   spy: ReturnType<typeof useSpy>;
   bar: React.RefObject<HTMLElement | null>;
+  search?: () => void;
   className?: string;
 }) {
   if (categories.length < 2) return null;
@@ -159,6 +174,7 @@ function SectionNav({
           <bdi>{menuText(category.name, lang)}</bdi>
         </a>
       ))}
+      {search && <BarSearch lang={lang} search={search} />}
     </nav>
   );
 }
@@ -180,6 +196,7 @@ function PhotoBody({
   searching,
   focus,
   offers,
+  search,
   loyalty,
 }: BodyProps) {
   const prefix = useId().replace(/\W/g, '');
@@ -189,7 +206,7 @@ function PhotoBody({
   return (
     <div className="mv-gallery-page">
       {offers}
-      <SectionNav categories={categories} lang={lang} spy={spy} bar={bar} />
+      <SectionNav categories={categories} lang={lang} spy={spy} bar={bar} search={search} />
       {!categories.length && <Empty lang={lang} searching={searching} />}
       {categories.map((category, index) => (
         <Fragment key={category.id}>
@@ -239,6 +256,7 @@ function PriceBody({
   searching,
   focus,
   offers,
+  search,
   loyalty,
 }: BodyProps) {
   const prefix = useId().replace(/\W/g, '');
@@ -249,7 +267,14 @@ function PriceBody({
   return (
     <div className="mv-print">
       {offers}
-      <SectionNav categories={categories} lang={lang} spy={spy} bar={bar} className="text" />
+      <SectionNav
+        categories={categories}
+        lang={lang}
+        spy={spy}
+        bar={bar}
+        search={search}
+        className="text"
+      />
       {!categories.length && <Empty lang={lang} searching={searching} />}
       {categories.map((category) => (
         <section key={category.id} id={spy.sectionId(category.id)} className="mv-section">
@@ -277,9 +302,18 @@ function PriceBody({
                     aria-controls={panel}
                     onClick={() => setOpened(isOpen ? '' : item.id)}
                   >
+                    {pictured(item) && (
+                      <ProductImage
+                        item={item}
+                        imageUrl={imageUrl}
+                        fit={fit}
+                        className="mv-frame mv-print-thumb"
+                      />
+                    )}
                     <strong dir="auto">{itemName(item, lang)}</strong>
                     <i className="mv-leader" aria-hidden="true" />
                     <Price item={item} lang={lang} />
+                    <MenuIcon name="chevron" size={18} />
                   </button>
                   {description && !isOpen && (
                     <p className="mv-print-note" dir="auto">
@@ -420,6 +454,7 @@ function PicksBody({
   searching,
   focus,
   offers,
+  search,
   loyalty,
   best,
 }: BodyProps) {
@@ -474,7 +509,7 @@ function PicksBody({
         </section>
       )}
       {loyalty}
-      <SectionNav categories={rest} lang={lang} spy={spy} bar={bar} />
+      <SectionNav categories={rest} lang={lang} spy={spy} bar={bar} search={search} />
       {!rest.length && <Empty lang={lang} searching={searching} />}
       {rest.map((category) => (
         <section key={category.id} id={spy.sectionId(category.id)} className="mv-section">
@@ -1200,6 +1235,7 @@ function SidebarBody({
   searching,
   focus,
   offers,
+  search,
   loyalty,
 }: BodyProps) {
   const prefix = useId().replace(/\W/g, '');
@@ -1216,6 +1252,7 @@ function SidebarBody({
           aria-label={ar(lang) ? 'أقسام المنيو' : 'Menu sections'}
         >
           <div className="mv-rail-list">
+            {search && <BarSearch lang={lang} search={search} />}
             {categories.map((category) => (
               <a
                 key={category.id}

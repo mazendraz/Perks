@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import type { PublicMerchantMenu as PublicMenuPayload } from '../../../../packages/contracts/src/merchant-menu.js';
 import { api, ApiError } from '../api.js';
+import { dropLanguageParam, keepLanguage, savedLanguage } from '../locale.js';
 import { MenuEditor } from './menu/MenuEditor.js';
 import { MenuView, type MenuCard } from './menu/MenuView.js';
 import { trackMenu } from './menu/menu-track.js';
@@ -18,9 +19,10 @@ type SavedCard = {
 
 /** The menu customers open from the QR, in the shop's own logo, colors and font. */
 export function PublicMerchantMenu({ code }: { code: string }) {
-  const [lang, setLang] = useState<Language>(() =>
-    new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'ar',
-  );
+  const [lang, setLang] = useState<Language>(() => {
+    const linked = new URLSearchParams(location.search).get('lang');
+    return linked === 'ar' || linked === 'en' ? linked : (savedLanguage() ?? 'ar');
+  });
   const [data, setData] = useState<PublicMenuPayload | null>(null);
   const [card, setCard] = useState<MenuCard>();
   const [failure, setFailure] = useState<number>();
@@ -146,7 +148,12 @@ export function PublicMerchantMenu({ code }: { code: string }) {
               type="button"
               lang={ar ? 'en' : 'ar'}
               aria-label={ar ? 'English' : 'العربية'}
-              onClick={() => setLang(ar ? 'en' : 'ar')}
+              onClick={() => {
+                const next = ar ? 'en' : 'ar';
+                setLang(next);
+                keepLanguage(next);
+                dropLanguageParam();
+              }}
             >
               {ar ? 'EN' : 'ع'}
             </button>

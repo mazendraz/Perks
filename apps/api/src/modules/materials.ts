@@ -58,6 +58,25 @@ export function materialsModule(app: FastifyInstance, pools: Pools, c: Config) {
       actor,
     );
   });
+  // The code the counter shows a customer for the loyalty card: the branch's own active one.
+  app.get('/api/v1/merchants/:m/branches/:b/card-code', async (req) => {
+    const actor = authenticated(req),
+      { m, b } = z.object({ m: z.uuid(), b: z.uuid() }).parse(req.params);
+    return transaction(
+      pools.pool,
+      async (db) => {
+        await access(db, actor, m, b);
+        const row = (
+          await db.query<{ id: string }>(
+            "SELECT id FROM placements WHERE merchant_id=$1 AND branch_id=$2 AND status<>'revoked' ORDER BY (kind='stand') DESC, created_at DESC LIMIT 1",
+            [m, b],
+          )
+        ).rows[0];
+        return { placementId: row?.id ?? null };
+      },
+      actor,
+    );
+  });
   app.post('/api/v1/merchants/:m/placements', async (req) => {
     const actor = authenticated(req),
       { m } = z.object({ m: z.uuid() }).parse(req.params),

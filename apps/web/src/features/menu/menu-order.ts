@@ -1,5 +1,7 @@
 import { locate } from '../../visit-branch.js';
 import type {
+  MenuOrderLine,
+  MenuOrderLineInput,
   MenuOrderStatus,
   MenuRejectReason,
   PublicMenuOrder,
@@ -23,6 +25,10 @@ export type SentOrder = {
   stamped?: boolean;
   rejectReason?: MenuRejectReason | null;
   readyAt?: string | null;
+  /** What was ordered, as the menu read when it was sent. */
+  lines?: MenuOrderLine[];
+  /** The card opened for this order (sign-up right after it): its stamp goes there on its own. */
+  claim?: string;
 };
 /** Why a paid order gave no stamp, as the server says it. */
 export type OrderStampResult =
@@ -41,7 +47,7 @@ export type MenuOrdering = {
   /** Takes back an order the shop has not touched yet. */
   cancel: (order: SentOrder) => Promise<void>;
   /** An order whose answer was lost, when it did reach the shop. */
-  recover: () => Promise<SentOrder | null>;
+  recover: () => Promise<{ order: SentOrder; lines: MenuOrderLineInput[] } | null>;
   stamp: (order: SentOrder, membershipId: string) => Promise<OrderStampResult>;
 };
 
@@ -76,6 +82,26 @@ export function keepOrders(code: string, orders: SentOrder[]) {
   } catch {
     /* Private mode: followed until the page reloads. */
   }
+}
+
+/** A sent order whose stamp nobody took yet, when this phone is the one that sent it. */
+export const stampWaiting = (order: SentOrder) =>
+  !order.stamped && order.status !== 'rejected' && order.status !== 'cancelled';
+/** The order a sign-up page was opened for (?menu=…&order=…), kept only by the phone that sent it. */
+export function orderFromLink(search: string): SentOrder | undefined {
+  const query = new URLSearchParams(search);
+  const code = query.get('menu');
+  if (!code) return undefined;
+  return savedOrders(code).find((order) => order.id === query.get('order') && stampWaiting(order));
+}
+/** The new card takes this order's stamp by itself, as soon as the order is paid. */
+export function claimOrder(order: SentOrder, membershipId: string) {
+  keepOrders(
+    order.code,
+    savedOrders(order.code).map((entry) =>
+      entry.id === order.id ? { ...entry, claim: membershipId } : entry,
+    ),
+  );
 }
 
 /** The table and note typed for the order, kept with it until it is sent. */
@@ -225,13 +251,14 @@ export function menuOrdering(code: string): MenuOrdering {
     async recover() {
       if (!pending) return null;
       const { key, token, at } = pending;
+      const { lines } = JSON.parse(pending.body) as { lines: MenuOrderLineInput[] };
       try {
         const found = await call<PublicMenuOrder>(base + '/' + encodeURIComponent(key), {
           headers: { 'x-order-token': token },
         });
         pending = undefined;
         writePending(code, undefined);
-        return {
+        const order: SentOrder = {
           code,
           id: found.id,
           number: found.number,
@@ -245,6 +272,7 @@ export function menuOrdering(code: string): MenuOrdering {
           rejectReason: found.rejectReason,
           readyAt: found.readyAt,
         };
+        return { order, lines };
       } catch (error) {
         // It never arrived: the order list is still there to send again.
         if (error instanceof ApiError && error.status === 404) {
@@ -263,7 +291,9 @@ export function menuOrdering(code: string): MenuOrdering {
       api<OrderStampResult>('/me/menu-orders/' + encodeURIComponent(order.id) + '/stamp', {
         method: 'POST',
         workspace: 'customer',
-        key: 'menu-order-stamp:' + order.id,
+        // A fresh key each time: the server gives an order one stamp whatever is sent, and a kept
+        // key would repeat an old answer after the payment was undone and recorded again.
+        key: crypto.randomUUID(),
         body: { code, token: order.token, membershipId },
       }),
   };
@@ -315,17 +345,9 @@ export function orderText(order: SentOrder, ar: boolean, now = Date.now()): stri
   return statusText[order.status][lang];
 }
 
-/** Why a paid order gave no stamp, in the customer's words. */
+/** Why a paid order gave no stamp. The shop's own stamp rules are never spelled out to customers. */
 export function stampRefusal(reason: string, ar: boolean): string {
   const text: Record<string, [string, string]> = {
-    limit_reached: [
-      'وصلت للحد اليومي للأختام في المحل ده. الختم الجاي من زيارة تانية.',
-      'You reached today’s stamp limit at this shop. Your next stamp comes with another visit.',
-    ],
-    cooldown: [
-      'لسه واخد ختم من شوية. الختم الجاي بعد شوية.',
-      'You just got a stamp. The next one comes a little later.',
-    ],
     already_stamped: ['الطلب ده خد ختمه خلاص.', 'This order already got its stamp.'],
     not_paid: [
       'الختم بيتضاف بعد ما الكاشير يسجّل الدفع.',
@@ -335,14 +357,10 @@ export function stampRefusal(reason: string, ar: boolean): string {
       'كارتك مش شغال في الفرع ده.',
       'Your card does not collect stamps at this branch.',
     ],
-    expired: [
-      'فات أكتر من يوم على الدفع، فالطلب ده مبقاش ياخد ختم.',
-      'More than a day passed since payment, so this order no longer earns a stamp.',
-    ],
   };
   const [arText, enText] = text[reason] ?? [
-    'الطلب ده مش هياخد ختم. اسأل الكاشير.',
-    'This order cannot earn a stamp. Ask the cashier.',
+    'الختم ماتضافش دلوقتي. كلّم الكاشير.',
+    'The stamp was not added now. Please ask the cashier.',
   ];
   return ar ? arText : enText;
 }

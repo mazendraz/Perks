@@ -412,7 +412,9 @@ export const autoStampFeedItem = z.object({
   alias: z.string(),
   at: z.string(),
   quantity: z.number().int(),
-  source: z.enum(['auto', 'welcome']),
+  // An order's stamp comes off with the order's payment, never on its own.
+  source: z.enum(['auto', 'welcome', 'order']),
+  orderNumber: z.number().int().nullable(),
   branchId: z.uuid(),
   balanceAfter: z.number().int(),
   rewardEarned: z.boolean(),

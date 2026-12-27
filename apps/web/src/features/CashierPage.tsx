@@ -11,7 +11,8 @@ import { api, errorText } from '../api.js';
 import { intlLocale } from '../locale.js';
 import { ShiftSummary } from './TodayStrip.js';
 import { holdUpdates } from '../update-gate.js';
-import { MenuGlance } from './MenuGlance.js';
+import { CounterCodes } from './CounterCodes.js';
+import { PushOffNotice } from './PushToggle.js';
 import { MenuOrders } from './MenuOrders.js';
 import type { MyShift } from '../../../../packages/contracts/src/commands.js';
 interface Recent {
@@ -126,6 +127,15 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
       setBusy(false);
     }
   };
+  const codes = (
+    <CounterCodes
+      merchantId={grant.merchant_id}
+      branch={branch}
+      lang={lang}
+      hasMenu={hasMenu}
+      hasCard={!menuOnly}
+    />
+  );
   return (
     <div
       className={
@@ -134,11 +144,24 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
       }
       style={{ '--brand': grant.primary_color } as CSSProperties}
     >
-      <div className="page-heading">
+      <div className="page-heading cashier-heading">
         <div>
           <span className="eyebrow">{grant.name}</span>
           <h1>{ar ? 'الكاشير' : 'Cashier'}</h1>
         </div>
+        {!offShift && (
+          <button
+            type="button"
+            className="secondary small"
+            onClick={() => {
+              const panel = document.getElementById('counter-codes');
+              panel?.scrollIntoView({ block: 'center' });
+              panel?.focus({ preventScroll: true });
+            }}
+          >
+            <ActionLabel icon="qr">{ar ? 'أكواد الزبون' : 'Customer codes'}</ActionLabel>
+          </button>
+        )}
       </div>
       {!offShift && branches.length > 1 && (
         <label className="branch-picker">
@@ -162,6 +185,7 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
           {notice}
         </div>
       )}
+      {!offShift && <PushOffNotice lang={lang} />}
       {offShift ? (
         <section className="panel off-shift" role="status">
           <h2>{ar ? 'إنت بره شفتك دلوقتي' : 'You are off shift now'}</h2>
@@ -189,7 +213,7 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
       ) : menuOnly ? (
         <div className="action-stack">
           <MenuOrders merchantId={grant.merchant_id} lang={lang} branch={branch} />
-          <MenuGlance merchantId={grant.merchant_id} lang={lang} view="cashier" />
+          {codes}
         </div>
       ) : (
         <div className="action-stack">
@@ -322,11 +346,7 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
               </div>
             </section>
           </div>
-          {hasMenu && (
-            <div hidden={tabs && tab !== 'orders'}>
-              <MenuGlance merchantId={grant.merchant_id} lang={lang} view="cashier" />
-            </div>
-          )}
+          {codes}
         </div>
       )}
       <InstallAppButton lang={lang} portal="cashier" />

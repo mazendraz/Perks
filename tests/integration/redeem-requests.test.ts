@@ -322,7 +322,8 @@ test('confirm: the cashier is rung, confirms once, and a new card starts', async
   assert.equal(request.status, 'requested');
   assert.ok(request.matchNumber >= 10 && request.matchNumber <= 99, String(request.matchNumber));
   const life = new Date(request.expiresAt).getTime() - Date.now();
-  assert.ok(life > 9 * 60_000 && life <= 10 * 60_000, String(life));
+  // The database's clock may run a moment ahead of this one.
+  assert.ok(life > 9 * 60_000 && life <= 10 * 60_000 + 2000, String(life));
   // Tapping Redeem again shows the same request: one open request per reward, rung once.
   const again = await ask(who, reward.id);
   assert.equal(again.statusCode, 200, again.body);

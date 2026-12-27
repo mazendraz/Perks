@@ -167,6 +167,10 @@ export function AutoStampFeed({
               <small>
                 {time(s.at)} · {ar ? 'الرصيد' : 'balance'} {s.balanceAfter}
                 {s.source === 'welcome' ? (ar ? ' · ترحيب' : ' · welcome') : ''}
+                {s.source === 'order'
+                  ? (ar ? ' · طلب من المنيو' : ' · menu order') +
+                    (s.orderNumber ? ' #' + s.orderNumber : '')
+                  : ''}
                 {s.rewardEarned ? (ar ? ' · كسب مكافأة 🎁' : ' · earned a reward 🎁') : ''}
               </small>
               {s.customerBlocked && <small className="muted">{ar ? 'محظور' : 'Blocked'}</small>}
@@ -246,8 +250,8 @@ export function AutoStampFeed({
           onBlocked={() => {
             setNotice(
               ar
-                ? confirming.stamp.alias + ' اتحظر. تلاقيه في قائمة السبام.'
-                : confirming.stamp.alias + ' is blocked. See the Spam list.',
+                ? confirming.stamp.alias + ' اتحظر. تلاقيه في «زباين موقوفين».'
+                : confirming.stamp.alias + ' is blocked. See “Blocked customers”.',
             );
             setConfirming(null);
             void load();

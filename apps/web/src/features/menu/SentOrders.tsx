@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
 import { errorText } from '../../api.js';
-import { formatPrice } from '../merchant-menu-format.js';
+import { formatPrice, menuText } from '../merchant-menu-format.js';
 import type { MenuCard } from './MenuParts.js';
 import { MenuIcon } from './menu-art.js';
 import {
   finalStatus,
   orderText,
-  stampRefusal,
+  stampWaiting,
   type MenuOrdering,
   type SentOrder,
 } from './menu-order.js';
+import { useOrderFollow, useOrderStamp } from './order-follow.js';
 
 /** Every order this phone sent and still follows, newest first. */
 export function SentOrders({
@@ -28,100 +29,24 @@ export function SentOrders({
   lang: Language;
   card?: MenuCard;
   /** Where someone without this shop's card gets one, to put the order's stamp on. */
-  joinLink?: string;
+  joinLink?: (order: SentOrder) => string;
   onStamped?: () => void;
 }) {
   const ar = lang === 'ar';
-  const [checkedAt, setCheckedAt] = useState<number>();
-  const [checkFailed, setCheckFailed] = useState(false);
-  const [checkRun, checkAgain] = useState(0);
   const [busy, setBusy] = useState<string>();
-  const [notes, setNotes] = useState<Record<string, string>>({});
   const [cancelling, setCancelling] = useState<string>();
-  const latest = useRef(sent);
-  latest.current = sent;
-  const openIds = sent
-    .filter((order) => !finalStatus(order.status))
-    .map((order) => order.id)
-    .join();
+  const [open, setOpen] = useState<string>();
+  const { following, checkedAt, checkFailed, checkAgain } = useOrderFollow(orders, sent, update);
+  const { stamping, notes, note, addStamp } = useOrderStamp({
+    orders,
+    sent,
+    update,
+    membershipId: card?.id,
+    lang,
+    onStamped,
+  });
   const patch = (id: string, change: Partial<SentOrder>) =>
     update((list) => list.map((order) => (order.id === id ? { ...order, ...change } : order)));
-  const note = (id: string, text: string) => setNotes((all) => ({ ...all, [id]: text }));
-
-  // Follow the open orders every few seconds while the page is in view.
-  useEffect(() => {
-    if (!openIds) return;
-    let active = true;
-    const check = async () => {
-      if (document.hidden) return;
-      const open = latest.current.filter((order) => !finalStatus(order.status));
-      const answers = await Promise.allSettled(open.map((order) => orders.status(order)));
-      if (!active) return;
-      setCheckFailed(answers.some((answer) => answer.status === 'rejected'));
-      if (answers.some((answer) => answer.status === 'fulfilled')) setCheckedAt(Date.now());
-      answers.forEach((answer, at) => {
-        if (answer.status !== 'fulfilled') return;
-        const now = answer.value,
-          was = open[at]!;
-        if (now.status === 'ready' && was.status !== 'ready') navigator.vibrate?.([120, 80, 120]);
-        if (
-          now.status !== was.status ||
-          now.paid !== was.paid ||
-          now.stamped !== was.stamped ||
-          now.readyAt !== (was.readyAt ?? null)
-        )
-          patch(now.id, {
-            status: now.status,
-            paid: now.paid,
-            stamped: now.stamped,
-            rejectReason: now.rejectReason,
-            readyAt: now.readyAt,
-            branchName: now.branchName ?? was.branchName,
-          });
-      });
-    };
-    void check();
-    const timer = window.setInterval(() => void check(), 5000);
-    const back = () => void check();
-    window.addEventListener('online', back);
-    document.addEventListener('visibilitychange', back);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-      window.removeEventListener('online', back);
-      document.removeEventListener('visibilitychange', back);
-    };
-  }, [orders, openIds, checkRun]);
-
-  const addStamp = async (order: SentOrder) => {
-    if (!card || busy) return;
-    setBusy(order.id);
-    note(order.id, '');
-    try {
-      const result = await orders.stamp(order, card.id);
-      if (result.outcome === 'awarded') {
-        patch(order.id, { stamped: true });
-        onStamped?.();
-        note(
-          order.id,
-          result.rewardEarned
-            ? ar
-              ? 'الختم اتضاف، وكسبت مكافأة! افتح كارتك.'
-              : 'Stamp added, and you earned a reward! Open your card.'
-            : ar
-              ? 'الختم اتضاف على كارتك.'
-              : 'The stamp was added to your card.',
-        );
-      } else {
-        if (result.reason === 'already_stamped') patch(order.id, { stamped: true });
-        note(order.id, stampRefusal(result.reason, ar));
-      }
-    } catch (error) {
-      note(order.id, errorText(error, lang));
-    } finally {
-      setBusy(undefined);
-    }
-  };
   const cancel = async (order: SentOrder) => {
     setBusy(order.id);
     try {
@@ -129,7 +54,7 @@ export function SentOrders({
       patch(order.id, { status: 'cancelled' });
     } catch (error) {
       note(order.id, errorText(error, lang));
-      checkAgain((n) => n + 1);
+      checkAgain();
     } finally {
       setBusy(undefined);
       setCancelling(undefined);
@@ -138,7 +63,7 @@ export function SentOrders({
   if (!sent.length) return null;
   return (
     <section className="mv-sent-orders" aria-label={ar ? 'طلباتي' : 'My orders'}>
-      {!!openIds && checkFailed && (
+      {following && checkFailed && (
         <p className="mv-sent-stale" role="alert">
           {ar ? 'مش قادرين نحدّث حالة الطلب' : 'Could not update the order'}
           {checkedAt
@@ -148,7 +73,7 @@ export function SentOrders({
                 minute: '2-digit',
               })
             : ''}{' '}
-          <button type="button" className="mv-sent-retry" onClick={() => checkAgain((n) => n + 1)}>
+          <button type="button" className="mv-sent-retry" onClick={checkAgain}>
             {ar ? 'حاول تاني' : 'Try again'}
           </button>
         </p>
@@ -171,6 +96,36 @@ export function SentOrders({
               {order.paid ? (ar ? ' · اتدفع' : ' · Paid') : ''}
               {order.branchName ? ' · ' + order.branchName : ''}
             </bdi>
+            {!!order.lines?.length && (
+              <button
+                type="button"
+                className="mv-sent-items"
+                aria-expanded={open === order.id}
+                onClick={() => setOpen(open === order.id ? undefined : order.id)}
+              >
+                {ar ? 'شوف الأصناف' : 'See the items'}
+                <MenuIcon name="chevron" size={16} />
+              </button>
+            )}
+            {open === order.id && (
+              <ul className="mv-sent-lines">
+                {order.lines?.map((line, at) => (
+                  <li key={at}>
+                    <span>
+                      <bdi>{line.count}×</bdi> <bdi>{menuText(line.name, lang)}</bdi>
+                      {(line.choices.length > 0 || line.note) && (
+                        <small dir="auto">
+                          {[...line.choices.map((c) => menuText(c, lang)), line.note]
+                            .filter(Boolean)
+                            .join(ar ? '، ' : ', ')}
+                        </small>
+                      )}
+                    </span>
+                    <bdi>{formatPrice(line.unit * line.count, lang)}</bdi>
+                  </li>
+                ))}
+              </ul>
+            )}
             {order.status === 'new' &&
               !order.paid &&
               (cancelling === order.id ? (
@@ -200,19 +155,19 @@ export function SentOrders({
                   {ar ? 'الغي الطلب' : 'Cancel order'}
                 </button>
               ))}
-            {order.paid && !order.stamped && card && (
+            {order.paid && stampWaiting(order) && card && (
               <button
                 type="button"
                 className="mv-sent-stamp"
-                disabled={!!busy}
-                aria-busy={busy === order.id}
+                disabled={!!stamping}
+                aria-busy={stamping === order.id}
                 onClick={() => void addStamp(order)}
               >
                 {ar ? 'ضيف ختم الطلب ده على كارتي' : 'Add this order’s stamp to my card'}
               </button>
             )}
-            {order.paid && !order.stamped && !card && joinLink && (
-              <a className="mv-sent-stamp" href={joinLink}>
+            {order.paid && stampWaiting(order) && !card && joinLink && (
+              <a className="mv-sent-stamp" href={joinLink(order)}>
                 {ar
                   ? 'خد كارت الولاء وضيف ختم الطلب ده'
                   : 'Get the loyalty card and add this order’s stamp'}

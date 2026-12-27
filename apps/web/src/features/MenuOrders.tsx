@@ -80,6 +80,14 @@ function useMovingCards(root: React.RefObject<HTMLElement | null>, places: strin
   }, [places]);
 }
 
+/** What the customer asked for in words, boxed so it is not missed while preparing. */
+const CustomerNote = ({ text, lang }: { text: string; lang: Language }) => (
+  <p className="menu-order-note">
+    <small>{lang === 'ar' ? 'ملاحظة الزبون' : 'Customer note'}</small>
+    <strong dir="auto">{text}</strong>
+  </p>
+);
+
 type OrdersPage = {
   orders: StaffMenuOrder[];
   openCount: number;
@@ -311,13 +319,13 @@ export function MenuOrders({
                 {line.choices.length > 0 && (
                   <small>{line.choices.map((c) => menuText(c, lang)).join(ar ? '، ' : ', ')}</small>
                 )}
-                {line.note && <small className="menu-order-note">{line.note}</small>}
               </span>
               <bdi>{formatPrice(line.unit * line.count, lang)}</bdi>
+              {line.note && <CustomerNote text={line.note} lang={lang} />}
             </li>
           ))}
         </ul>
-        {order.note && <p className="menu-order-note">{order.note}</p>}
+        {order.note && <CustomerNote text={order.note} lang={lang} />}
         {asking?.id === order.id && (
           <div className="menu-order-ask" role="group" aria-labelledby={'ask-' + order.id}>
             <p id={'ask-' + order.id}>
@@ -386,7 +394,9 @@ export function MenuOrders({
                 aria-busy={busy === order.id + 'paid'}
                 onClick={() => void act(order, 'paid')}
               >
-                {(ar ? 'استلمت ' : 'Received ') + formatPrice(order.total, lang)}
+                {ar
+                  ? `استلمت ${formatPrice(order.total, lang).replace('ج.م', 'جنيه')}؟`
+                  : `Mark ${formatPrice(order.total, lang)} as paid`}
               </button>
             )}
             {steps.map((next) => (
@@ -432,7 +442,7 @@ export function MenuOrders({
       <div className="menu-orders-sync">
         <label className="checkbox-label">
           <input type="checkbox" checked={alerts} onChange={(e) => setAlerts(e.target.checked)} />
-          {ar ? 'رنّ لما طلب يوصل' : 'Ring for new orders'}
+          {ar ? 'صوت على الشاشة دي لما طلب يوصل' : 'Sound on this screen for new orders'}
         </label>
         {branch && alerts && waiting > 0 && !soundReady() && (
           <span className="menu-orders-tap" role="status">

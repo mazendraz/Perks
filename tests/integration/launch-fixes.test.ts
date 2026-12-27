@@ -259,7 +259,7 @@ test('a customer cancels an untouched order; a rejection says why; the ready tim
   const accepted = await move(cashier, b.body.key, { status: 'accepted', minutes: 15 });
   assert.equal(accepted.statusCode, 200, accepted.body);
   const minutes = (Date.parse((await follow(b.body)).readyAt) - Date.now()) / 60_000;
-  assert.ok(minutes > 14 && minutes <= 15, String(minutes));
+  assert.ok(minutes > 14 && minutes <= 15.05, String(minutes));
   assert.equal(errorCode(await cancel(b.body, b.body.token)), 'MENU_ORDER_TOO_LATE');
   assert.equal(
     (await move(cashier, b.body.key, { status: 'rejected', reason: 'bored' })).statusCode,

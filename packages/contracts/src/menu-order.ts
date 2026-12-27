@@ -154,15 +154,9 @@ export function menuOrderSteps(order: {
     next === 'completed' ? order.paid : next === 'rejected' ? !order.paid : true,
   );
 }
-/** A payment tapped by mistake is taken back while the order is open and gave no stamp. */
-export const menuOrderPaymentUndoable = (order: {
-  status: MenuOrderStatus;
-  paid: boolean;
-  stamped: boolean;
-}) =>
-  order.paid &&
-  !order.stamped &&
-  (order.status === 'new' || order.status === 'accepted' || order.status === 'ready');
+/** A payment tapped by mistake is taken back, with its stamp, while the order is open. */
+export const menuOrderPaymentUndoable = (order: { status: MenuOrderStatus; paid: boolean }) =>
+  order.paid && (order.status === 'new' || order.status === 'accepted' || order.status === 'ready');
 /** Payment can be recorded while the order is open. */
 export const menuOrderPayable = (order: { status: MenuOrderStatus; paid: boolean }) =>
   !order.paid &&

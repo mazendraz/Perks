@@ -360,6 +360,170 @@ test('order stamps share the daily limit with every other visit stamp', async ()
   );
 });
 
+const undo = (headers: Headers, id: string) =>
+  app.inject({
+    method: 'POST',
+    url: staffOrders + '/' + id + '/payment/undo',
+    headers,
+    payload: {},
+  });
+const balance = async () =>
+  (await db.query('SELECT balance FROM loyalty_accounts WHERE membership_id=$1', [membershipId]))
+    .rows[0].balance as number;
+/** Stamps this order gave that are still on the card. */
+const kept = async () =>
+  Number(
+    (
+      await db.query(
+        `SELECT count(*) AS n FROM loyalty_transactions t WHERE t.membership_id=$1 AND t.type='award' AND t.source='order'
+         AND NOT EXISTS(SELECT 1 FROM correction_requests c WHERE c.original_transaction_id=t.id AND c.status='applied')`,
+        [membershipId],
+      )
+    ).rows[0].n,
+  );
+
+test('undoing a payment takes its stamp back; paid again, the order still gives one stamp', async () => {
+  // The day has room for exactly one more: the stamp taken back must not use it up.
+  await db.query(
+    'UPDATE stamp_collection_settings SET collections_per_day=$2 WHERE merchant_id=$1',
+    [ids.merchantA, (await awards()) + 1],
+  );
+  const sent = send({ branch: ids.branchA });
+  const id = (await sent.reply).json().id as string;
+  await act(cashier, id, 'accepted');
+  await act(cashier, id, 'paid');
+  const start = { balance: await balance(), kept: await kept() };
+  // The page opened twice: both ask at the same moment, one stamp.
+  const both = await Promise.all([stamp(id, sent.body.token), stamp(id, sent.body.token)]);
+  assert.deepEqual(both.map((r) => r.json().outcome).sort(), ['awarded', 'not_eligible']);
+  assert.equal(await balance(), start.balance + 1);
+  const undone = await undo(cashier, id);
+  assert.equal(undone.statusCode, 200, undone.body);
+  assert.equal(undone.json().paid, false);
+  assert.equal(undone.json().stamped, false);
+  assert.equal(await balance(), start.balance);
+  assert.equal(await kept(), start.kept);
+  // Twice is the same as once.
+  assert.equal((await undo(cashier, id)).statusCode, 200);
+  assert.equal(await balance(), start.balance);
+  assert.equal((await stamp(id, sent.body.token)).json().reason, 'not_paid');
+  await act(cashier, id, 'paid');
+  assert.equal((await stamp(id, sent.body.token)).json().outcome, 'awarded');
+  assert.equal((await stamp(id, sent.body.token)).json().reason, 'already_stamped');
+  assert.equal(await balance(), start.balance + 1);
+  assert.equal(await kept(), start.kept + 1);
+  // Handed over: final, as before.
+  await act(cashier, id, 'completed');
+  assert.equal(errorCode(await undo(cashier, id)), 'MENU_ORDER_PAYMENT_FINAL');
+  await db.query(
+    'UPDATE stamp_collection_settings SET collections_per_day=NULL WHERE merchant_id=$1',
+    [ids.merchantA],
+  );
+});
+
+test('a payment whose stamp completed a reward: undone while the reward waits, final once redeemed', async () => {
+  const threshold = (
+    await db.query(
+      'SELECT v.threshold FROM memberships m JOIN program_versions v ON v.id=m.program_version_id WHERE m.id=$1',
+      [membershipId],
+    )
+  ).rows[0].threshold as number;
+  const paidOrder = async () => {
+    const sent = send({ branch: ids.branchA });
+    const id = (await sent.reply).json().id as string;
+    await act(cashier, id, 'accepted');
+    await act(cashier, id, 'paid');
+    return { id, token: sent.body.token };
+  };
+  while ((await balance()) < threshold - 1) {
+    const filler = await paidOrder();
+    assert.equal((await stamp(filler.id, filler.token)).json().outcome, 'awarded');
+  }
+  const last = await paidOrder();
+  assert.equal((await stamp(last.id, last.token)).json().rewardEarned, true);
+  assert.equal(await balance(), 0);
+  assert.equal((await undo(cashier, last.id)).statusCode, 200);
+  assert.equal(await balance(), threshold - 1);
+  await act(cashier, last.id, 'paid');
+  assert.equal((await stamp(last.id, last.token)).json().rewardEarned, true);
+  await db.query(
+    "UPDATE reward_grants SET status='redeemed' WHERE membership_id=$1 AND status='available'",
+    [membershipId],
+  );
+  const refused = await undo(cashier, last.id);
+  assert.equal(refused.statusCode, 409, refused.body);
+  assert.equal(errorCode(refused), 'MENU_ORDER_STAMP_USED');
+  const open = (await list(cashier)).orders.find((o) => o.id === last.id)!;
+  assert.equal(open.paid, true, 'a refused undo changes nothing');
+});
+
+test('a customer who signs up after ordering gets that order’s stamp once it is paid', async () => {
+  const sent = send({ branch: ids.branchA });
+  const id = (await sent.reply).json().id as string;
+  await act(cashier, id, 'accepted');
+  const fresh = await login(app, 'order-late-' + randomUUID() + '@nuqta.test');
+  const joined = await app.inject({
+    method: 'POST',
+    url: '/api/v1/me/memberships',
+    headers: { ...fresh, ...key() },
+    payload: {
+      merchantId: ids.merchantA,
+      programId: '40000000-0000-4000-8000-000000000001',
+      programVersionId: '50000000-0000-4000-8000-000000000001',
+      alias: 'Signed up later',
+      acceptedTerms: true,
+      acceptedTermsHash: await enrollmentTerms(app, '40000000-0000-4000-8000-000000000001'),
+      branchId: ids.branchA,
+    },
+  });
+  const card = joined.json().membershipId as string;
+  const ask = () =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/me/menu-orders/' + id + '/stamp',
+      headers: { ...fresh, ...key() },
+      payload: { code, token: sent.body.token, membershipId: card },
+    });
+  assert.equal((await ask()).json().reason, 'not_paid');
+  await act(cashier, id, 'paid');
+  assert.equal((await ask()).json().outcome, 'awarded');
+  assert.equal((await ask()).json().reason, 'already_stamped');
+  // The other side: the counter's stamps list shows it, with the order it came from.
+  const feed = await app.inject({
+    url: '/api/v1/merchants/' + ids.merchantA + '/auto-stamps?branchId=' + ids.branchA,
+    headers: cashier,
+  });
+  const row = feed.json().stamps.find((s: { membershipId: string }) => s.membershipId === card);
+  assert.equal(row?.source, 'order', feed.body.slice(0, 300));
+  assert.ok(row.orderNumber > 0);
+  assert.equal(row.revocableUntil, null, 'it goes with the order’s payment, not on its own');
+});
+
+test('the counter finds its own branch’s loyalty card code; another shop cannot', async () => {
+  const cardCode = (headers: Headers) =>
+    app.inject({
+      url: '/api/v1/merchants/' + ids.merchantA + '/branches/' + ids.branchA + '/card-code',
+      headers,
+    });
+  await db.query("UPDATE placements SET status='revoked' WHERE branch_id=$1", [ids.branchA]);
+  assert.deepEqual((await cardCode(cashier)).json(), { placementId: null });
+  const made = await app.inject({
+    method: 'POST',
+    url: '/api/v1/merchants/' + ids.merchantA + '/placements',
+    headers: { ...owner, ...key() },
+    payload: { branchId: ids.branchA, label: 'Counter', kind: 'stand' },
+  });
+  assert.equal(made.statusCode, 200, made.body);
+  const { placementId } = (await cardCode(cashier)).json();
+  assert.equal(placementId, made.json().placement.id);
+  const qr = await app.inject({
+    url: '/api/v1/merchants/' + ids.merchantA + '/placements/' + placementId + '/qr?preview=1',
+    headers: cashier,
+  });
+  assert.equal(qr.statusCode, 200);
+  assert.equal((await cardCode(stranger)).statusCode, 404);
+});
+
 test('an open order stays on the screen behind more than a hundred finished ones', async () => {
   const sent = send({ branch: ids.branchA });
   const openId = (await sent.reply).json().id as string;

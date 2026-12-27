@@ -11,7 +11,7 @@ import {
   applyPortalManifest,
   type Portal,
 } from './portals.js';
-import { initialLanguage } from './locale.js';
+import { dropLanguageParam, initialLanguage, keepLanguage } from './locale.js';
 import { PwaStatus } from './pwa.js';
 import { networkUnavailable } from './network.js';
 import { Icon } from '../../../packages/ui/src/Icon.js';
@@ -139,6 +139,12 @@ function PortalApp() {
       const linked = new URLSearchParams(location.search).get('lang');
       if (linked !== 'ar' && linked !== 'en') return initialLanguage();
       if (['/privacy', '/terms'].includes(location.pathname)) return linked;
+      // The menu hands its language to the join page and the card.
+      if (/^\/(join|customer)\//.test(location.pathname)) {
+        keepLanguage(linked);
+        dropLanguageParam();
+        return linked;
+      }
       if (location.pathname !== '/onboarding/signup') return initialLanguage();
       // The landing page's language stays for the whole setup, not only the sign-up page.
       try {
@@ -406,8 +412,8 @@ function PortalApp() {
                     {ar ? 'خروج' : 'Sign out'}
                   </button>
                   {/* Last in the row: the far corner of the header (top-left in Arabic). */}
-                  {/* Stamp-request alerts; a menu-only shop has none. */}
-                  {portal === 'cashier' && session.grants.some((g) => g.services !== 'menu') && (
+                  {/* Menu orders and stamp requests. */}
+                  {portal === 'cashier' && !!session.grants.length && (
                     <HeaderNotifications lang={lang} />
                   )}
                 </>
@@ -596,7 +602,13 @@ function Workspace({
         ]
       : []),
     ...(portal === 'cashier' && grant && grant.services !== 'menu'
-      ? [{ path: '/cashier/spam', label: ar ? 'سبام' : 'Spam', icon: 'shield' }]
+      ? [
+          {
+            path: '/cashier/spam',
+            label: ar ? 'زباين موقوفين' : 'Blocked customers',
+            icon: 'shield',
+          },
+        ]
       : []),
     ...(portal === 'platform' && session.user.role === 'platform_admin'
       ? [

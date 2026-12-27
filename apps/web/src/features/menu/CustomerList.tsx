@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
 import type { MenuItem, MenuTag } from '../../../../../packages/contracts/src/merchant-menu.js';
 import {
@@ -114,14 +114,24 @@ export function CustomerList({
   detailsKey?: string;
 }) {
   const ar = lang === 'ar';
+  const labelProblem = useId();
   const [tried, setTried] = useState(false);
   const [label, setLabel] = useState(() => readDetails(detailsKey).label);
   const [note, setNote] = useState(() => readDetails(detailsKey).note);
   useEffect(() => keepDetails(detailsKey, { label, note }), [detailsKey, label, note]);
+  const [nameless, setNameless] = useState(false);
+  const labelInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const sendOrder = async () => {
-    if (!send || busy) return;
+    if (busy) return;
+    // The counter calls the order by the table or the name.
+    if (!label.trim()) {
+      setNameless(true);
+      labelInput.current?.focus();
+      return;
+    }
+    if (!send) return setTried(true);
     setBusy(true);
     setProblem('');
     try {
@@ -239,16 +249,28 @@ export function CustomerList({
           </label>
         )}
         <label>
-          <span>
-            {ar ? 'رقم الترابيزة أو اسمك (اختياري)' : 'Table number or your name (optional)'}
-          </span>
+          <span>{ar ? 'رقم الترابيزة أو اسمك' : 'Table number or your name'}</span>
           <input
+            ref={labelInput}
+            required
+            aria-invalid={nameless || undefined}
+            aria-describedby={nameless ? labelProblem : undefined}
             value={label}
             maxLength={40}
             dir="auto"
             autoComplete="off"
-            onChange={(event) => setLabel(event.target.value)}
+            onChange={(event) => {
+              setLabel(event.target.value);
+              setNameless(false);
+            }}
           />
+          {nameless && (
+            <small id={labelProblem} className="mv-order-problem" role="alert">
+              {ar
+                ? 'اكتب رقم الترابيزة أو اسمك عشان الكاشير يعرف الطلب لمين.'
+                : 'Write your table number or name so the cashier knows whose order it is.'}
+            </small>
+          )}
         </label>
         <label>
           <span>{ar ? 'ملاحظة للمحل (اختياري)' : 'A note for the shop (optional)'}</span>
@@ -290,7 +312,7 @@ export function CustomerList({
           className="mv-main-button"
           disabled={busy || !!shut}
           aria-busy={busy}
-          onClick={() => (send ? void sendOrder() : setTried(true))}
+          onClick={() => void sendOrder()}
         >
           <span>
             {busy

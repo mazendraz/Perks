@@ -1,3 +1,5 @@
+import { claimOrder, orderFromLink } from './menu/menu-order.js';
+import { OrderStamps } from './menu/OrderStamps.js';
 import './customer-page.css';
 import './join-card.css';
 import { JoinLogo } from './JoinLogo.js';
@@ -175,9 +177,15 @@ export function EnrollmentPage({
       alive = false;
     };
   }, [deviceBound, session?.user.id, merchantId, attempt]);
+  // Signed up from a menu order: the new card takes that order's stamp. Known only to the phone
+  // that sent the order; a copied link brings nothing.
+  const [order] = useState(() => orderFromLink(location.search));
   const openCard = async (result: { membershipId: string; alreadyMember?: boolean }) => {
+    if (order && !result.alreadyMember) claimOrder(order, result.membershipId);
     await refresh();
     const context = new URLSearchParams(location.search);
+    context.delete('menu');
+    context.delete('order');
     if (!result.alreadyMember) context.set('new', '1');
     navigate(
       '/customer/' + result.membershipId + (context.toString() ? '?' + context.toString() : ''),
@@ -418,7 +426,7 @@ export function EnrollmentPage({
   return (
     <main
       id="main"
-      className="join-page join-card-page"
+      className={'join-page join-card-page' + (order ? ' for-order' : '')}
       style={{ '--brand': info?.merchant.primary_color || '#2b55cf' } as CSSProperties}
     >
       {info ? (
@@ -477,6 +485,13 @@ export function EnrollmentPage({
             </div>
           </div>
           <div className="join-sheet">
+            {order && !opening && (
+              <p className="join-order">
+                {ar
+                  ? `سجّل عشان تاخد ختم طلب #${order.number}`
+                  : `Sign up to get the stamp for order #${order.number}`}
+              </p>
+            )}
             {restore ? (
               <AccountRestore
                 merchantId={info.merchant.id}
@@ -536,7 +551,6 @@ export function EnrollmentPage({
                 )}
                 {!deviceBound && (
                   <>
-                    <PasskeyOpen lang={lang} onOpened={() => restored(null)} />
                     <label>
                       {ar ? 'اسمك' : 'Your name'}
                       <input
@@ -670,6 +684,7 @@ export function EnrollmentPage({
                       : 'Your card stays on this device. If you change phones, open it from your Wallet or ask the cashier at any Perks shop to restore it.'}
                   </p>
                 )}
+                {!deviceBound && <PasskeyOpen lang={lang} onOpened={() => restored(null)} />}
               </form>
             )}
           </div>
@@ -1043,6 +1058,15 @@ export function CustomerPage({
                 )}
               </aside>
               <CardDetailsArea>
+                {card.menu_code && (
+                  <OrderStamps
+                    key={'order-' + card.id}
+                    code={card.menu_code}
+                    membershipId={card.id}
+                    lang={lang}
+                    onStamped={() => void load()}
+                  />
+                )}
                 <PasskeySetup lang={lang} offer />
                 <WalletPanel membershipId={card.id} wallets={walletAvailability} lang={lang} />
                 {!card.earning_active && (
@@ -1065,7 +1089,7 @@ export function CustomerPage({
                 {card.menu_code && (
                   <a
                     className="secondary customer-menu-link"
-                    href={'/menu/' + card.menu_code + (ar ? '' : '?lang=en')}
+                    href={'/menu/' + card.menu_code + '?lang=' + lang}
                   >
                     <ActionLabel icon="receipt">
                       {ar ? 'منيو ' : 'Menu of '}

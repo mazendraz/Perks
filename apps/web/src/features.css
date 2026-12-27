@@ -2969,13 +2969,6 @@ input[inputmode='numeric'] {
   padding-top: 4px;
   border-top: 0;
 }
-.menu-glance-cashier .menu-glance-body {
-  flex-direction: column;
-  text-align: center;
-}
-.menu-glance-cashier .menu-glance-actions {
-  justify-content: center;
-}
 @media (max-width: 560px) {
   .menu-glance-body {
     flex-direction: column;
@@ -3325,8 +3318,79 @@ input[inputmode='numeric'] {
   color: #6b7180;
 }
 .menu-order-note {
+  display: grid;
+  gap: 1px;
   margin: 0;
-  color: #8a5a00;
+  padding: 8px 12px;
+  border-inline-start: 4px solid #e0a100;
+  border-radius: 10px;
+  background: #fff1c9;
+  color: #4a3300;
+}
+.menu-order-lines li {
+  flex-wrap: wrap;
+}
+.menu-order-lines li > span {
+  flex: 1;
+}
+.menu-order-lines .menu-order-note {
+  flex: 1 1 100%;
+}
+.menu-order-note small,
+.menu-order-lines .menu-order-note small {
+  color: #6b4b00;
+  font-size: 12px;
+}
+.notice.push-off {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block: 0 10px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.push-off > span {
+  flex: 1;
+}
+.push-off > button {
+  flex: none;
+}
+/* A phone keeps the room for the orders; the bell's panel says the rest. */
+@media (max-width: 560px) {
+  .push-off-why {
+    display: none;
+  }
+}
+.cashier-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.counter-codes-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+.counter-code {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  margin: 0;
+  text-align: center;
+}
+.counter-code img {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 190px;
+  height: auto;
+  aspect-ratio: 1;
+}
+.counter-code figcaption {
+  display: grid;
+  gap: 2px;
 }
 .menu-order-actions {
   display: flex;

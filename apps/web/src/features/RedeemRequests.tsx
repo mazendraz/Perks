@@ -347,8 +347,8 @@ export function CashierRedeemScreen({
         <p className="notice">
           {request.blocked
             ? ar
-              ? 'العميل ده محظور. تلاقيه في قائمة السبام.'
-              : 'This customer is blocked. See the Spam list.'
+              ? 'العميل ده محظور. تلاقيه في «زباين موقوفين».'
+              : 'This customer is blocked. See “Blocked customers”.'
             : (closed[request.status] ?? closed.expired!)[ar ? 0 : 1]}
         </p>
       )}

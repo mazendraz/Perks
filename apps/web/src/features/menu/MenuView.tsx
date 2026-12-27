@@ -20,11 +20,13 @@ import {
   type ListLine,
 } from '../merchant-menu-format.js';
 import { CustomerList, type OrderBranch } from './CustomerList.js';
+import { priceMenuOrder } from '../../../../../packages/contracts/src/menu-order.js';
 import type { MenuEvent } from './menu-track.js';
 import {
   clearDetails,
   keepOrders,
   savedOrders,
+  stampWaiting,
   type MenuOrdering,
   type SentOrder,
 } from './menu-order.js';
@@ -183,8 +185,9 @@ export function MenuView({
   useEffect(() => {
     if (!orders) return;
     let active = true;
-    void orders.recover().then((order) => {
-      if (!active || !order) return;
+    void orders.recover().then((found) => {
+      if (!active || !found) return;
+      const order = { ...found.order, lines: priceMenuOrder(menu, found.lines)?.lines };
       updateSent((list) => [order, ...list.filter((entry) => entry.id !== order.id)]);
       setLines([]);
       clearDetails(orders.code);
@@ -246,6 +249,35 @@ export function MenuView({
     // Back where the customer left the first page.
     requestAnimationFrame(() => page()?.scrollTo({ top: homeScroll.current }));
   };
+  // The dock covers the end of the page: the page ends below it, however tall it is now.
+  const dock = useRef<HTMLDivElement>(null);
+  const docked = sent.length > 0 || (ordering && count > 0);
+  useEffect(() => {
+    const element = dock.current;
+    if (!element || !root.current) return;
+    const measure = () => root.current?.style.setProperty('--m-dock', element.offsetHeight + 'px');
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.current?.style.removeProperty('--m-dock');
+    };
+  }, [docked]);
+  // Once the top bar has scrolled away, the bar of section names carries the search.
+  const top = useRef<HTMLElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (!top.current) return setScrolled(false);
+    const observer = new IntersectionObserver(([entry]) => setScrolled(!entry!.isIntersecting));
+    observer.observe(top.current);
+    return () => observer.disconnect();
+  }, [home, style]);
+  const findFromBar = () => {
+    page()?.scrollTo({ top: 0 });
+    setSearching(true);
+    setTimeout(() => searchInput.current?.focus());
+  };
   const wasHome = useRef(home);
   useEffect(() => {
     // Opening a section from the first page starts at the top of the template.
@@ -263,8 +295,27 @@ export function MenuView({
       <MenuIcon name="close" size={20} />
     </button>
   );
+  // Signing up from here carries the order whose stamp waits, and the language on screen.
+  const joinLink = (order?: SentOrder) =>
+    '/join/' +
+    loyalty?.slug +
+    '?lang=' +
+    lang +
+    (order ? '&menu=' + order.code + '&order=' + order.id : '');
   const loyaltyCard = loyalty && (
-    <Loyalty loyalty={loyalty} card={card} lang={lang} linked={live} plain={style === 'price'} />
+    <Loyalty
+      loyalty={loyalty}
+      card={card}
+      lang={lang}
+      href={
+        live
+          ? card
+            ? '/customer/' + card.id + '?lang=' + lang
+            : joinLink(sent.find(stampWaiting))
+          : undefined
+      }
+      plain={style === 'price'}
+    />
   );
   const searchField = (
     <label className="mv-search">
@@ -403,7 +454,7 @@ export function MenuView({
         />
       ) : (
         <>
-          <header className="mv-top">
+          <header className="mv-top" ref={top}>
             {hasHome ? (
               <button
                 type="button"
@@ -445,6 +496,7 @@ export function MenuView({
               title={showTitle ? title : ''}
               listCount={ordering ? count : 0}
               focus={focus}
+              search={scrolled ? findFromBar : undefined}
               offers={
                 !hasHome && sectionOn('offers') && style !== 'stories' && !needle ? (
                   <OfferCarousel
@@ -470,8 +522,8 @@ export function MenuView({
           </div>
         </>
       )}
-      {(sent.length > 0 || (ordering && count > 0)) && (
-        <div className="mv-dock">
+      {docked && (
+        <div className="mv-dock" ref={dock}>
           {orders && (
             <SentOrders
               orders={orders}
@@ -479,7 +531,7 @@ export function MenuView({
               update={updateSent}
               lang={lang}
               card={card}
-              joinLink={live && loyalty?.slug ? '/join/' + loyalty.slug : undefined}
+              joinLink={live && loyalty?.slug ? joinLink : undefined}
               onStamped={onStamped}
             />
           )}
@@ -588,7 +640,8 @@ export function MenuView({
                 chooseBranch={chooseBranch}
                 onStale={onStale}
                 onSent={(order) => {
-                  updateSent((list) => [order, ...list]);
+                  const bought = { ...order, lines: priceMenuOrder(menu, lines)?.lines };
+                  updateSent((list) => [bought, ...list]);
                   setLines([]);
                 }}
                 detailsKey={orders?.code}

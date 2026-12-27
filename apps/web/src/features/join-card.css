@@ -333,11 +333,36 @@ html[data-join-page] .join-sheet > form > .primary.full[hidden] {
 :lang(ar) .join-sheet .join-check {
   letter-spacing: 0;
 }
-/* "I already have cards": before the form, so nobody types what we already know. */
+/* Signed up from a menu order: what it is for, then the form; the card comes after. */
+.join-card-page.for-order {
+  display: flex;
+  flex-direction: column;
+}
+.for-order > .join-sheet {
+  order: -1;
+  width: 100%;
+  box-sizing: border-box;
+}
+.for-order > .join-card-hero {
+  padding-block-start: 30px;
+}
+.join-order {
+  margin: 0 13px 18px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--shop-band);
+  color: var(--shop-band-ink);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 24px;
+}
+/* "I already have cards": a second choice under the form. */
 .passkey-open {
   display: grid;
   gap: 6px;
-  margin-block-end: 20px;
+  margin-block-start: 24px;
+  padding-block-start: 20px;
+  border-block-start: 1px solid var(--join-line, var(--border));
   text-align: center;
 }
 .passkey-open small {

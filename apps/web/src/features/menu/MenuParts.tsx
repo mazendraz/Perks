@@ -178,13 +178,14 @@ export function Loyalty({
   loyalty,
   card,
   lang,
-  linked,
+  href,
   plain,
 }: {
   loyalty: MenuLoyalty;
   card?: MenuCard;
   lang: Language;
-  linked: boolean;
+  /** Where it leads on the live menu; the owner's preview only shows it. */
+  href?: string;
   /** A thin line instead of a ticket, for the printed-menu style. */
   plain?: boolean;
 }) {
@@ -206,13 +207,10 @@ export function Loyalty({
       {reward}
     </>
   );
-  const Tag = linked ? 'a' : 'div';
+  const Tag = href ? 'a' : 'div';
   return (
     <div className="mv-loyalty-row">
-      <Tag
-        className={'mv-loyalty' + (plain ? ' plain' : '')}
-        {...(linked && { href: card ? '/customer/' + card.id : '/join/' + loyalty.slug })}
-      >
+      <Tag className={'mv-loyalty' + (plain ? ' plain' : '')} {...(href && { href })}>
         {!plain && <Ticket />}
         {card && !card.ready && card.left <= 4 && !plain ? (
           <span className="mv-stamps" aria-hidden="true">

@@ -13,7 +13,7 @@ import { expectedRevision, idempotencyKey, operation } from '../operations.js';
 import { emitOutbox } from '../outbox.js';
 import { merchantGrant } from '../policy.js';
 
-// Automatic and welcome stamps given at one branch, newest first. Branch scope is enforced twice:
+// Stamps nobody approved at one branch (automatic, welcome, menu orders), newest first. Branch scope is enforced twice:
 // the caller must hold a grant for the branch, and every row is filtered with branch_access().
 // "revocableUntil" is for this caller's role and is null once the stamp can no longer be revoked.
 // A stamp that counted toward a reward already redeemed (completed by it or by a later stamp on the
@@ -23,14 +23,15 @@ const USED_IN_REDEEMED = `EXISTS(SELECT 1 FROM reward_grants g JOIN loyalty_tran
 const autoStampColumns = (
   role: string,
 ) => `SELECT t.id AS "transactionId",t.public_reference AS reference,t.membership_id AS "membershipId",
- p.alias,t.at,t.quantity,t.source,t.branch_id AS "branchId",
+ p.alias,t.at,t.quantity,t.source,
+ (SELECT o.number FROM menu_orders o WHERE o.stamp_transaction_id=t.id) AS "orderNumber",t.branch_id AS "branchId",
  (SELECT sum(b.amount)::int FROM ledger_entries b WHERE b.membership_id=t.membership_id
    AND b.sequence<=(SELECT max(e.sequence) FROM ledger_entries e WHERE e.transaction_id=t.id)) AS "balanceAfter",
  EXISTS(SELECT 1 FROM reward_grants r WHERE r.earned_transaction_id=t.id) AS "rewardEarned",
  EXISTS(SELECT 1 FROM correction_requests c WHERE c.original_transaction_id=t.id AND c.status='applied') AS revoked,
  ${USED_IN_REDEEMED} AS "usedInRedeemedReward",
  customer_blocked(t.merchant_id,ms.user_id) AS "customerBlocked",
- CASE WHEN EXISTS(SELECT 1 FROM correction_requests c WHERE c.original_transaction_id=t.id AND c.status='applied')
+ CASE WHEN t.source='order' OR EXISTS(SELECT 1 FROM correction_requests c WHERE c.original_transaction_id=t.id AND c.status='applied')
    OR EXISTS(SELECT 1 FROM loyalty_transactions r WHERE r.membership_id=t.membership_id AND r.source='reset' AND r.sequence>t.sequence)
    OR ${USED_IN_REDEEMED}
    OR t.at+(CASE WHEN ${role}::boolean THEN s.revoke_window_minutes*interval '1 minute' ELSE interval '7 days' END)<=clock_timestamp()
@@ -40,7 +41,7 @@ FROM loyalty_transactions t JOIN memberships ms ON ms.id=t.membership_id AND ms.
  JOIN stamp_collection_settings s ON s.merchant_id=t.merchant_id`;
 export const AUTO_STAMP_FEED_SQL = `${autoStampColumns('$4')}
 WHERE t.merchant_id=$1 AND t.branch_id=$2 AND branch_access($1,t.branch_id)
- AND t.type='award' AND t.source IN ('auto','welcome') AND t.at>=$3
+ AND t.type='award' AND t.source IN ('auto','welcome','order') AND t.at>=$3
 ORDER BY t.sequence DESC LIMIT 100`;
 // One automatic stamp, for the screen its notification opens.
 const AUTO_STAMP_ONE_SQL = `${autoStampColumns('$3')}

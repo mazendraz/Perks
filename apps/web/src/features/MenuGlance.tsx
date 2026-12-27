@@ -35,8 +35,7 @@ export function useMenuSummary(merchantId: string, enabled = true) {
 }
 
 /**
- * The digital menu on the overview and the cashier screen: is it live, how big is it, and its
- * link and QR to show a customer. Only the owner gets the button into the editor.
+ * The digital menu on the overview: is it live, how big is it, and its link and QR. Only the owner gets the button into the editor.
  */
 export function MenuGlance({
   merchantId,
@@ -47,7 +46,7 @@ export function MenuGlance({
 }: {
   merchantId: string;
   lang: Language;
-  view: 'owner' | 'team' | 'cashier';
+  view: 'owner' | 'team';
   onEdit?: () => void;
   /** Already read by the page; otherwise the panel reads it itself. */
   summary?: MenuSummary | null;
@@ -66,8 +65,6 @@ export function MenuGlance({
   return (
     <section
       className={'panel menu-glance menu-glance-' + view}
-      // The cashier guide points at the menu QR here.
-      data-guide={view === 'cashier' ? 'cashier-menu' : undefined}
       aria-label={ar ? 'المنيو الرقمي' : 'Digital menu'}
     >
       <div className="section-heading">
@@ -83,22 +80,20 @@ export function MenuGlance({
             className="menu-glance-qr"
             src={qr}
             alt={ar ? 'QR المنيو' : 'Menu QR code'}
-            width={view === 'cashier' ? 168 : 112}
-            height={view === 'cashier' ? 168 : 112}
+            width={112}
+            height={112}
           />
         )}
         <div className="menu-glance-text">
-          {view !== 'cashier' && (
-            <p className="menu-glance-kind">
-              {menu.level === 'orders'
-                ? ar
-                  ? 'منيو بالطلبات: الزبون بيبعت طلبه من موبايله، والطلب بيرن عند الكاشير.'
-                  : 'Menu with ordering: customers send their order from their phone and it rings at the cashier.'
-                : ar
-                  ? 'منيو عرض: الزبون بيتفرج على الأصناف والأسعار ويطلب من الكاشير.'
-                  : 'Display menu: customers browse items and prices and order at the counter.'}
-            </p>
-          )}
+          <p className="menu-glance-kind">
+            {menu.level === 'orders'
+              ? ar
+                ? 'منيو بالطلبات: الزبون بيبعت طلبه من موبايله، والطلب بيرن عند الكاشير.'
+                : 'Menu with ordering: customers send their order from their phone and it rings at the cashier.'
+              : ar
+                ? 'منيو عرض: الزبون بيتفرج على الأصناف والأسعار ويطلب من الكاشير.'
+                : 'Display menu: customers browse items and prices and order at the counter.'}
+          </p>
           {menu.items > 0 ? (
             <p className="menu-glance-size">
               {ar
@@ -112,13 +107,9 @@ export function MenuGlance({
           ) : null}
           <p className="muted">
             {menu.published
-              ? view === 'cashier'
-                ? ar
-                  ? 'لو زبون عايز يشوف المنيو، خليه يصوّر الـQR ده.'
-                  : 'A customer who wants the menu can scan this QR.'
-                : ar
-                  ? 'الزباين بيفتحوه من الـQR أو الرابط.'
-                  : 'Customers open it from the QR or the link.'
+              ? ar
+                ? 'الزباين بيفتحوه من الـQR أو الرابط.'
+                : 'Customers open it from the QR or the link.'
               : view === 'owner'
                 ? menu.items
                   ? ar
@@ -155,7 +146,7 @@ export function MenuGlance({
                 <ActionLabel icon="eye">{ar ? 'افتح المنيو' : 'Open the menu'}</ActionLabel>
               </a>
             )}
-            {menu.publicUrl && view !== 'cashier' && (
+            {menu.publicUrl && (
               <button
                 className="secondary small"
                 onClick={() =>
@@ -173,7 +164,7 @@ export function MenuGlance({
           </div>
         </div>
       </div>
-      {view !== 'cashier' && menu.published && (
+      {menu.published && (
         <MenuNumbers merchantId={merchantId} lang={lang} ordering={menu.ordering} />
       )}
     </section>

@@ -20,6 +20,8 @@ import {
   parsePrice,
   priceInput,
   offerState,
+  menuToEdit,
+  menuToSave,
   sameMenu,
   unfinishedItems,
   type MenuField,
@@ -268,15 +270,17 @@ export function MenuEditor({
           // Nothing was saved since these edits: they simply continue.
           setMenu(backup.menu);
           setPrices(backup.prices);
-          setRestored(!sameMenu(backup.menu, saved) || Object.keys(backup.prices).length > 0);
+          setRestored(!sameMenu(menuToSave(backup.menu, backup.prices), saved));
         } else {
-          setMenu(saved);
-          setPrices({});
-          if (backup && !sameMenu(backup.menu, saved)) writeBackup(olderKey, backup);
+          const opened = menuToEdit(saved);
+          setMenu(opened.menu);
+          setPrices(opened.prices);
+          if (backup && !sameMenu(menuToSave(backup.menu, backup.prices), saved))
+            writeBackup(olderKey, backup);
           if (backup) writeBackup(backupKey, undefined);
         }
         const older = readOnly ? undefined : readBackup(olderKey);
-        if (older && !sameMenu(older.menu, saved)) setOlderBackup(older);
+        if (older && !sameMenu(menuToSave(older.menu, older.prices), saved)) setOlderBackup(older);
         else if (older) writeBackup(olderKey, undefined);
       })
       .catch((error: unknown) => {
@@ -296,9 +300,18 @@ export function MenuEditor({
     if (showErrors || (itemId && (prices[itemId] ?? '').trim())) return found.message;
     return undefined;
   };
-  const pricePending = problems.some((entry) => entry.field.endsWith('-price'));
-  const dirty = !!state && (!sameMenu(menu, saved) || pricePending);
-  const blocked = problems.length > 0;
+  const unfinished = unfinishedItems(menu, prices, problems);
+  // A price typed so it cannot be read is an edit the saved menu does not have.
+  const unreadable = problems.some(
+    (entry) =>
+      entry.field.endsWith('-price') &&
+      prices[entry.field.replace(/^(item|offer)-|-price$/g, '')]?.trim(),
+  );
+  const toSave = menuToSave(menu, prices);
+  const dirty = !!state && (!sameMenu(toSave, saved) || unreadable);
+  const incomplete = problems.length > 0;
+  // A shop's own menu is saved while items still miss a name or a price; only publishing waits.
+  const blocked = incomplete && (!!draft || !unfinished.only);
   // "Published" speaks about the version customers have: the first new edit makes it old news.
   useEffect(() => {
     if (dirty) setStatus('');
@@ -351,8 +364,8 @@ export function MenuEditor({
   }
 
   // What the last render held, for work that outlives it (finishing the wizard step).
-  const now = useRef({ menu, prices, saved, problems, uploads, state });
-  now.current = { menu, prices, saved, problems, uploads, state };
+  const now = useRef({ menu, prices, toSave, saved, problems, uploads, state });
+  now.current = { menu, prices, toSave, saved, problems, uploads, state };
   const saving = useRef<Promise<boolean>>(undefined);
   const photoWork = useRef(new Set<Promise<void>>());
   const track = (work: Promise<void>) => {
@@ -388,12 +401,12 @@ export function MenuEditor({
         reveal(now.current.problems[0]!.field);
         return false;
       }
-      return sameMenu(now.current.menu, now.current.saved) || saveDraft();
+      return sameMenu(now.current.toSave, now.current.saved) || saveDraft();
     };
 
   const saveDraft = () => (saving.current = sendDraft());
   async function sendDraft() {
-    const { state, menu, prices } = now.current;
+    const { state, menu, prices, toSave } = now.current;
     if (!state) return false;
     const sent = { menu, prices };
     setAutosave('saving');
@@ -403,7 +416,7 @@ export function MenuEditor({
         method: 'PUT',
         revision: state.revision,
         timeoutMs: 12000,
-        body: { action: 'save', menu: sent.menu },
+        body: { action: 'save', menu: toSave },
         quiet: true,
       });
       // The editor keeps what the owner is typing; only the saved copy moves forward.
@@ -449,7 +462,7 @@ export function MenuEditor({
     if (!state || busy) return;
     setProblem('');
     setStatus('');
-    if (action === 'publish' && blocked) {
+    if (action === 'publish' && incomplete) {
       showProblems();
       return;
     }
@@ -611,7 +624,6 @@ export function MenuEditor({
     .filter((item) => item.image && !item.cutout && cutouts[item.image]?.state !== 'none');
   const cutting = Object.values(cutouts).some((entry) => entry.state === 'busy');
   const changes = menuChanges(menu, state.live, lang);
-  const unfinished = unfinishedItems(menu, prices, problems);
   const qrPath = state.publicUrl
     ? '/api/v1/public/menus/' + state.publicUrl.split('/').pop() + '/qr'
     : '';
@@ -858,13 +870,6 @@ export function MenuEditor({
     : `${unfinished.count} item${unfinished.count === 1 ? ' still needs' : 's still need'} ${missing[1]}.`;
   const saveLine = readOnly ? null : autosave === 'saving' ? (
     <span className="me-save-state">{ar ? 'بيتحفظ…' : 'Saving…'}</span>
-  ) : dirty && unfinished.only && unfinished.count > 0 && !showErrors ? (
-    <span className="me-save-state">
-      {unfinishedText}{' '}
-      <button type="button" className="text-button" onClick={showProblems}>
-        {ar ? 'كمّلهم' : 'Finish them'}
-      </button>
-    </span>
   ) : dirty && blocked ? (
     <span className="me-save-state blocked">
       {ar
@@ -888,6 +893,14 @@ export function MenuEditor({
         }}
       >
         {ar ? 'جرّب تاني' : 'Try again'}
+      </button>
+    </span>
+  ) : unfinished.only && unfinished.count > 0 ? (
+    <span className="me-save-state">
+      {!dirty && (ar ? 'اتحفظ. ' : 'Saved. ')}
+      {unfinishedText}{' '}
+      <button type="button" className="text-button" onClick={showProblems}>
+        {ar ? 'كمّلهم' : 'Finish them'}
       </button>
     </span>
   ) : dirty ? (
@@ -1945,7 +1958,7 @@ export function MenuEditor({
                   ? lookPanel
                   : sharePanel}
           </fieldset>
-          {showErrors && blocked && (
+          {showErrors && incomplete && (
             <div className="me-problems" role="alert">
               <ul>
                 {problems.slice(0, 3).map((entry) => (
@@ -2093,7 +2106,7 @@ export function MenuEditor({
                 }
                 onClick={() => {
                   // What customers are about to see is read once before it goes out.
-                  if (state.published && changes.length && !blocked) setReviewing(true);
+                  if (state.published && changes.length && !incomplete) setReviewing(true);
                   else void act('publish');
                 }}
               >

@@ -76,7 +76,6 @@ export type Order = {
 type StepId = 'name' | 'card' | 'menu' | 'payment' | 'publish';
 const MENU_PLANS = ['menu', 'menu_orders'];
 const isMenuPlan = (key?: string) => MENU_PLANS.includes(key ?? '');
-/** Whether a chosen plan still matches what the shop takes (it can change on the first step). */
 /** The menu the owner picked so far: in the order, or on the landing page before it. */
 const pickedOrdering = (services: OnboardingServices, order: Order | null) => {
   if (order) return order.plan_key === 'menu_orders' || order.menu_addon === 'menu_orders';
@@ -88,6 +87,7 @@ const pickedOrdering = (services: OnboardingServices, order: Order | null) => {
     return false;
   }
 };
+/** Whether a chosen plan still matches what the shop takes (it can change on the first step). */
 const orderFits = (services: OnboardingServices, order: Order | null) =>
   !!order &&
   (services === 'menu'
@@ -150,10 +150,12 @@ function planLimits(ar: boolean, key: string) {
 }
 
 export function MerchantOnboarding({
+  userId,
   lang,
   addShop,
   hasShop,
 }: {
+  userId: string;
   lang: Language;
   addShop: boolean;
   hasShop: boolean;
@@ -422,6 +424,7 @@ export function MerchantOnboarding({
         {open === 'name' && (
           <NameStep
             draft={draft}
+            userId={userId}
             lang={lang}
             onSaved={(next) => {
               setDraft(next);
@@ -508,18 +511,21 @@ function StepHeading({ id, title, children }: { id: StepId; title: string; child
 
 function NameStep({
   draft,
+  userId,
   lang,
   onSaved,
   onConflict,
 }: {
   draft: Draft | null;
+  userId: string;
   lang: Language;
   onSaved: (draft: Draft) => void;
   onConflict: () => void;
 }) {
   const ar = lang === 'ar';
   const [typed, setTyped, forget] = useStepDraft(
-    'name:' + (draft?.id ?? 'new'),
+    // Before there is a draft, what was typed belongs to the account, not to the device.
+    'name:' + (draft?.id ?? 'new:' + userId),
     (): { name: string; services: OnboardingServices; shopType: ShopType | null } => ({
       name: draft?.details.name ?? '',
       services: draft?.details.services ?? rememberedServices(),

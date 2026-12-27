@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import {
   menuImageIds,
+  merchantMenuDraftSchema,
   merchantMenuSchema,
   type MenuBrand,
   type MenuLoyalty,
@@ -32,7 +33,7 @@ const photoParams = merchantParams.extend({ id: z.uuid() });
 // A list card needs a third of the stored width; asking for "small" saves the customer's data.
 const imageQuery = z.object({ size: z.literal('small').optional() });
 const changes = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('save'), menu: merchantMenuSchema }).strict(),
+  z.object({ action: z.literal('save'), menu: merchantMenuDraftSchema }).strict(),
   z.object({ action: z.literal('publish'), menu: merchantMenuSchema }).strict(),
   z.object({ action: z.literal('unpublish') }).strict(),
 ]);

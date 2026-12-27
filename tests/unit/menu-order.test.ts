@@ -102,9 +102,11 @@ test('the phone sends choices only, never prices', () => {
   const base = {
     visitor: id(20),
     key: id(21),
+    label: '4',
     lines: [{ item: water.id, size: 0, extras: [], count: 1 }],
   };
   assert.ok(menuOrderInput.safeParse(base).success);
+  assert.equal(menuOrderInput.safeParse({ ...base, label: ' ' }).success, false);
   assert.equal(
     menuOrderInput.safeParse({ ...base, lines: [{ ...base.lines[0], price: 1 }] }).success,
     false,

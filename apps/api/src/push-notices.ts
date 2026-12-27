@@ -171,8 +171,8 @@ export function testNotice(lang: PushLanguage): PushNotice {
     title: lang === 'en' ? 'Notifications are on' : 'الإشعارات شغالة',
     body:
       lang === 'en'
-        ? 'Perks · this device will be told about every customer scan'
-        : 'Perks · الجهاز ده هيوصله تنبيه مع كل سكان من العملاء',
+        ? 'Perks · this device will be told about every new request'
+        : 'Perks · الجهاز ده هيوصله تنبيه مع كل طلب جديد',
     url: '/cashier',
     tag: 'test',
     lang,

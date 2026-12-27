@@ -28,8 +28,8 @@ export const menuOrderInput = z
     /** The same id for a retried send, so a slow network never makes two orders. */
     key: z.uuid(),
     lines: z.array(menuOrderLineInput).min(1).max(30),
-    /** Table number or name, as the customer typed it. */
-    label: z.string().trim().max(40).optional(),
+    /** Table number or name, as the customer typed it: how the team finds whose order it is. */
+    label: z.string().trim().min(1).max(40),
     note: z.string().trim().max(200).optional(),
     /** The branch from the menu QR; may be left out when the shop has one active branch. */
     branch: z.uuid().optional(),

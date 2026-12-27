@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from '../../../../packages/ui/src/Icon.js';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import type {
@@ -15,7 +16,7 @@ import {
 } from '../../../../packages/contracts/src/menu-order.js';
 import type { MenuSummary } from '../../../../packages/contracts/src/merchant-menu.js';
 import { api, ApiError, errorText } from '../api.js';
-import { intlLocale } from '../locale.js';
+import { arCount, intlLocale } from '../locale.js';
 import { formatPrice, menuText } from './merchant-menu-format.js';
 import { MenuDeskPanel } from './MenuDeskPanel.js';
 import { ring, soundReady, useQueueAlerts } from './queue-alert.js';
@@ -80,6 +81,14 @@ function useMovingCards(root: React.RefObject<HTMLElement | null>, places: strin
   }, [places]);
 }
 
+/** Whether the cashier can see this order's card right now: on screen, below the page's header. */
+function cardInView(id: string) {
+  const card = document.querySelector<HTMLElement>(`[data-order-id="${CSS.escape(id)}"]`);
+  if (!card?.offsetParent) return false;
+  const { top, bottom } = card.getBoundingClientRect();
+  return bottom > 130 && top < window.innerHeight - 60;
+}
+
 /** What the customer asked for in words, boxed so it is not missed while preparing. */
 const CustomerNote = ({ text, lang }: { text: string; lang: Language }) => (
   <p className="menu-order-note">
@@ -107,12 +116,15 @@ export function MenuOrders({
   lang,
   branch,
   onWaiting,
+  onShow,
 }: {
   merchantId: string;
   lang: Language;
   branch?: string;
   /** New orders waiting, for the counter's tab; null while this shop has no orders to show. */
   onWaiting?: (count: number | null) => void;
+  /** Bring this list on screen, when it shares the page with another tab. */
+  onShow?: () => void;
 }) {
   const ar = lang === 'ar';
   const [page, setPage] = useState<OrdersPage | null>(null),
@@ -130,6 +142,8 @@ export function MenuOrders({
   // Whether the live menu takes orders: null until known. Open orders are shown either way.
   const [ordering, setOrdering] = useState<boolean | null>(null);
   const [retryRun, retryNow] = useState(0);
+  // New orders that arrived while the cashier was further down the page or on the other tab.
+  const [unseen, setUnseen] = useState<string[]>([]);
   const seen = useRef<Set<string> | null>(null);
   const generation = useRef(0);
   const load = async () => {
@@ -144,7 +158,10 @@ export function MenuOrders({
           (!branchRef.current || !o.branchId || o.branchId === branchRef.current),
       );
       // The first load only learns what is there; later loads ring for orders that arrived since.
-      if (seen.current && fresh.length) ring();
+      if (seen.current && fresh.length) {
+        ring();
+        if (branchRef.current) setUnseen((ids) => [...ids, ...fresh.map((o) => o.id)]);
+      }
       seen.current = new Set(r.orders.map((o) => o.id));
       setPage(r);
       setFailing(false);
@@ -256,6 +273,38 @@ export function MenuOrders({
     (!page && (!failing || ordering === false)) ||
     (!!page && ordering !== true && !page.openCount && !done.length);
   useEffect(() => onWaiting?.(hidden ? null : waiting), [hidden, waiting]);
+  // An order leaves the notice once its card was on screen, or once somebody handled it.
+  const newIds = active
+    .filter((o) => o.status === 'new')
+    .map((o) => o.id)
+    .join();
+  useLayoutEffect(() => {
+    if (!unseen.length) return;
+    const check = () =>
+      setUnseen((ids) => {
+        const left = ids.filter((id) => newIds.split(',').includes(id) && !cardInView(id));
+        return left.length === ids.length ? ids : left;
+      });
+    check();
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    return () => {
+      window.removeEventListener('scroll', check);
+      window.removeEventListener('resize', check);
+    };
+  }, [unseen, newIds]);
+  const showUnseen = () => {
+    const id = unseen[unseen.length - 1]!;
+    onShow?.();
+    // After the orders tab is on the page.
+    setTimeout(() => {
+      const card = document.querySelector<HTMLElement>(`[data-order-id="${CSS.escape(id)}"]`);
+      const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      card?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+      card?.focus({ preventScroll: true });
+      setUnseen([]);
+    }, 50);
+  };
   useEffect(() => {
     if (!branch || !waiting || !alerts) return;
     const timer = window.setInterval(() => ring(), RING_AGAIN_MS);
@@ -270,7 +319,12 @@ export function MenuOrders({
     const steps = menuOrderSteps(order);
     const payable = menuOrderPayable(order);
     return (
-      <li className={'menu-order ' + order.status} key={order.id} data-order-id={order.id}>
+      <li
+        className={'menu-order ' + order.status}
+        key={order.id}
+        data-order-id={order.id}
+        tabIndex={-1}
+      >
         <div className="menu-order-heading">
           <span className="menu-order-number">#{order.number}</span>
           <div>
@@ -429,7 +483,33 @@ export function MenuOrders({
     );
   };
   return (
-    <section className="panel menu-orders" aria-labelledby="menu-orders-heading">
+    <section
+      className="panel menu-orders"
+      data-guide="cashier-menu-orders"
+      aria-labelledby="menu-orders-heading"
+    >
+      {createPortal(
+        <div className="order-arrived" role="status">
+          {unseen.length > 0 && (
+            <button type="button" onClick={showUnseen}>
+              <Icon name="shop" size={20} />
+              <span>
+                <strong>
+                  {unseen.length > 1
+                    ? ar
+                      ? `${arCount(unseen.length, 'request')} جداد`
+                      : `${unseen.length} new orders`
+                    : (ar ? 'طلب جديد #' : 'New order #') +
+                      (active.find((o) => o.id === unseen[0])?.number ?? '')}
+                </strong>
+                <small>{ar ? 'دوس عشان تشوفه' : 'Tap to see it'}</small>
+              </span>
+              <span aria-hidden="true">↑</span>
+            </button>
+          )}
+        </div>,
+        document.body,
+      )}
       <div className="menu-orders-head">
         <h2 id="menu-orders-heading">
           <Icon name="shop" size={22} /> {ar ? 'طلبات المنيو' : 'Menu orders'}{' '}

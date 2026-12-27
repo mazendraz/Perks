@@ -248,6 +248,7 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
                 lang={lang}
                 branch={branch}
                 onWaiting={setOrdersWaiting}
+                onShow={() => setTab('orders')}
               />
             </div>
           )}

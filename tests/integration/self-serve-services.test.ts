@@ -26,13 +26,17 @@ after(async () => {
   await db.end();
 });
 
+// Each owner signs up from their own address: sign-up is limited per address.
+let owners = 0;
 async function newOwner() {
+  const remoteAddress = '10.20.0.' + ++owners;
   const origin = c.PUBLIC_APP_ORIGIN;
   const email = 'owner-' + randomUUID() + '@example.test';
   const asked = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/merchant-signup',
     headers: { origin },
+    remoteAddress,
     payload: { email, name: 'New merchant', locale: 'ar' },
   });
   assert.equal(asked.statusCode, 202, asked.body);
@@ -47,6 +51,7 @@ async function newOwner() {
     method: 'POST',
     url: '/api/v1/auth/merchant-signup/verify',
     headers: { origin },
+    remoteAddress,
     payload: { email, code: unseal(mail.payload.encryptedCode, c.AUTH_PEPPER) },
   });
   assert.equal(verified.statusCode, 200, verified.body);
@@ -54,6 +59,7 @@ async function newOwner() {
     method: 'POST',
     url: '/api/v1/auth/password/reset',
     headers: { origin },
+    remoteAddress,
     payload: { token: verified.json().passwordToken, password: 'Test-merchant-password-12' },
   });
   assert.equal(signedIn.statusCode, 200, signedIn.body);

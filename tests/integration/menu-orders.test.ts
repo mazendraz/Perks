@@ -111,6 +111,7 @@ function send(extra: Record<string, unknown> = {}) {
     visitor: randomUUID(),
     key: randomUUID(),
     token: token(),
+    label: 'Table 4',
     lines: [line],
     total: 10000,
     ...extra,
@@ -540,4 +541,15 @@ test('an open order stays on the screen behind more than a hundred finished ones
   );
   assert.equal(page.openCount, page.orders.length);
   assert.ok(page.finished.length <= 30, 'finished orders come a page at a time');
+});
+
+test('an order says whose it is: no table or name, no order', async () => {
+  for (const label of [undefined, '', '   ']) {
+    const r = await send({ label }).reply;
+    assert.equal(r.statusCode, 422, r.body);
+    assert.deepEqual(
+      r.json().error.fields.map((f: { path: string }) => f.path),
+      ['label'],
+    );
+  }
 });

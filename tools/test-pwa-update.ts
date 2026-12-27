@@ -97,6 +97,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         today: { visits: 0, stamps: 0, redeemed: 0 },
         mine: { visits: 0, stamps: 0, redeemed: 0, firstAt: null },
       });
+    // A shop with no menu orders: the cashier opens on the stamps work.
+    if (url.pathname.endsWith('/menu/summary'))
+      return json(res, 200, { published: false, ordering: false });
+    if (url.pathname.endsWith('/menu-orders'))
+      return json(res, 200, { orders: [], openCount: 0, finished: [], moreFinished: false });
     return json(res, 200, { transactions: [], requests: [] });
   }
   let file = resolve(current.dir, '.' + decodeURIComponent(url.pathname));

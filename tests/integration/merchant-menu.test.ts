@@ -242,7 +242,7 @@ test('cashiers, other shops and the admin owner preview cannot change the menu',
 test('rejects invalid menus and publishing an empty one', async () => {
   const current = (await app.inject({ url: path, headers: owner })).json();
   const nameless = { ...menu, title: empty };
-  assert.equal((await write('save', current.revision, owner, nameless)).statusCode, 422);
+  assert.equal((await write('publish', current.revision, owner, nameless)).statusCode, 422);
   assert.equal((await write('save', current.revision, owner, withPrice(49.5))).statusCode, 422);
   assert.equal((await write('save', current.revision, owner, withPrice(-1))).statusCode, 422);
   const noItems = { ...menu, categories: [{ ...menu.categories[0], items: [] }] };
@@ -468,4 +468,23 @@ test('shop identity: one font and logo for every menu; big logos are made small,
     },
   });
   assert.equal(bad.statusCode, 422);
+});
+
+test('items still missing a name or a price are kept as a draft and can never be published', async () => {
+  const current = (await app.inject({ url: path, headers: owner })).json();
+  const live = JSON.stringify(current.live);
+  const half = structuredClone(menu) as unknown as {
+    categories: { items: Record<string, unknown>[] }[];
+  };
+  Object.assign(half.categories[0]!.items[0]!, { name: empty, price: 0, needsPrice: true });
+  const saved = await write('save', current.revision, owner, half);
+  assert.equal(saved.statusCode, 200, saved.body);
+  const kept = (await app.inject({ url: path, headers: owner })).json();
+  assert.equal(kept.menu.categories[0].items[0].needsPrice, true);
+  assert.equal(JSON.stringify(kept.live), live, 'customers still see the published menu');
+  assert.equal((await write('publish', kept.revision, owner, half)).statusCode, 422);
+  // A name alone is not enough: a price nobody typed is not zero.
+  half.categories[0]!.items[0]!.name = { ar: 'لاتيه', en: '' };
+  assert.equal((await write('publish', kept.revision, owner, half)).statusCode, 422);
+  assert.equal((await write('save', kept.revision, owner)).statusCode, 200);
 });

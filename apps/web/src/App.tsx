@@ -477,6 +477,7 @@ function PortalApp() {
             session.user.role !== 'platform_support' ? (
             <MerchantOnboarding
               key={route + ':' + session.user.id}
+              userId={session.user.id}
               lang={lang}
               addShop={route === ADD_SHOP_PATH}
               hasShop={session.grants.some((g) => g.role === 'owner')}

@@ -53,6 +53,8 @@ export interface Guide {
   roles?: StaffRole[];
   /** Only for these shops (default: every shop). */
   shop?: ShopFit;
+  /** data-guide="…" of an element that must be on the page for this task to make sense. */
+  needs?: string;
   /** Merchant tabs where this task is listed first in "Ask Perks". */
   tabs?: string[];
   icon: string;
@@ -362,16 +364,18 @@ export const GUIDES: Guide[] = [
   {
     id: 'task:cashier-menu-order',
     portal: 'cashier',
+    // A menu that only shows items has no orders.
+    needs: 'cashier-menu-orders',
     shop: 'menu',
     kind: 'task',
     icon: 'receipt',
     title: { ar: 'زبون جاي بطلب من المنيو', en: 'A customer brings an order from the menu' },
     steps: [
       {
-        voice: 'cashier-menu-2',
+        voice: 'cashier-menu-order-1',
         mood: 'thumbs',
-        ar: 'ولو الزبون اختار طلبه من المنيو، هيوريك الشاشة. سجّل الطلب عندك وحاسبه.',
-        en: 'If the customer picked their order on the menu, they’ll show you the screen. Ring it up and take payment.',
+        ar: 'طلب الزبون بيظهر عندك في «طلبات المنيو» ويرن. اقبله، ولما تاخد الفلوس دوس «استلمت»، وبعدها سلّمه.',
+        en: 'The customer’s order shows under “Menu orders” and rings. Accept it, mark it paid when you take the money, then hand it over.',
       },
     ],
   },
@@ -741,12 +745,12 @@ export const GUIDES: Guide[] = [
     title: { ar: 'صنف خلص أو سعره اتغير', en: 'An item sold out or changed price' },
     steps: [
       {
-        voice: 'merchant-menu-item-1',
+        voice: 'merchant-menu-item-2',
         mood: 'point-up',
         tab: 'menu',
         target: 'tab-content',
-        ar: 'دوس على الصنف وعدّل السعر، ولو خلص اقفل «متاح». وبعدها دوس «انشر التعديلات».',
-        en: 'Tap the item and change the price, or switch “Available” off if it sold out. Then tap “Publish changes”.',
+        ar: 'دوس على الصنف وعدّل السعر، ولو خلص اقفل «متاح». وبعدها دوس «انشر التعديلات»، راجع اللي اتغيّر، وأكّد.',
+        en: 'Tap the item and change the price, or switch “Available” off if it sold out. Then tap “Publish changes”, check the list and confirm.',
       },
     ],
   },

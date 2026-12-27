@@ -95,6 +95,12 @@ export const menuItemSchema = z
   })
   .strict();
 
+/** An item still being written: its name may be empty, and `needsPrice` says `price` is not one yet. */
+const unfinishedItemSchema = menuItemSchema.extend({
+  name: z.object({ ar: z.string().trim().max(100), en: z.string().trim().max(100) }).strict(),
+  needsPrice: z.literal(true).optional(),
+});
+
 /** One slide of the hero: a picture, and an optional title, line, price and dates. */
 export const menuOfferSchema = z
   .object({
@@ -156,67 +162,73 @@ export const menuLookSchema = z
   })
   .strict();
 
-export const merchantMenuSchema = z
-  .object({
-    /** photo, price, picks and the seven after them are the styles on offer; the first three are older menus. */
-    layout: z.enum([
-      'list',
-      'grid',
-      'editorial',
-      'photo',
-      'price',
-      'picks',
-      'carousel',
-      'accordion',
-      'build',
-      'stories',
-      'sidebar',
-      'explore',
-      'swipe',
-    ]),
-    /** Older menus only: each style now has its own header. */
-    hero: z.enum(['compact', 'centered']),
-    /** Before shop fonts existed. Kept so older drafts still load; the shop font is used instead. */
-    font: z.enum(['modern', 'classic']).optional(),
-    title: localizedName,
-    description: localizedDescription,
-    categories: z
-      .array(
-        z
-          .object({
-            id: z.uuid(),
-            name: localizedName,
-            items: z.array(menuItemSchema).max(40),
-          })
-          .strict(),
-      )
-      .max(20),
-    offers: z.array(menuOfferSchema).max(5).optional(),
-    /** The lettering drawn for the style, or the shop font. The style's own unless set. */
-    lettering: z.enum(['style', 'shop']).optional(),
-    /** Turn the hero slides every 5 seconds. On unless the owner turns it off. */
-    autoplay: z.boolean().optional(),
-    theme: menuThemeSchema.nullable().optional(),
-    look: menuLookSchema.optional(),
-  })
-  .strict()
-  .superRefine(({ categories, offers = [] }, ctx) => {
-    const ids = [
-      ...categories.flatMap((category) => [
-        category.id,
-        ...category.items.flatMap((item) => [item.id, ...(item.groups ?? []).map((g) => g.id)]),
+const menuOf = <Item extends typeof menuItemSchema | typeof unfinishedItemSchema>(item: Item) =>
+  z
+    .object({
+      /** photo, price, picks and the seven after them are the styles on offer; the first three are older menus. */
+      layout: z.enum([
+        'list',
+        'grid',
+        'editorial',
+        'photo',
+        'price',
+        'picks',
+        'carousel',
+        'accordion',
+        'build',
+        'stories',
+        'sidebar',
+        'explore',
+        'swipe',
       ]),
-      ...offers.map((offer) => offer.id),
-    ];
-    const items = categories.reduce((total, category) => total + category.items.length, 0);
-    if (ids.length !== new Set(ids).size || items > 240) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['categories'],
-        message: 'Invalid catalog size or duplicate IDs',
-      });
-    }
-  });
+      /** Older menus only: each style now has its own header. */
+      hero: z.enum(['compact', 'centered']),
+      /** Before shop fonts existed. Kept so older drafts still load; the shop font is used instead. */
+      font: z.enum(['modern', 'classic']).optional(),
+      title: localizedName,
+      description: localizedDescription,
+      categories: z
+        .array(
+          z
+            .object({
+              id: z.uuid(),
+              name: localizedName,
+              items: z.array(item).max(40),
+            })
+            .strict(),
+        )
+        .max(20),
+      offers: z.array(menuOfferSchema).max(5).optional(),
+      /** The lettering drawn for the style, or the shop font. The style's own unless set. */
+      lettering: z.enum(['style', 'shop']).optional(),
+      /** Turn the hero slides every 5 seconds. On unless the owner turns it off. */
+      autoplay: z.boolean().optional(),
+      theme: menuThemeSchema.nullable().optional(),
+      look: menuLookSchema.optional(),
+    })
+    .strict()
+    .superRefine(({ categories, offers = [] }, ctx) => {
+      const ids = [
+        ...categories.flatMap((category) => [
+          category.id,
+          ...category.items.flatMap((item) => [item.id, ...(item.groups ?? []).map((g) => g.id)]),
+        ]),
+        ...offers.map((offer) => offer.id),
+      ];
+      const items = categories.reduce((total, category) => total + category.items.length, 0);
+      if (ids.length !== new Set(ids).size || items > 240) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['categories'],
+          message: 'Invalid catalog size or duplicate IDs',
+        });
+      }
+    });
+
+/** A menu customers can be shown: every item has a name and a price. */
+export const merchantMenuSchema = menuOf(menuItemSchema);
+/** The owner's draft, kept on the server even while items still miss a name or a price. */
+export const merchantMenuDraftSchema = menuOf(unfinishedItemSchema);
 
 /** Every picture a menu shows, so the server can check each one belongs to the shop. */
 export function menuImageIds(menu: MerchantMenu) {
@@ -233,8 +245,8 @@ export function menuImageIds(menu: MerchantMenu) {
   ];
 }
 
-export type MerchantMenu = z.infer<typeof merchantMenuSchema>;
-export type MenuItem = z.infer<typeof menuItemSchema>;
+export type MerchantMenu = z.infer<typeof merchantMenuDraftSchema>;
+export type MenuItem = z.infer<typeof unfinishedItemSchema>;
 export type MenuOption = z.infer<typeof menuOptionSchema>;
 export type MenuOffer = z.infer<typeof menuOfferSchema>;
 export type MenuTheme = z.infer<typeof menuThemeSchema>;

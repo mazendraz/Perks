@@ -71,6 +71,40 @@ function inOrder<T>(work: () => Promise<T>) {
 }
 
 /**
+ * Drops what the model left around the product: a smudge of shadow, the edge of another plate.
+ * Everything in `mask` (0-255, `side` wide) that is not joined to a part with a solid core of its
+ * own is cleared; a second real product (two cups) has one and stays.
+ */
+export function clearLeftovers(mask: Buffer, side: number) {
+  const part = new Int32Array(mask.length);
+  const solid = [0];
+  for (let start = 0; start < mask.length; start++) {
+    if (!mask[start] || part[start]) continue;
+    const id = solid.push(0) - 1;
+    const stack = [start];
+    part[start] = id;
+    while (stack.length) {
+      const at = stack.pop()!;
+      if (mask[at]! > 220) solid[id]!++;
+      const x = at % side;
+      for (const near of [
+        x ? at - 1 : -1,
+        x < side - 1 ? at + 1 : -1,
+        at - side,
+        at + side < mask.length ? at + side : -1,
+      ])
+        if (near >= 0 && mask[near] && !part[near]) {
+          part[near] = id;
+          stack.push(near);
+        }
+    }
+  }
+  const biggest = Math.max(...solid);
+  for (let at = 0; at < mask.length; at++)
+    if (part[at] && solid[part[at]!]! < biggest * 0.08) mask[at] = 0;
+}
+
+/**
  * The product alone on a transparent background, trimmed to its edges. Returns null when the
  * photo has no clear product (a table, a room, a busy plate): the menu then frames the photo.
  */
@@ -123,6 +157,7 @@ export function cutOutProduct(photo: Buffer) {
     const share = solid / mask.length;
     // A product cut by the frame on several sides would float with flat, sawn-off edges.
     if (share < 0.03 || share > 0.9 || unsure > solid * 0.6 || edge > size * 0.9) return null;
+    clearLeftovers(mask, size);
     const alpha = await sharp(mask, { raw: { width: size, height: size, channels: 1 } })
       .resize(width, height, { fit: 'fill', kernel: 'cubic' })
       .toColourspace('b-w')

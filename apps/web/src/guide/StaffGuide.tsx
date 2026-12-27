@@ -162,8 +162,15 @@ export function StaffGuide({
   const allowed = (r?: StaffRole[]) => !r || r.includes(role);
   const guides = useMemo(
     () =>
-      GUIDES.filter((g) => g.portal === portal && allowed(g.roles) && fitsShop(g.shop, services)),
-    [portal, role, services],
+      GUIDES.filter(
+        (g) =>
+          g.portal === portal &&
+          allowed(g.roles) &&
+          fitsShop(g.shop, services) &&
+          (!g.needs || !!document.querySelector(`[data-guide="${g.needs}"]`)),
+      ),
+    // Looked up again each time he opens: the page has loaded by then.
+    [portal, role, services, mode],
   );
 
   // Progress: the server copy wins; a local copy keeps it working offline or if the call fails.

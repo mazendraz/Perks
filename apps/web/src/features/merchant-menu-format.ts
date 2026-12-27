@@ -363,6 +363,37 @@ export function unfinishedItems(
   };
 }
 
+/**
+ * The menu as the server keeps it: an item whose price box is still empty says so, instead of
+ * carrying a zero that would read as "free" when the menu is opened again.
+ */
+export function menuToSave(menu: MerchantMenu, prices: Record<string, string>): MerchantMenu {
+  return {
+    ...menu,
+    categories: menu.categories.map((category) => ({
+      ...category,
+      items: category.items.map(({ needsPrice: _, ...item }) =>
+        !item.sizes?.length && prices[item.id] !== undefined && !prices[item.id]!.trim()
+          ? { ...item, needsPrice: true as const }
+          : item,
+      ),
+    })),
+  };
+}
+/** The other way: the saved menu for the editor, with the price boxes that are still empty. */
+export function menuToEdit(saved: MerchantMenu): {
+  menu: MerchantMenu;
+  prices: Record<string, string>;
+} {
+  const waiting = saved.categories
+    .flatMap((category) => category.items)
+    .filter((item) => item.needsPrice);
+  return {
+    menu: waiting.length ? menuToSave(saved, {}) : saved,
+    prices: Object.fromEntries(waiting.map((item) => [item.id, ''])),
+  };
+}
+
 /** What a camera, a phone or an app calls a picture: says nothing about what is in it. */
 const cameraWords =
   /^(img|image|images|dsc|dscn|dscf|dcim|pxl|mvimg|vid|photo|photos|pic|picture|screenshot|screen|shot|capture|scan|whatsapp|fb|received|snapchat|instagram|telegram|signal|download|untitled|unnamed|file|camera|at|am|pm|copy|edited|final|new|صورة|صوره|لقطة|شاشة|واتساب|نسخة|من|جديد)$/i;

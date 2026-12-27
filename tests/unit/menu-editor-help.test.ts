@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import {
   menuChanges,
   menuProblems,
+  menuToEdit,
+  menuToSave,
   nameFromFile,
   unfinishedItems,
 } from '../../apps/web/src/features/merchant-menu-format.js';
@@ -101,4 +103,37 @@ test('photos waiting for a name and a price are counted as items, not as mistake
   // A price that can't be read is a mistake: the calm line gives way to the real reason.
   assert.equal(count({ [id(6)]: '', [id(7)]: 'abc' }).only, false);
   assert.deepEqual(count({}), { count: 2, names: true, prices: false, only: true });
+});
+
+test('an empty price box is saved as missing, not as free, and opens empty again', () => {
+  const item = (id: string, extra = {}) => ({
+    id,
+    name: { ar: id, en: '' },
+    description: { ar: '', en: '' },
+    price: 0,
+    available: true,
+    ...extra,
+  });
+  const size = (ar: string) => ({ name: { ar, en: '' }, price: 100 });
+  const menu = {
+    title: { ar: 'منيو', en: '' },
+    description: { ar: '', en: '' },
+    layout: 'photo' as const,
+    hero: 'centered' as const,
+    categories: [
+      {
+        id: 'c',
+        name: { ar: 'قهوة', en: '' },
+        items: [item('empty'), item('free'), item('sized', { sizes: [size('ص'), size('ك')] })],
+      },
+    ],
+  };
+  const kept = menuToSave(menu, { empty: '', sized: '' });
+  assert.deepEqual(
+    kept.categories[0]!.items.map((entry) => entry.needsPrice),
+    [true, undefined, undefined],
+  );
+  const opened = menuToEdit(kept);
+  assert.deepEqual(opened.prices, { empty: '' });
+  assert.deepEqual(opened.menu, menu);
 });

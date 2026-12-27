@@ -61,6 +61,8 @@ interface BillingState {
     cancelAtPeriodEnd: boolean;
     pendingPlan: string | null;
     pendingEffectiveAt: string | null;
+    pendingBillingPeriod?: 'monthly' | 'annual' | null;
+    pendingBillingAt?: string | null;
     pastDueSince: string | null;
     revision: number;
   };
@@ -438,6 +440,13 @@ export function PlanBilling({ merchantId, lang }: { merchantId: string; lang: La
             {ar
               ? `هتنزل لباقة ${planName(s.pendingPlan)} يوم ${day(s.pendingEffectiveAt, lang)}. اللي زيادة هيتقفل ومش هيتمسح.`
               : `Moves to ${planName(s.pendingPlan)} on ${day(s.pendingEffectiveAt, lang)}. Anything over the limit is locked, never deleted.`}
+          </p>
+        )}
+        {s.pendingBillingPeriod && (
+          <p className="notice">
+            {ar
+              ? `هيبقى ${s.pendingBillingPeriod === 'annual' ? 'سنوي' : 'شهري'} يوم ${day(s.pendingBillingAt ?? null, lang)}.`
+              : `Becomes ${s.pendingBillingPeriod === 'annual' ? 'annual' : 'monthly'} on ${day(s.pendingBillingAt ?? null, lang)}.`}
           </p>
         )}
         {s.cancelAtPeriodEnd && (

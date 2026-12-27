@@ -28,6 +28,9 @@ export interface PlanState {
     pastDueSince: string | null;
     pendingPlan: string | null;
     pendingEffectiveAt: string | null;
+    /** Another billing period that starts on the renewal date. */
+    pendingBillingPeriod?: 'monthly' | 'annual' | null;
+    pendingBillingAt?: string | null;
     /** A smaller menu that starts when the current period ends. */
     pendingMenu?: MenuChoice | null;
     pendingMenuAt?: string | null;
@@ -219,6 +222,13 @@ export function PlanBanners({
             : ''),
     });
   }
+  if (kind === 'info' && s.pendingBillingPeriod && !s.pendingPlan)
+    lines.push({
+      tone: 'info',
+      text: ar
+        ? `الاشتراك هيبقى ${s.pendingBillingPeriod === 'annual' ? 'سنوي' : 'شهري'} من يوم ${day(s.pendingBillingAt ?? null, lang)}. لحد وقتها مفيش حاجة بتتغير.`
+        : `Your subscription becomes ${s.pendingBillingPeriod === 'annual' ? 'annual' : 'monthly'} on ${day(s.pendingBillingAt ?? null, lang)}. Nothing changes until then.`,
+    });
   if (kind === 'info' && s.pendingMenu && !s.pendingPlan)
     lines.push({
       tone: 'info',
@@ -516,13 +526,19 @@ export function MyPlan({
           ? ` المنيو اللي عندك شغال لحد ${day(until, lang)}.`
           : ` The menu you have now keeps running until ${day(until, lang)}.`
         : '';
-    const when = lower
-      ? ar
-        ? ` التغيير بيبدأ يوم التجديد ${day(s.currentPeriodEnd, lang)}، وهتختار اللي يفضل شغال.`
-        : ` It starts on your renewal date, ${day(s.currentPeriodEnd, lang)}, and you choose what stays active.`
-      : ar
-        ? ' بيبدأ أول ما الدفع يتسجل.'
-        : ' It starts as soon as the payment is recorded.';
+    const samePlan = a.plan === e.plan.key && a.billingPeriod !== s.billingPeriod;
+    const when =
+      lower && until
+        ? ar
+          ? ` التغيير بيبدأ يوم ${day(until, lang)}، وهتختار اللي يفضل شغال.`
+          : ` It starts on ${day(until, lang)}, and you choose what stays active.`
+        : samePlan && until
+          ? ar
+            ? ` بيبدأ يوم ${day(until, lang)}، بعد ما المدة اللي عندك تخلص.`
+            : ` It starts on ${day(until, lang)}, when the time you have now is over.`
+          : ar
+            ? ' بيبدأ أول ما الدفع يتسجل.'
+            : ' It starts as soon as the payment is recorded.';
     return head + menu + delta + when + keeps;
   };
 

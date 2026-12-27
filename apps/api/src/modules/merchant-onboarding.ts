@@ -368,7 +368,8 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
     const row = (
       await db.query(
         `SELECT d.id AS draft_id, s.current_period_end, s.price_minor, s.status AS subscription_status,
-                subscription_addons_minor(d.merchant_id) AS addons_minor,
+                q.amount_minor AS next_minor, q.billing_period AS next_period, np.key AS next_plan,
+                np.name_ar AS next_plan_ar, np.name_en AS next_plan_en, q.plan_id<>s.plan_id AS plan_changes,
                 s.trial_ends_at,
                 m.status AS merchant_status, merchant_service_open(d.merchant_id) AS service_open,
                 o.id AS order_id, o.purpose, onboarding_payment_status(o) AS payment_status,
@@ -377,11 +378,16 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
                 (SELECT row_to_json(r) FROM (
                    SELECT x.id, x.amount_minor, x.recipient_account FROM merchant_onboarding_orders x
                    WHERE x.draft_id=d.id AND x.purpose='renewal' AND x.receipt_key IS NULL
-                     AND x.rejected_at IS NULL ORDER BY x.created_at DESC LIMIT 1) r) AS open_renewal,
+                     AND x.rejected_at IS NULL
+                     -- A quote from before the plan changed is made again, not shown.
+                     AND x.plan_id=q.plan_id AND x.amount_minor=q.amount_minor AND x.duration_days=q.duration_days
+                   ORDER BY x.created_at DESC LIMIT 1) r) AS open_renewal,
                 EXISTS (SELECT 1 FROM merchant_onboarding_orders x WHERE x.draft_id=d.id
                   AND x.confirmed_at IS NULL AND x.receipt_key IS NOT NULL AND x.rejected_at IS NULL) AS in_review
          FROM merchant_onboarding_drafts d JOIN merchants m ON m.id=d.merchant_id
          LEFT JOIN merchant_subscriptions s ON s.merchant_id=d.merchant_id
+         LEFT JOIN LATERAL next_period_quote(d.merchant_id) q ON true
+         LEFT JOIN plans np ON np.id=q.plan_id
          LEFT JOIN LATERAL (SELECT * FROM merchant_onboarding_orders y
            WHERE y.draft_id=d.id AND y.receipt_key IS NOT NULL
            ORDER BY y.receipt_submitted_at DESC NULLS LAST, y.created_at DESC LIMIT 1) o ON true
@@ -421,8 +427,13 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
       merchantStatus: row.merchant_status,
       renewal,
       renewalOpensAt: opensAt,
-      // The plan and its add-ons, as the renewal charges them.
-      renewalPriceMinor: row.price_minor ? row.price_minor + row.addons_minor : row.price_minor,
+      // What the renewal charges: the plan, period and add-ons that will be running in it.
+      renewalPriceMinor: row.price_minor ? row.next_minor : row.price_minor,
+      renewalPeriod: row.next_period ?? 'monthly',
+      /** Set when a scheduled change starts with the renewed period. */
+      renewalPlan: row.plan_changes
+        ? { key: row.next_plan, nameAr: row.next_plan_ar, nameEn: row.next_plan_en }
+        : null,
       openRenewal: row.open_renewal,
       recipient: c.ONBOARDING_INSTAPAY_ADDRESS,
     };

@@ -159,6 +159,7 @@ const send = (extra: Record<string, unknown> = {}, from = '10.9.9.9') => {
     visitor: randomUUID(),
     key: randomUUID(),
     token: randomBytes(32).toString('base64url'),
+    label: '4',
     lines: [{ item, size: 0, extras: [], count: 1 }],
     total: 6500,
     ...extra,
@@ -395,7 +396,10 @@ test('an unpaid shop keeps its menu readable and stops taking orders; the owner 
         [shop],
       )
     ).rows.map((r) => r.stage);
-  await set("trial_ends_at=clock_timestamp()+interval '2 days'");
+  await set("trial_ends_at=clock_timestamp()+interval '60 hours'");
+  await db.query('SELECT queue_subscription_notices()');
+  assert.deepEqual(await notices(), [], 'not before two days');
+  await set("trial_ends_at=clock_timestamp()+interval '47 hours'");
   await db.query('SELECT queue_subscription_notices()');
   await db.query('SELECT queue_subscription_notices()');
   assert.deepEqual(await notices(), ['trial_ending']);
@@ -406,6 +410,34 @@ test('an unpaid shop keeps its menu readable and stops taking orders; the owner 
   const live = await app.inject({ url: '/api/v1/public/menus/' + code });
   assert.equal(live.statusCode, 200);
   assert.equal(live.json().ordering, false);
+  assert.equal(errorCode((await send()).reply), 'MENU_ORDERS_CLOSED');
+
+  // A paid period: five days before it ends, when it ends with the last day to pay, and when it stops.
+  const calendar = async () => {
+    await db.query('SELECT advance_subscription_states()');
+    await db.query('SELECT queue_subscription_notices()');
+    return (await notices()).slice(2);
+  };
+  await set(
+    "status='active',trial_ends_at=NULL,past_due_since=NULL,grace_ends_at=NULL,current_period_start=clock_timestamp()-interval '24 days',current_period_end=clock_timestamp()+interval '121 hours'",
+  );
+  assert.deepEqual(await calendar(), [], 'not before five days');
+  await set("current_period_end=clock_timestamp()+interval '119 hours'");
+  assert.deepEqual(await calendar(), ['period_ending']);
+  await set("current_period_end=clock_timestamp()-interval '1 minute'");
+  assert.deepEqual(await calendar(), ['period_ending', 'period_ended']);
+  assert.notEqual(errorCode((await send()).reply), 'MENU_ORDERS_CLOSED', 'two more days');
+  const left = (
+    await db.query(
+      `SELECT extract(epoch FROM (o.payload->>'payBy')::timestamptz-s.past_due_since)/3600 AS hours
+       FROM auth_mail_outbox o JOIN merchant_subscriptions s ON s.merchant_id=$1
+       WHERE o.payload->>'stage'='period_ended' AND o.dedupe_key LIKE '%'||$1||'%'`,
+      [shop],
+    )
+  ).rows[0].hours;
+  assert.equal(Math.round(Number(left)), 48);
+  await set("past_due_since=clock_timestamp()-interval '49 hours',grace_ends_at=NULL");
+  assert.deepEqual(await calendar(), ['period_ending', 'period_ended', 'stopped']);
   assert.equal(errorCode((await send()).reply), 'MENU_ORDERS_CLOSED');
 });
 

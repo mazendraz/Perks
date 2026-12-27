@@ -23,7 +23,7 @@ async function planState(db: DB, mid: string) {
   const s = (
     await db.query(
       `SELECT s.status,s.currency,s.billing_period,s.price_minor,s.trial_ends_at,s.current_period_start,s.current_period_end,
-        s.cancel_at_period_end,s.past_due_since,s.pending_effective_at,s.pending_menu,s.pending_menu_at,pp.key AS pending_key
+        s.cancel_at_period_end,s.past_due_since,s.pending_effective_at,s.pending_menu,s.pending_menu_at,s.pending_billing_period,s.pending_billing_at,pp.key AS pending_key
        FROM merchant_subscriptions s LEFT JOIN plans pp ON pp.id=s.pending_plan_id WHERE s.merchant_id=$1`,
       [mid],
     )
@@ -95,6 +95,8 @@ async function planState(db: DB, mid: string) {
       pastDueSince: s.past_due_since,
       pendingPlan: s.pending_key,
       pendingEffectiveAt: s.pending_effective_at,
+      pendingBillingPeriod: s.pending_billing_period,
+      pendingBillingAt: s.pending_billing_at,
       pendingMenu: s.pending_menu,
       pendingMenuAt: s.pending_menu_at,
     },

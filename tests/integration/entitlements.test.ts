@@ -423,7 +423,7 @@ test('an entitlement value of the wrong shape is refused by the database', async
   );
 });
 
-test('the billing calendar: period end → past_due, 7 days later → grace, cancel → cancelled, never an automatic suspension', async () => {
+test('the billing calendar: period end → past_due, 2 days later → grace, cancel → cancelled, never an automatic suspension', async () => {
   const worker = new pg.Client({ connectionString: c.WORKER_DATABASE_URL });
   await worker.connect();
   try {
@@ -456,9 +456,16 @@ test('the billing calendar: period end → past_due, 7 days later → grace, can
     assert.equal(await status(leaving.mid), 'cancelled');
     assert.equal(await status(pilot.mid), 'active', 'a pilot with no billing date never lapses');
     await run();
-    assert.equal(await status(lapsed.mid), 'past_due', 'not grace before 7 days');
+    assert.equal(await status(lapsed.mid), 'past_due', 'not grace before 2 days');
+    // A shop that was promised a later date, before the days were shortened, keeps it.
     await db.query(
-      "UPDATE merchant_subscriptions SET past_due_since=clock_timestamp()-interval '8 days' WHERE merchant_id=$1",
+      "UPDATE merchant_subscriptions SET past_due_since=clock_timestamp()-interval '3 days',grace_ends_at=clock_timestamp()+interval '4 days' WHERE merchant_id=$1",
+      [lapsed.mid],
+    );
+    await run();
+    assert.equal(await status(lapsed.mid), 'past_due', 'the promised days are kept');
+    await db.query(
+      "UPDATE merchant_subscriptions SET past_due_since=clock_timestamp()-interval '49 hours',grace_ends_at=NULL WHERE merchant_id=$1",
       [lapsed.mid],
     );
     await run();

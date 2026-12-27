@@ -18,6 +18,9 @@ type Billing = {
   renewal: 'available' | 'open' | 'too_early' | 'blocked';
   renewalOpensAt: string | null;
   renewalPriceMinor: number | null;
+  renewalPeriod: 'monthly' | 'annual';
+  /** Set when a scheduled plan change starts with the renewed period. */
+  renewalPlan: { key: string; nameAr: string; nameEn: string } | null;
   /** Whether new stamps and menu orders are open, as far as the payment goes. */
   serviceOpen: boolean;
   openRenewal: { id: string; amount_minor: number; recipient_account: string } | null;
@@ -110,6 +113,7 @@ export function SelfServeBilling({
     },
     awaiting_transfer: { tone: 'notice', text: '' },
   }[billing.paymentStatus];
+  const annual = billing.renewalPeriod === 'annual';
   const renewal = billing.openRenewal;
   const total = renewal?.amount_minor ?? billing.renewalPriceMinor;
   const renewalOrder: Order | null = renewal
@@ -172,17 +176,28 @@ export function SelfServeBilling({
             '.'}
         </p>
       )}
-      {total != null && planMinor != null && total > planMinor && (
+      {billing.renewalPlan && (
         <p className="muted">
-          {(ar ? 'الباقة ' : 'Plan ') +
-            money(ar, planMinor) +
-            (ar ? ' + المنيو ' : ' + menu ') +
-            money(ar, total - planMinor) +
-            ' = ' +
-            money(ar, total) +
-            (ar ? ' في الشهر' : ' a month')}
+          {ar
+            ? `التجديد على باقتك الجاية: ${billing.renewalPlan.nameAr}.`
+            : `The renewal is for your next plan: ${billing.renewalPlan.nameEn}.`}
         </p>
       )}
+      {total != null &&
+        planMinor != null &&
+        total > planMinor &&
+        !billing.renewalPlan &&
+        !annual && (
+          <p className="muted">
+            {(ar ? 'الباقة ' : 'Plan ') +
+              money(ar, planMinor) +
+              (ar ? ' + المنيو ' : ' + menu ') +
+              money(ar, total - planMinor) +
+              ' = ' +
+              money(ar, total) +
+              (ar ? ' في الشهر' : ' a month')}
+          </p>
+        )}
       {error != null && (
         <p className="notice error" role="alert">
           {errorText(error, lang)}
@@ -201,8 +216,12 @@ export function SelfServeBilling({
                 ? 'ادفع الاشتراك'
                 : 'Pay for the plan'
               : ar
-                ? 'جدّد شهر'
-                : 'Renew for a month'}
+                ? annual
+                  ? 'جدّد سنة'
+                  : 'جدّد شهر'
+                : annual
+                  ? 'Renew for a year'
+                  : 'Renew for a month'}
             {billing.renewalPriceMinor ? ' · ' + money(ar, billing.renewalPriceMinor) : ''}
           </button>
         </div>

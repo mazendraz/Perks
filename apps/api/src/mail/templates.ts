@@ -26,6 +26,8 @@ export interface MailData {
   /** Which subscription reminder this is, and the date it is about. */
   stage?: string;
   date?: string;
+  /** The last moment to pay before new stamps and orders pause. */
+  payBy?: string;
   /** Public site origin, for the logo image. Without it the header shows the name in text. */
   origin?: string;
 }
@@ -153,12 +155,15 @@ function copy(kind: MailKind, ar: boolean, data: MailData): Copy {
         action: ar ? 'راجع التحويل' : 'Review transfer',
       };
     case 'subscription_notice': {
-      const date = data.date
-        ? new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
-            dateStyle: 'long',
-            timeZone: 'Africa/Cairo',
-          }).format(new Date(data.date))
-        : '';
+      const day = (at: string | undefined) =>
+        at
+          ? new Intl.DateTimeFormat(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
+              dateStyle: 'long',
+              timeZone: 'Africa/Cairo',
+            }).format(new Date(at))
+          : '';
+      const date = day(data.date);
+      const payBy = day(data.payBy);
       const kept = ar
         ? 'كروت زباينك وأختامهم والمنيو محفوظين.'
         : 'Your customers’ cards, their stamps and your menu are kept.';
@@ -183,9 +188,9 @@ function copy(kind: MailKind, ar: boolean, data: MailData): Copy {
         ],
         period_ended: [
           'اشتراكك خلص',
-          `اشتراك ${shop} خلص يوم ${date}. قدامك 7 أيام تجدّد قبل ما الأختام الجديدة وطلبات المنيو تقف.`,
+          `اشتراك ${shop} خلص يوم ${date}. محلك مكمّل شغال لحد ${payBy || 'يومين بعدها'}. جدّد قبلها عشان الأختام الجديدة وطلبات المنيو ما تقفش.`,
           'Your subscription has ended',
-          `The subscription for ${shop} ended on ${date}. You have 7 days to renew before new stamps and menu orders pause.`,
+          `The subscription for ${shop} ended on ${date}. Your shop keeps running until ${payBy || 'two days after'}. Renew before then so new stamps and menu orders do not pause.`,
         ],
         stopped: [
           'الأختام والطلبات وقفت',

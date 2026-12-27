@@ -141,3 +141,17 @@ test('the verification code email shows the code, no link, and the shared brand 
   assert.equal(welcome.subject, 'Welcome to Perks! · Perks');
   assert.ok(welcome.text.includes('Continue setup: https://perks.example.test/onboarding'));
 });
+
+test('the ended-subscription email gives the last day to pay, and stops saying it without one', () => {
+  const mail = (locale: 'ar' | 'en', payBy?: string) =>
+    mailTemplate('subscription_notice', locale, {
+      link: 'https://nuqta.example.test/merchant?tab=subscription',
+      business: 'Ghazal Cafe',
+      stage: 'period_ended',
+      date: '2026-03-10T09:00:00Z',
+      ...(payBy ? { payBy } : {}),
+    }).text;
+  assert.match(mail('ar', '2026-03-12T09:00:00Z'), /خلص يوم 10 مارس.*لحد 12 مارس/s);
+  assert.match(mail('en', '2026-03-12T09:00:00Z'), /ended on 10 March 2026.*until 12 March 2026/s);
+  assert.match(mail('ar'), /لحد يومين بعدها/);
+});

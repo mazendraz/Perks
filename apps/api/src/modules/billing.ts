@@ -83,6 +83,8 @@ async function billingState(db: DB, mid: string) {
       cancelAtPeriodEnd: s.cancel_at_period_end,
       pendingPlan: s.pending_key,
       pendingEffectiveAt: s.pending_effective_at,
+      pendingBillingPeriod: s.pending_billing_period,
+      pendingBillingAt: s.pending_billing_at,
       pastDueSince: s.past_due_since,
       revision: s.revision,
     },
@@ -305,8 +307,14 @@ export function billingModule(app: FastifyInstance, pools: Pools) {
           )
         ).rows[0];
         requireCondition(order.target !== null, 'NOT_FOUND', 404);
+        // A bigger plan starts now. A smaller one, or another billing period, waits until what the
+        // shop has now is over: its paid period or its free trial.
+        const until = (s.current_period_end ??
+          (s.status === 'trialing' ? s.trial_ends_at : null)) as Date | string | null;
         const effective =
-          order.target > order.current || !s.current_period_end ? 'now' : 'period_end';
+          order.target > order.current || !until || new Date(until) <= new Date()
+            ? 'now'
+            : 'period_end';
         result = (
           await db.query('SELECT change_merchant_plan($1,$2,$3,$4,$5) AS r', [
             m,

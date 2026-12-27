@@ -38,7 +38,9 @@ export async function runAuthMail(pool: pg.Pool, c: ServiceConfig) {
           ? resetLink()
           : kind === 'onboarding_payment_confirmed' && !live
             ? c.PUBLIC_APP_ORIGIN + '/onboarding'
-            : kind === 'onboarding_payment_rejected' && payload.renewal === true && !payload.suspended
+            : kind === 'onboarding_payment_rejected' &&
+                payload.renewal === true &&
+                !payload.suspended
               ? c.PUBLIC_APP_ORIGIN + '/merchant?tab=subscription'
               : c.PUBLIC_APP_ORIGIN + (linkPaths[kind] ?? '/login');
     const code =
@@ -56,6 +58,7 @@ export async function runAuthMail(pool: pg.Pool, c: ServiceConfig) {
       code,
       stage: text(payload.stage),
       date: text(payload.date),
+      payBy: text(payload.payBy),
       origin: c.PUBLIC_APP_ORIGIN,
     });
     await createMailer(c, pool).send({

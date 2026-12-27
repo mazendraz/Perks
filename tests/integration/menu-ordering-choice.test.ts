@@ -10,7 +10,11 @@ import { login, adminLogin, key } from '../helpers.js';
 const c = readConfig(),
   db = new pg.Client({ connectionString: c.DATABASE_MIGRATOR_URL }),
   worker = new pg.Pool({ connectionString: c.WORKER_DATABASE_URL, max: 1 });
-const { app } = await buildApp({ APP_ENV: 'test', LOG_LEVEL: 'silent' });
+const { app } = await buildApp({
+  APP_ENV: 'test',
+  LOG_LEVEL: 'silent',
+  ONBOARDING_INSTAPAY_ADDRESS: 'perks-test@instapay',
+});
 type Headers = Awaited<ReturnType<typeof login>>;
 let admin: Headers, owner: Headers, ownerId: string, ownerEmail: string;
 before(async () => {
@@ -122,6 +126,7 @@ const order = (s: Shop) =>
       key: randomUUID(),
       token: randomBytes(32).toString('base64url'),
       branch: s.branch,
+      label: '4',
       total: 5000,
       lines: [{ item: latte, size: 0, extras: [], count: 1 }],
     },
@@ -350,4 +355,122 @@ test('a menu the plan does not offer cannot be asked for', async () => {
   }
   const none = await ask(s, 'starter', 'none');
   assert.equal(none.statusCode, 200, none.body);
+});
+
+const subscription = async (s: Shop) =>
+  (
+    await db.query(
+      `SELECT p.key AS plan,x.billing_period AS period,x.price_minor AS minor,x.pending_plan_id IS NOT NULL AS plan_waits,
+        x.pending_billing_period AS period_waits FROM merchant_subscriptions x JOIN plans p ON p.id=x.plan_id WHERE x.merchant_id=$1`,
+      [s.mid],
+    )
+  ).rows[0];
+const quote = async (s: Shop) =>
+  (
+    await db.query(
+      'SELECT p.key AS plan,q.billing_period AS period,q.amount_minor AS minor,q.duration_days AS days FROM next_period_quote($1) q JOIN plans p ON p.id=q.plan_id',
+      [s.mid],
+    )
+  ).rows[0];
+const listPrice = async (plan: string, period: string) =>
+  (
+    await db.query(
+      "SELECT amount_minor AS minor FROM plan_prices x JOIN plans p ON p.id=x.plan_id WHERE p.key=$1 AND x.billing_period=$2 AND x.currency='EGP' AND x.is_active",
+      [plan, period],
+    )
+  ).rows[0].minor as number;
+
+test('a smaller plan chosen in the free trial starts when the trial ends', async () => {
+  const s = await shop('pro');
+  await set(
+    s,
+    "status='trialing',trial_ends_at=clock_timestamp()+interval '5 days',current_period_start=NULL,current_period_end=NULL",
+  );
+  await change(s, 'starter', 'display');
+  assert.equal((await now(s)).accepts, true, 'the trial keeps what it had');
+  assert.equal((await subscription(s)).plan, 'pro');
+  assert.equal((await quote(s)).plan, 'starter');
+  await set(s, "trial_ends_at=clock_timestamp()-interval '1 minute'");
+  await periodEnds(s);
+  assert.equal((await subscription(s)).plan, 'starter');
+  assert.equal((await now(s)).level, 'display');
+});
+
+test('monthly to annual on the same plan waits for the renewal date, and back takes it away', async () => {
+  const s = await shop('growth', 'menu_orders');
+  const swap = async (billingPeriod: string) => {
+    const r = await app.inject({
+      method: 'POST',
+      url: '/api/v1/merchants/' + s.mid + '/plan/requests',
+      headers: { ...owner, ...key() },
+      payload: { kind: 'change_plan', plan: 'growth', billingPeriod },
+    });
+    assert.equal(r.statusCode, 200, r.body);
+    await approve(s, r.json().id);
+  };
+  const monthly = await listPrice('growth', 'monthly');
+  const annual = await listPrice('growth', 'annual');
+  await swap('annual');
+  let is = await subscription(s);
+  assert.deepEqual([is.period, is.minor, is.period_waits], ['monthly', monthly, 'annual']);
+  const state = (await get('/merchants/' + s.mid + '/plan')).json().subscription;
+  assert.equal(state.pendingBillingPeriod, 'annual');
+  assert.ok(state.pendingBillingAt);
+  // A year is ten months, for ordering too.
+  assert.deepEqual(await quote(s), {
+    plan: 'growth',
+    period: 'annual',
+    minor: annual + 29900 * 10,
+    days: 365,
+  });
+  await swap('monthly');
+  assert.equal((await subscription(s)).period_waits, null);
+  await swap('annual');
+  await set(s, "pending_billing_at=clock_timestamp()-interval '1 minute'");
+  await calendar();
+  is = await subscription(s);
+  assert.deepEqual(
+    [is.plan, is.period, is.minor, is.period_waits],
+    ['growth', 'annual', annual, null],
+  );
+  assert.equal((await now(s)).accepts, true, 'ordering is untouched');
+});
+
+test('a renewal asks for the plan it renews into, and an older unpaid quote is replaced', async () => {
+  const s = await shop('pro');
+  await selfServe(s);
+  await set(s, "current_period_end=clock_timestamp()+interval '3 days'");
+  const billing = '/merchant-onboarding/billing';
+  const renew = async () => {
+    const r = await app.inject({
+      method: 'POST',
+      url: '/api/v1' + billing + '/renewal',
+      headers: owner,
+      payload: { merchantId: s.mid },
+    });
+    assert.equal(r.statusCode, 200, r.body);
+    return r.json().billing;
+  };
+  const first = await renew();
+  assert.equal(first.openRenewal.amount_minor, await listPrice('pro', 'monthly'));
+  assert.equal((await renew()).openRenewal.id, first.openRenewal.id, 'asked again, same quote');
+  await change(s, 'starter', 'orders');
+  const wanted = (await listPrice('starter', 'monthly')) + 44900;
+  const shown = (await get(billing + '?merchantId=' + s.mid)).json().billing;
+  assert.equal(shown.openRenewal, null, 'the old amount is no longer asked for');
+  assert.deepEqual(
+    [shown.renewal, shown.renewalPriceMinor, shown.renewalPlan.key],
+    ['available', wanted, 'starter'],
+  );
+  const next = await renew();
+  assert.equal(next.openRenewal.amount_minor, wanted);
+  assert.equal(
+    (
+      await db.query(
+        'SELECT count(*)::int AS n FROM merchant_onboarding_orders o JOIN merchant_onboarding_drafts d ON d.id=o.draft_id WHERE d.merchant_id=$1',
+        [s.mid],
+      )
+    ).rows[0].n,
+    1,
+  );
 });

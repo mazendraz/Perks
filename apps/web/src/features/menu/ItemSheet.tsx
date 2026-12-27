@@ -433,7 +433,14 @@ export function ItemSheet({
               checked={!!item.featured}
               onChange={(event) => update({ ...item, featured: event.target.checked })}
             />
-            <span>{ar ? 'الصنف المميز في House Picks' : 'Featured in House Picks'}</span>
+            <span>
+              {ar ? 'اختيار البيت' : 'House pick'}
+              <small>
+                {ar
+                  ? 'بيظهر كبير في أول المنيو، في قالب House Picks بس.'
+                  : 'Shown large at the top, in the House Picks template only.'}
+              </small>
+            </span>
           </label>
         </div>
 

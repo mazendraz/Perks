@@ -206,63 +206,187 @@ function tidy(value: unknown): string {
 export const sameMenu = (a: MerchantMenu | null | undefined, b: MerchantMenu | null | undefined) =>
   tidy(a) === tidy(b);
 
+const settingNames = {
+  title: ['اسم المنيو', 'Menu name'],
+  description: ['وصف المنيو', 'Menu description'],
+  layout: ['القالب', 'Template'],
+  hero: ['أول الصفحة', 'Top of the page'],
+  theme: ['الألوان', 'Colors'],
+  lettering: ['الخط', 'Lettering'],
+  look: ['تفاصيل الشكل', 'Look details'],
+} as const;
+
 /**
- * How many edits customers don't see yet: each item, category or offer added, removed or
- * changed counts once, each reordered list once, and each changed setting once.
+ * The edits customers don't see yet, one line each: every item, category or offer added, removed
+ * or changed, every reordered list, and every changed setting.
  */
-export function countChanges(draft: MerchantMenu, live: MerchantMenu | null) {
-  if (!live) return 0;
-  let changes = 0;
-  const diff = <T extends { id: string }>(
-    next: T[],
-    before: T[],
-    same: (a: T, b: T) => boolean,
-  ) => {
-    const old = new Map(before.map((entry) => [entry.id, entry]));
-    for (const entry of next) {
-      const previous = old.get(entry.id);
-      if (!previous || !same(entry, previous)) changes++;
-      old.delete(entry.id);
-    }
-    changes += old.size;
+export function menuChanges(
+  draft: MerchantMenu,
+  live: MerchantMenu | null,
+  lang: Language,
+): string[] {
+  if (!live) return [];
+  const ar = lang === 'ar';
+  const say = (arabic: string, english: string) => (ar ? arabic : english);
+  const quote = (name: string) => (ar ? `«${name}»` : `“${name}”`);
+  const to = (before: string, after: string) => `${before} ${ar ? '←' : '→'} ${after}`;
+  const lines: string[] = [];
+  const moved = (next: { id: string }[], before: { id: string }[]) => {
     const kept = next.filter((entry) => before.some((previous) => previous.id === entry.id));
     const order = before.filter((entry) => next.some((current) => current.id === entry.id));
-    if (kept.some((entry, index) => entry.id !== order[index]!.id)) changes++;
+    return kept.some((entry, index) => entry.id !== order[index]!.id);
   };
-  diff(draft.categories, live.categories, (a, b) => tidy(a.name) === tidy(b.name));
-  const items = (menu: MerchantMenu) =>
-    menu.categories.flatMap((category) =>
-      category.items.map((item) => ({ ...item, category: category.id })),
-    );
-  const before = items(live);
-  // Items are compared across the menu, so moving one to another category is one change.
-  const old = new Map(before.map((item) => [item.id, item]));
-  for (const item of items(draft)) {
-    const previous = old.get(item.id);
-    if (!previous || tidy(previous) !== tidy(item)) changes++;
-    old.delete(item.id);
+
+  const sections = new Map(live.categories.map((category) => [category.id, category]));
+  const sectionName = (category: MerchantMenu['categories'][number] | undefined) =>
+    quote((category && menuText(category.name, lang)) || say('من غير اسم', 'no name'));
+  for (const category of draft.categories) {
+    const previous = sections.get(category.id);
+    if (!previous) lines.push(say('قسم جديد: ', 'New category: ') + sectionName(category));
+    else if (tidy(previous.name) !== tidy(category.name))
+      lines.push(
+        say('اسم القسم: ', 'Category name: ') +
+          (menuText(previous.name, lang) === menuText(category.name, lang)
+            ? sectionName(category)
+            : to(sectionName(previous), sectionName(category))),
+      );
+    sections.delete(category.id);
   }
-  changes += old.size;
+  for (const gone of sections.values())
+    lines.push(say('قسم اتشال: ', 'Category removed: ') + sectionName(gone));
+
+  // Items are compared across the menu, so moving one to another category is one change.
+  const items = (menu: MerchantMenu) =>
+    menu.categories.flatMap((category) => category.items.map((item) => ({ item, category })));
+  const old = new Map(items(live).map((entry) => [entry.item.id, entry]));
+  for (const { item, category } of items(draft)) {
+    const previous = old.get(item.id);
+    old.delete(item.id);
+    const name = menuText(item.name, lang) || say('صنف من غير اسم', 'Unnamed item');
+    if (!previous) {
+      lines.push(say('صنف جديد: ', 'New item: ') + `${name}، ${formatPrice(item.price, lang)}`);
+      continue;
+    }
+    const was = previous.item;
+    const parts: string[] = [];
+    if (tidy(was.name) !== tidy(item.name))
+      parts.push(
+        menuText(was.name, lang) === menuText(item.name, lang)
+          ? say('الاسم التاني', 'the other name')
+          : say('كان اسمه ', 'was ') + quote(menuText(was.name, lang)),
+      );
+    // With sizes, this price is the lowest of them and says little: the sizes line covers it.
+    if (was.price !== item.price && !item.sizes?.length)
+      parts.push(to(priceInput(was.price), priceInput(item.price)));
+    if (was.available !== item.available)
+      parts.push(item.available ? say('رجع متاح', 'available again') : say('خلص', 'sold out'));
+    if (previous.category.id !== category.id)
+      parts.push(say('اتنقل لقسم ', 'moved to ') + sectionName(category));
+    if (
+      tidy([was.image, was.cutout, was.fit, was.focus]) !==
+      tidy([item.image, item.cutout, item.fit, item.focus])
+    )
+      parts.push(say('الصورة', 'photo'));
+    if (tidy(was.description) !== tidy(item.description)) parts.push(say('الوصف', 'description'));
+    if (tidy([was.sizes, was.extras, was.groups]) !== tidy([item.sizes, item.extras, item.groups]))
+      parts.push(say('الأحجام والاختيارات', 'sizes and choices'));
+    if (tidy([was.tags, was.featured]) !== tidy([item.tags, item.featured]))
+      parts.push(say('العلامات', 'marks'));
+    if (parts.length) lines.push(`${name}: ${parts.join(say('، ', ', '))}`);
+    else if (tidy(was) !== tidy(item)) lines.push(name);
+  }
+  for (const { item } of old.values())
+    lines.push(
+      say('صنف اتشال: ', 'Item removed: ') +
+        (menuText(item.name, lang) || say('من غير اسم', 'no name')),
+    );
+
+  if (moved(draft.categories, live.categories))
+    lines.push(say('ترتيب الأقسام', 'Order of the categories'));
   for (const category of draft.categories) {
     const previous = live.categories.find((entry) => entry.id === category.id);
-    if (!previous) continue;
-    const kept = category.items.filter((item) => previous.items.some((p) => p.id === item.id));
-    const order = previous.items.filter((item) => kept.some((k) => k.id === item.id));
-    if (kept.some((item, index) => item.id !== order[index]!.id)) changes++;
+    if (previous && moved(category.items, previous.items))
+      lines.push(say('ترتيب الأصناف في ', 'Order of the items in ') + sectionName(category));
   }
-  diff(draft.offers ?? [], live.offers ?? [], (a, b) => tidy(a) === tidy(b));
-  for (const key of [
-    'title',
-    'description',
-    'layout',
-    'hero',
-    'theme',
-    'lettering',
-    'look',
-  ] as const)
-    if (tidy({ [key]: draft[key] }) !== tidy({ [key]: live[key] })) changes++;
-  if ((draft.autoplay ?? true) !== (live.autoplay ?? true)) changes++;
-  return changes;
+
+  const offers = new Map((live.offers ?? []).map((offer) => [offer.id, offer]));
+  const offerName = (offer: MenuOffer) => {
+    const title = menuText(offer.title, lang);
+    return title ? ' ' + quote(title) : '';
+  };
+  for (const offer of draft.offers ?? []) {
+    const previous = offers.get(offer.id);
+    if (!previous) lines.push(say('عرض جديد', 'New offer') + offerName(offer));
+    else if (tidy(previous) !== tidy(offer))
+      lines.push(say('عرض اتعدّل', 'Offer changed') + offerName(offer));
+    offers.delete(offer.id);
+  }
+  for (const gone of offers.values())
+    lines.push(say('عرض اتشال', 'Offer removed') + offerName(gone));
+  if (moved(draft.offers ?? [], live.offers ?? []))
+    lines.push(say('ترتيب العروض', 'Order of the offers'));
+
+  for (const key of Object.keys(settingNames) as (keyof typeof settingNames)[])
+    if (tidy({ [key]: draft[key] }) !== tidy({ [key]: live[key] }))
+      lines.push(settingNames[key][ar ? 0 : 1]);
+  if ((draft.autoplay ?? true) !== (live.autoplay ?? true))
+    lines.push(say('حركة العروض', 'Moving offers'));
+  return lines;
+}
+
+/** How many edits customers don't see yet. */
+export const countChanges = (draft: MerchantMenu, live: MerchantMenu | null) =>
+  menuChanges(draft, live, 'ar').length;
+
+/** Items that only wait for a name or a price: not mistakes, just work still to do. */
+export function unfinishedItems(
+  menu: MerchantMenu,
+  prices: Record<string, string>,
+  problems: MenuProblem[],
+) {
+  const names = new Set<string>();
+  const costs = new Set<string>();
+  for (const item of menu.categories.flatMap((category) => category.items)) {
+    if (problems.some((entry) => entry.field === `item-${item.id}-name`)) names.add(item.id);
+    if (
+      !prices[item.id]?.trim() &&
+      problems.some((entry) => entry.field === `item-${item.id}-price`)
+    )
+      costs.add(item.id);
+  }
+  return {
+    count: new Set([...names, ...costs]).size,
+    names: names.size > 0,
+    prices: costs.size > 0,
+    /** Nothing else is wrong. */
+    only: names.size + costs.size === problems.length,
+  };
+}
+
+/** What a camera, a phone or an app calls a picture: says nothing about what is in it. */
+const cameraWords =
+  /^(img|image|images|dsc|dscn|dscf|dcim|pxl|mvimg|vid|photo|photos|pic|picture|screenshot|screen|shot|capture|scan|whatsapp|fb|received|snapchat|instagram|telegram|signal|download|untitled|unnamed|file|camera|at|am|pm|copy|edited|final|new|صورة|صوره|لقطة|شاشة|واتساب|نسخة|من|جديد)$/i;
+/**
+ * An item's name from its photo's file name when a person wrote it: "لاتيه.jpg" is "لاتيه" and
+ * "iced-latte (2).png" is "Iced latte". Camera and app names ("IMG_1234") give nothing.
+ */
+export function nameFromFile(file: string): string {
+  const words = file
+    .normalize('NFC')
+    .replace(/\.[a-z0-9]{2,5}$/i, '')
+    .replace(/[_\-–—.,+()[\]{}]+/g, ' ')
+    .split(/\s+/)
+    .filter((word) => word && !/^[\d٠-٩]+$/.test(word));
+  const own = words.filter((word) => !cameraWords.test(word));
+  if (!own.length || own.length > 5) return '';
+  // "IMG20261228", "a8f3c9d2e1", a UUID: letters and digits mixed by a machine.
+  if (
+    own.some((word) => /\d/.test(word) && (word.length > 6 || /^(img|dsc|vid|wa|pxl)/i.test(word)))
+  )
+    return '';
+  const name = own.join(' ');
+  if ((name.match(/\p{L}/gu) ?? []).length < 2 && !/^[a-z]\d{2}$/i.test(name)) return '';
+  return (name[0]!.toUpperCase() + name.slice(1)).slice(0, 100);
 }
 
 /** "2026-12-08" in the viewer's own calendar, to compare with an offer's dates. */

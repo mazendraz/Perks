@@ -16,7 +16,7 @@ import { MenuIcon } from './menu-art.js';
 export const tagNames: Record<MenuTag, { ar: string; en: string }> = {
   best: { ar: 'الأكتر طلبًا', en: 'Best seller' },
   new: { ar: 'جديد', en: 'New' },
-  spicy: { ar: 'حار', en: 'Spicy' },
+  spicy: { ar: 'سبايسي', en: 'Spicy' },
   vegan: { ar: 'صيامي', en: 'Vegan' },
 };
 

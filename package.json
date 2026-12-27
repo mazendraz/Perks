@@ -22,6 +22,7 @@
     "test:integration": "tsx tools/run-integration.ts",
     "test:e2e": "tsx tools/test-e2e.ts",
     "test:e2e:customer": "tsx tools/test-customer-browsers.ts",
+    "test:menu-sections": "tsx tools/test-menu-sections.ts",
     "test:e2e:ci": "tsx tools/ci-e2e.ts",
     "test:pwa-update": "tsx tools/test-pwa-update.ts",
     "env:check": "tsx tools/env-check.ts",

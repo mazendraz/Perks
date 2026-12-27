@@ -254,7 +254,7 @@
 .me-row + .me-row {
   border-block-start: 1px solid #f1f1f4;
 }
-.me-row.off .me-row-name strong {
+.me-row.off .me-row-input {
   color: #8a8c9b;
 }
 .me-thumb {
@@ -307,18 +307,101 @@
   color: inherit;
   text-align: start;
 }
-.me-row-name strong,
-.me-row-name small {
+.me-studio .me-row-name .me-row-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+.me-studio .me-row-name .me-row-input:hover,
+.me-studio .me-row-name .me-row-input:placeholder-shown {
+  border-color: #d8d9e1;
+}
+.me-studio .me-row-name .me-row-input:focus {
+  border-color: #484e85;
+  background: #fff;
+}
+.me-row-name .me-row-more {
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: #6b6e80;
+  font-size: 12.5px;
+  font-weight: 400;
+  text-align: start;
+}
+.me-row-more span {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.me-row-name small {
+.me-row-more:hover span {
+  text-decoration: underline;
+}
+.me-row-name > small {
+  padding-inline: 8px;
+}
+.me-cut {
+  color: #6b6e80;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.me-cut .text-button {
+  min-height: 0;
+  padding: 0 4px;
+  font-size: inherit;
+}
+.me-cut-line {
+  margin: 0 0 0.6rem;
+  color: #55586d;
+  font-size: 14px;
+}
+.me-review {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1.2rem;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.me-review li {
+  padding-block-end: 0.5rem;
+  border-block-end: 1px solid #eef0f4;
+}
+.me-toggles .me-switch small {
   color: #6b6e80;
   font-size: 12.5px;
 }
-.me-row-name.missing strong {
-  color: #a12a1a;
+/* A finger needs 44 × 44, whatever the control looks like. */
+@media (max-width: 900px), (pointer: coarse) {
+  .me-icon-button {
+    width: 44px;
+    height: 44px;
+  }
+  .me-switch,
+  .me-row-name .me-row-more,
+  .me-studio .me-row-name .me-row-input,
+  .me-studio .me-row-price input,
+  .me-studio .me-chip,
+  .me-cut .text-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .me-row-switch {
+    justify-content: center;
+  }
+  /* Two targets one over the other: the second starts inside the first one's empty edge. */
+  .me-row-name .me-row-more {
+    margin-block-start: -8px;
+  }
 }
 .me-row-price {
   grid-column: 5;
@@ -1073,8 +1156,9 @@ html:has(.me-bar) .guide-fab {
     font-size: 12.5px;
   }
   /* The help button moves into the bar's own corner: it never covers a field. */
+  /* That corner is the left one in both languages. */
   .me-bar {
-    padding-inline-end: 76px;
+    padding-left: 76px;
   }
   html:has(.me-bar) .guide-fab {
     inset-block-end: calc(9px + env(safe-area-inset-bottom, 0px));

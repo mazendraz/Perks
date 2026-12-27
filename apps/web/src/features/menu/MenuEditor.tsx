@@ -12,14 +12,16 @@ import { api, ApiError, errorText } from '../../api.js';
 import { portalAssetUrl } from '../../portals.js';
 import { ColorField } from '../BrandControls.js';
 import {
-  countChanges,
   formatPrice,
+  menuChanges,
   menuProblems,
   menuText,
+  nameFromFile,
   parsePrice,
   priceInput,
   offerState,
   sameMenu,
+  unfinishedItems,
   type MenuField,
 } from '../merchant-menu-format.js';
 import { FontPicker } from './FontPicker.js';
@@ -104,6 +106,49 @@ function writeBackup(key: string, backup: Backup | undefined) {
   }
 }
 
+/** Under an item: what became of its photo's background, and the way back to the original. */
+function CutoutNote({
+  cutout,
+  on,
+  ar,
+  turn,
+}: {
+  cutout: Cutout;
+  on: boolean;
+  ar: boolean;
+  turn: (on: boolean) => void;
+}) {
+  const [text, action] =
+    cutout.state === 'busy'
+      ? [ar ? 'بنشيل الخلفية…' : 'Removing the background…', '']
+      : cutout.state === 'none'
+        ? [
+            ar ? 'الخلفية ماتشالتش: المنتج مش واضح لوحده.' : 'Background kept: no clear product.',
+            '',
+          ]
+        : cutout.state === 'failed'
+          ? [
+              ar ? 'الخلفية ماتشالتش.' : 'The background wasn’t removed.',
+              ar ? 'جرّب تاني' : 'Try again',
+            ]
+          : on
+            ? [ar ? 'من غير خلفية.' : 'No background.', ar ? 'رجّع الأصل' : 'Use the original']
+            : [
+                ar ? 'الصورة الأصلية.' : 'Original photo.',
+                ar ? 'شيل الخلفية' : 'Remove background',
+              ];
+  return (
+    <small className="me-cut" role="status">
+      {text}{' '}
+      {action && (
+        <button type="button" className="text-button" onClick={() => turn(!on)}>
+          {action}
+        </button>
+      )}
+    </small>
+  );
+}
+
 /** The editor inside the new-shop wizard: the shop doesn't exist yet, so there is nothing to publish. */
 export type DraftMenu = {
   id: string;
@@ -177,6 +222,7 @@ export function MenuEditor({
   const [removed, setRemoved] = useState<Removed>();
   const [confirming, setConfirming] = useState<string>();
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [restored, setRestored] = useState(false);
   const [olderBackup, setOlderBackup] = useState<Backup>();
   const [sheet, setSheet] = useState<SheetState>();
@@ -253,6 +299,10 @@ export function MenuEditor({
   const pricePending = problems.some((entry) => entry.field.endsWith('-price'));
   const dirty = !!state && (!sameMenu(menu, saved) || pricePending);
   const blocked = problems.length > 0;
+  // "Published" speaks about the version customers have: the first new edit makes it old news.
+  useEffect(() => {
+    if (dirty) setStatus('');
+  }, [dirty]);
   const uploading = Object.values(uploads).some((upload) => upload.status === 'uploading');
 
   useEffect(() => {
@@ -370,13 +420,13 @@ export function MenuEditor({
     }
   }
 
-  /** Shows a field wherever it lives: its tab, or the item's sheet for an item name. */
+  /** Shows a field wherever it lives: its tab, or the item's sheet for an item's sizes. */
   function reveal(field: MenuField) {
     if (field === 'title') setTab('look');
     else if (field.startsWith('offer-')) setTab('offers');
     else {
       setTab('items');
-      const match = /^item-(.+)-(?:name|options)$/.exec(field);
+      const match = /^item-(.+)-options$/.exec(field);
       if (match) setSheet({ mode: 'edit', itemId: match[1]! });
     }
     setFocusField(field);
@@ -404,6 +454,7 @@ export function MenuEditor({
       });
       setState(result);
       setConfirmUnpublish(false);
+      setReviewing(false);
       setStatus(
         action === 'publish'
           ? ar
@@ -414,6 +465,7 @@ export function MenuEditor({
             : 'Unpublished. The link is closed and your draft is kept.',
       );
     } catch (error) {
+      setReviewing(false);
       if (error instanceof ApiError && error.code === 'REVISION_CONFLICT') conflictFound();
       else setProblem(errorText(error, lang));
     } finally {
@@ -424,10 +476,15 @@ export function MenuEditor({
   // ---- Products without their background: made once per photo, switched on and off freely ----
   const [cutouts, setCutouts] = useState<Record<string, Cutout>>({});
   const declined = useRef(new Set<string>());
+  // One photo at a time: the server turns away the ones that would wait too long, so twenty sent
+  // together came back with some of their backgrounds still on.
+  const cutLine = useRef<Promise<unknown>>(Promise.resolve());
   async function removeBackground(itemId: string, image: string) {
     setCutouts((all) => ({ ...all, [image]: { state: 'busy' } }));
     try {
-      const id = await cutOut(base, image);
+      const turn = cutLine.current.then(() => cutOut(base, image));
+      cutLine.current = turn.catch(() => {});
+      const id = await turn;
       const off = declined.current.has(image);
       setCutouts((all) => ({
         ...all,
@@ -541,7 +598,8 @@ export function MenuEditor({
     .flatMap((category) => category.items)
     .filter((item) => item.image && !item.cutout && cutouts[item.image]?.state !== 'none');
   const cutting = Object.values(cutouts).some((entry) => entry.state === 'busy');
-  const changes = countChanges(menu, state.live);
+  const changes = menuChanges(menu, state.live, lang);
+  const unfinished = unfinishedItems(menu, prices, problems);
   const qrPath = state.publicUrl
     ? '/api/v1/public/menus/' + state.publicUrl.split('/').pop() + '/qr'
     : '';
@@ -670,11 +728,15 @@ export function MenuEditor({
   async function addPhotos(category: Category, files: File[]) {
     setPhotoNote('');
     const room = Math.min(40 - category.items.length, 240 - itemCount);
-    const accepted: { id: string; photo: PickedPhoto }[] = [];
+    const accepted: { id: string; name: string; photo: PickedPhoto }[] = [];
     const failures: string[] = [];
     for (const file of files.slice(0, room)) {
       try {
-        accepted.push({ id: crypto.randomUUID(), photo: await autoCrop(file, 1) });
+        accepted.push({
+          id: crypto.randomUUID(),
+          name: nameFromFile(file.name),
+          photo: await autoCrop(file, 1),
+        });
       } catch (error) {
         failures.push(`${file.name}: ${problemText(error, ar)}`);
       }
@@ -694,9 +756,9 @@ export function MenuEditor({
                 ...entry,
                 items: [
                   ...entry.items,
-                  ...accepted.map(({ id }) => ({
+                  ...accepted.map(({ id, name }) => ({
                     id,
-                    name: blank(),
+                    name: { ...blank(), [lang]: name },
                     description: blank(),
                     price: 0,
                     available: true,
@@ -713,11 +775,15 @@ export function MenuEditor({
       }));
       for (const { id, photo } of accepted) startUpload(id, photo);
     }
+    // Names read from the files' own names are a start; the owner still looks at them.
+    const named = accepted.some(({ name }) => name);
     setPhotoNote(
       (accepted.length
         ? ar
-          ? `اتضاف ${accepted.length} ${accepted.length === 1 ? 'صنف' : 'أصناف'} بالصور. اكتب لكل واحد اسمه وسعره.`
-          : `Added ${accepted.length} item${accepted.length === 1 ? '' : 's'} from photos. Give each a name and a price.`
+          ? `اتضاف ${arCount(accepted.length, 'item')} بالصور. ` +
+            (named ? 'راجع الأسماء واكتب الأسعار.' : 'اكتب لكل واحد اسمه وسعره.')
+          : `Added ${accepted.length} item${accepted.length === 1 ? '' : 's'} from photos. ` +
+            (named ? 'Check the names and add the prices.' : 'Give each a name and a price.')
         : '') + (failures.length ? ' ' + failures.join(' ') : ''),
     );
   }
@@ -767,8 +833,26 @@ export function MenuEditor({
     },
   });
 
+  const missing =
+    unfinished.names && unfinished.prices
+      ? ['اسم وسعر', 'a name and a price']
+      : unfinished.names
+        ? ['اسم', 'a name']
+        : ['سعر', 'a price'];
+  const unfinishedText = ar
+    ? unfinished.count === 1
+      ? `فاضل صنف واحد محتاج ${missing[0]}.`
+      : `فاضل ${arCount(unfinished.count, 'item')} محتاجين ${missing[0]}.`
+    : `${unfinished.count} item${unfinished.count === 1 ? ' still needs' : 's still need'} ${missing[1]}.`;
   const saveLine = readOnly ? null : autosave === 'saving' ? (
     <span className="me-save-state">{ar ? 'بيتحفظ…' : 'Saving…'}</span>
+  ) : dirty && unfinished.only && unfinished.count > 0 && !showErrors ? (
+    <span className="me-save-state">
+      {unfinishedText}{' '}
+      <button type="button" className="text-button" onClick={showProblems}>
+        {ar ? 'كمّلهم' : 'Finish them'}
+      </button>
+    </span>
   ) : dirty && blocked ? (
     <span className="me-save-state blocked">
       {ar
@@ -797,7 +881,11 @@ export function MenuEditor({
   ) : dirty ? (
     <span className="me-save-state">{ar ? 'هيتحفظ لوحده…' : 'Saving shortly…'}</span>
   ) : state.menu ? (
-    <span className="me-save-state done">{ar ? 'اتحفظ ✓' : 'Saved ✓'}</span>
+    draft || (state.published && !changes.length) ? (
+      <span className="me-save-state done">{ar ? 'اتحفظ ✓' : 'Saved ✓'}</span>
+    ) : (
+      <span className="me-save-state">{ar ? 'محفوظ، لسه مانشرش' : 'Saved, not published yet'}</span>
+    )
   ) : null;
 
   const tabs: [Tab, string][] = [
@@ -851,6 +939,23 @@ export function MenuEditor({
     </div>
   );
 
+  // How removing the backgrounds went, for the photos added in this visit.
+  const cuts = Object.values(cutouts);
+  const cutDone = cuts.filter((entry) => entry.state === 'done').length;
+  const cutLeft = cuts.length - cutDone;
+  const cutLineText =
+    cuts.length < 2
+      ? ''
+      : cutting
+        ? ar
+          ? `بنشيل الخلفيات: ${cuts.filter((entry) => entry.state !== 'busy').length} من ${cuts.length}.`
+          : `Removing backgrounds: ${cuts.filter((entry) => entry.state !== 'busy').length} of ${cuts.length}.`
+        : ar
+          ? `اتشالت خلفية ${cutDone} من الـ${cuts.length} صورة.` +
+            (cutLeft ? ' الباقي هيبان بصورته كاملة.' : '')
+          : `Background removed from ${cutDone} of ${cuts.length} photos.` +
+            (cutLeft ? ' The rest show the whole photo.' : '');
+
   const itemsPanel = (
     <div className="me-items">
       {!menu.categories.length && (
@@ -865,6 +970,11 @@ export function MenuEditor({
       {photoNote && (
         <p className="notice" role="status">
           {photoNote}
+        </p>
+      )}
+      {cutLineText && (
+        <p className="me-cut-line" role="status">
+          {cutLineText}
         </p>
       )}
       {menu.categories.map((category, index) => (
@@ -930,7 +1040,7 @@ export function MenuEditor({
                 const picture = item.cutout ?? item.image;
                 const thumb = picture ? imageUrl(picture) : upload?.preview;
                 const priceError = errorFor(`item-${item.id}-price`, item.id);
-                const nameMissing = !name;
+                const nameError = errorFor(`item-${item.id}-name`);
                 return (
                   <li
                     key={item.id}
@@ -965,27 +1075,59 @@ export function MenuEditor({
                         <span className="me-thumb-state" aria-label={ar ? 'بتترفع' : 'Uploading'} />
                       )}
                     </button>
-                    <button
-                      type="button"
-                      className={'me-row-name' + (nameMissing ? ' missing' : '')}
-                      onClick={() => setSheet({ mode: 'edit', itemId: item.id })}
-                    >
-                      <strong dir="auto">{name || (ar ? 'من غير اسم' : 'No name yet')}</strong>
+                    <div className="me-row-name">
+                      <input
+                        className="me-row-input"
+                        aria-label={ar ? 'اسم الصنف' : 'Item name'}
+                        data-field={`item-${item.id}-name`}
+                        lang={lang}
+                        dir="auto"
+                        maxLength={100}
+                        placeholder={name || (ar ? 'اكتب اسم الصنف' : 'Type the item’s name')}
+                        value={item.name[lang]}
+                        aria-invalid={nameError ? true : undefined}
+                        onChange={(event) =>
+                          changeItem({
+                            ...item,
+                            name: { ...item.name, [lang]: event.target.value },
+                          })
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="me-row-more"
+                        onClick={() => setSheet({ mode: 'edit', itemId: item.id })}
+                      >
+                        <span dir="auto">
+                          {menuText(item.description, lang) ||
+                            (ar ? 'الوصف والأحجام والإضافات' : 'Description, sizes and extras')}
+                        </span>
+                      </button>
+                      {nameError && <small className="me-error">{nameError}</small>}
                       {soldOut.has(item.id) && (
                         <small className="me-error">
                           {ar ? 'الفرع علّم عليه إنه خلص' : 'Marked sold out by the team'}
                         </small>
                       )}
-                      {upload?.status === 'failed' && !item.image ? (
+                      {upload?.status === 'failed' && !item.image && (
                         <small className="me-error">
                           {ar ? 'الصورة ماترفعتش' : 'Photo not uploaded'}
                         </small>
-                      ) : (
-                        menuText(item.description, lang) && (
-                          <small dir="auto">{menuText(item.description, lang)}</small>
-                        )
                       )}
-                    </button>
+                      {item.image && cutouts[item.image] && (
+                        <CutoutNote
+                          cutout={cutouts[item.image]!}
+                          on={!!item.cutout}
+                          ar={ar}
+                          turn={(on) => {
+                            const image = item.image!;
+                            const known = cutouts[image]?.id;
+                            changeItem({ ...item, cutout: on ? (known ?? null) : null });
+                            setCutout(item.id, image, on);
+                          }}
+                        />
+                      )}
+                    </div>
                     {upload?.status === 'failed' && !item.image && (
                       <button
                         type="button"
@@ -1937,7 +2079,11 @@ export function MenuEditor({
                   !hasItems ||
                   (state.published && !state.hasUnpublishedChanges && !dirty)
                 }
-                onClick={() => void act('publish')}
+                onClick={() => {
+                  // What customers are about to see is read once before it goes out.
+                  if (state.published && changes.length && !blocked) setReviewing(true);
+                  else void act('publish');
+                }}
               >
                 {state.published
                   ? ar
@@ -1946,10 +2092,50 @@ export function MenuEditor({
                   : ar
                     ? 'انشر المنيو'
                     : 'Publish menu'}
-                {state.published && changes > 0 && <span className="me-changes">{changes}</span>}
+                {state.published && changes.length > 0 && (
+                  <span className="me-changes">{changes.length}</span>
+                )}
               </button>
             )}
           </div>
+        </div>
+      )}
+      {reviewing && (
+        <div className="modal-backdrop">
+          <section
+            className="dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="me-review-title"
+          >
+            <h2 id="me-review-title">
+              {ar ? 'اللي هيتغيّر عند الزباين' : 'What customers will see change'}
+            </h2>
+            <ul className="me-review">
+              {changes.map((line, index) => (
+                <li key={index}>{line}</li>
+              ))}
+            </ul>
+            <div className="form-actions">
+              <button
+                type="button"
+                className="secondary"
+                data-dialog-close
+                disabled={busy}
+                onClick={() => setReviewing(false)}
+              >
+                {ar ? 'كمّل تعديل' : 'Keep editing'}
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() => void act('publish')}
+              >
+                {busy ? (ar ? 'بيتنشر…' : 'Publishing…') : ar ? 'انشر' : 'Publish'}
+              </button>
+            </div>
+          </section>
         </div>
       )}
       <dialog ref={previewDialog} className="me-preview-dialog" aria-label={ar ? 'المنيو' : 'Menu'}>

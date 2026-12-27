@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { color, programInput } from './provisioning.js';
+import { branchLocation, color, programInput } from './provisioning.js';
 import { cardTemplate, logoStyles, stampIcons, stampShapes, stampStyles } from './branding.js';
 import { merchantMenuSchema } from './merchant-menu.js';
 
@@ -16,7 +16,10 @@ export type OnboardingMenuAddon = (typeof onboardingMenuAddons)[number];
 export const merchantOnboardingSetup = z
   .object({
     branchName: z.string().trim().min(2).max(120),
-    branchAddress: z.string().trim().min(2).max(300),
+    /** Only from pages opened before the map replaced the typed address. */
+    branchAddress: z.string().trim().max(300).optional(),
+    /** Where the branch is on the map; left out, the owner sets it later. */
+    branchLocation: branchLocation.optional(),
     // The card's reward: required when the shop has the card (checked when it goes live).
     rewardTitle: programInput.shape.rewardTitle.optional(),
     threshold: programInput.shape.threshold.optional(),

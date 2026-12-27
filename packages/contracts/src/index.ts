@@ -78,7 +78,7 @@ export interface ApiFailure {
     code: string;
     requestId?: string;
     retryable?: boolean;
-    fields?: { path: string; code: string }[];
+    fields?: { path: string; code: string; limit?: number; of?: string }[];
   };
 }
 export interface SavedCard extends CardData {

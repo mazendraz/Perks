@@ -4,7 +4,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { Grant, Language } from '../../../../packages/contracts/src/index.js';
 import { LockedBadge } from './LockedBadge.js';
 import { api, errorText } from '../api.js';
+import type { MapPoint } from './AreaMap.js';
 import { BranchArea, type BranchPlace } from './BranchArea.js';
+import { mapsLink, PlaceField } from './BranchPlace.js';
 interface Branch extends BranchPlace {
   address: string;
   status: string;
@@ -27,7 +29,9 @@ export function Branches({
     [reason, setReason] = useState(''),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [placing, setPlacing] = useState<Branch | null>(null);
+    [placing, setPlacing] = useState<Branch | null>(null),
+    // A new branch's place; an existing one has its own dialog.
+    [location, setLocation] = useState<MapPoint | null>(null);
   const load = () =>
     api<{ branches: Branch[] }>(base + '/branches')
       .then((r) => setRows(r.branches))
@@ -45,10 +49,10 @@ export function Branches({
         key: crypto.randomUUID(),
         revision: editing.revision,
         body: editing.id
-          ? { name: editing.name, address: editing.address, status: editing.status, reason }
-          : { name: editing.name, address: editing.address },
+          ? { name: editing.name, status: editing.status, reason }
+          : { name: editing.name, ...(location ? { location } : {}) },
       });
-      location.reload();
+      window.location.reload();
     } catch (e) {
       setError(errorText(e, lang));
     } finally {
@@ -74,6 +78,7 @@ export function Branches({
                 geofence_radius_m: 75,
                 nearby_alert: true,
               });
+              setLocation(null);
               setReason('');
             }}
           >
@@ -95,7 +100,19 @@ export function Branches({
         <div className="list-row" key={b.id}>
           <div>
             <strong>{b.name}</strong>
-            <small>{b.address}</small>
+            {b.latitude !== null && b.longitude !== null ? (
+              <a
+                className="text-button"
+                target="_blank"
+                rel="noreferrer"
+                href={mapsLink({ latitude: b.latitude, longitude: b.longitude })}
+              >
+                {ar ? 'افتحه في خرايط جوجل' : 'Open in Google Maps'}
+              </a>
+            ) : (
+              // Typed before branches were set on the map: kept until the place is.
+              b.address && <small>{b.address}</small>
+            )}
             <span className={'position-state' + (b.latitude === null ? ' missing' : '')}>
               {b.latitude === null
                 ? ar
@@ -120,7 +137,13 @@ export function Branches({
           )}
           {grant.role === 'owner' && (
             <button className="text-button" onClick={() => setPlacing(b)}>
-              {ar ? 'مكان الفرع' : 'Location'}
+              {b.latitude === null
+                ? ar
+                  ? 'حدّد المكان'
+                  : 'Set location'
+                : ar
+                  ? 'مكان الفرع'
+                  : 'Location'}
             </button>
           )}
           {grant.role === 'owner' && (
@@ -165,14 +188,15 @@ export function Branches({
                 onChange={(e) => setEditing({ ...editing, name: e.target.value })}
               />
             </label>
-            <label>
-              {ar ? 'العنوان' : 'Address'}
-              <input
-                maxLength={500}
-                value={editing.address}
-                onChange={(e) => setEditing({ ...editing, address: e.target.value })}
+            {!editing.id && (
+              <PlaceField
+                value={location}
+                onChange={setLocation}
+                maps={base + '/maps'}
+                lang={lang}
+                busy={busy}
               />
-            </label>
+            )}
             {editing.id && (
               <>
                 <label>

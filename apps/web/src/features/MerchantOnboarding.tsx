@@ -5,6 +5,7 @@ import {
   prepareReceipt,
 } from '../controls/image-prepare.js';
 import { useStepDraft } from './step-draft.js';
+import { PlaceField } from './BranchPlace.js';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { CardData, Language } from '../../../../packages/contracts/src/index.js';
 import { LoyaltyCard } from '../../../../packages/ui/src/LoyaltyCard.js';
@@ -669,7 +670,6 @@ function ShopSetup({
     (): MerchantOnboardingSetup => {
       const saved = draft.details.setup ?? {
         branchName: '',
-        branchAddress: '',
         cardColor: '#173d37',
       };
       // The reward the kind of shop usually gives, ready to change.
@@ -783,16 +783,13 @@ function ShopSetup({
             onChange={(e) => setSetup({ ...setup, branchName: e.target.value })}
           />
         </label>
-        <label>
-          {ar ? 'عنوان الفرع' : 'Branch address'}
-          <input
-            required
-            minLength={2}
-            maxLength={300}
-            value={setup.branchAddress}
-            onChange={(e) => setSetup({ ...setup, branchAddress: e.target.value })}
-          />
-        </label>
+        <PlaceField
+          value={setup.branchLocation ?? null}
+          onChange={(at) => setSetup((value) => ({ ...value, branchLocation: at ?? undefined }))}
+          maps="/merchant-onboarding/maps"
+          lang={lang}
+          busy={busy}
+        />
         {hasCard && (
           <div className="form-grid">
             <label>
@@ -1340,7 +1337,14 @@ function PublishStep({
           <>
             <dt>{ar ? 'الفرع' : 'Branch'}</dt>
             <dd>
-              <bdi>{setup.branchName}</bdi>
+              <bdi>{setup.branchName}</bdi> ·{' '}
+              {setup.branchLocation
+                ? ar
+                  ? 'المكان متحدد على الخريطة'
+                  : 'set on the map'
+                : ar
+                  ? 'المكان تحطه بعدين من صفحة الفروع'
+                  : 'set its location later from Branches'}
             </dd>
             {setup.rewardTitle && draft.details.services !== 'menu' && (
               <>

@@ -1,15 +1,22 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { ApiError } from './api.js';
-import { cleanPath, fieldName, fieldProblem } from './field-names.js';
 import type { Language } from '../../../packages/contracts/src/index.js';
+import {
+  fieldLabel,
+  fieldPath,
+  problemText,
+  showProblems,
+  type FieldProblem,
+} from './field-problems.js';
+
 export function fieldProps(error: ApiError | null, path: string) {
   const invalid = error?.fields.some((f) => f.path === path || f.path === 'data.' + path);
-  return {
-    name: path,
-    'aria-invalid': invalid || undefined,
-    'aria-describedby': invalid ? 'field-error-' + path : undefined,
-  };
+  return { name: path, 'aria-invalid': invalid || undefined };
 }
+/**
+ * Writes each problem under its field and goes to the first one, on its own step if the form has
+ * steps. Only a problem with no field on the page is listed here.
+ */
 export function FieldErrors({
   error,
   lang,
@@ -19,66 +26,27 @@ export function FieldErrors({
   lang: Language;
   onNavigate?: (path: string) => void;
 }) {
-  // Write each problem right under its field too, not only in this list.
+  const [left, setLeft] = useState<FieldProblem[]>([]);
   useEffect(() => {
-    const labels: HTMLElement[] = [];
-    for (const field of error?.fields || []) {
-      const path = cleanPath(field.path),
-        input = document.querySelector(`[name="${CSS.escape(path)}"]`),
-        label = input?.closest('label');
-      if (!label) continue;
-      label.dataset.error = fieldProblem(field.code, lang === 'ar', true);
-      labels.push(label);
-    }
-    return () => labels.forEach((label) => delete label.dataset.error);
+    setLeft([]);
+    if (!error?.fields.length) return;
+    // Status 0: found on this page, which moves to the field itself and updates while typing.
+    const go = error.status !== 0;
+    if (go) onNavigate?.(fieldPath(error.fields[0]!));
+    // After the step with the field is drawn.
+    const timer = setTimeout(() => setLeft(showProblems(error.fields, { go })), 50);
+    return () => clearTimeout(timer);
   }, [error, lang]);
-  if (!error?.fields.length) return null;
+  if (!left.length) return null;
+  const ar = lang === 'ar';
   return (
     <ul className="field-errors" role="alert">
-      {error.fields.map((field, index) => {
-        const path = cleanPath(field.path),
-          ar = lang === 'ar',
-          array = /^(branches|staff)\.(\d+)(?:\.(\w+))?/.exec(path),
-          detail = (
-            {
-              name: ['الاسم', 'Name'],
-              address: ['العنوان', 'Address'],
-              email: ['البريد', 'Email'],
-              role: ['الدور', 'Role'],
-              maxQty: ['حد الأختام', 'Stamp limit'],
-              branchIndexes: ['الفروع المسموحة', 'Allowed branches'],
-            } as Record<string, string[]>
-          )[array?.[3] || '']?.[ar ? 0 : 1],
-          label =
-            fieldName(path, lang) ||
-            (array
-              ? `${array[1] === 'branches' ? (ar ? 'الفرع' : 'Branch') : ar ? 'عضو الفريق' : 'Staff member'} ${Number(array[2]) + 1}${detail ? ': ' + detail : ''}`
-              : ar
-                ? 'البيانات المطلوبة'
-                : 'Required details');
-        return (
-          <li id={'field-error-' + path} key={field.path + index}>
-            <button
-              type="button"
-              className="link-button"
-              onClick={(e) => {
-                const form = e.currentTarget.closest('form');
-                onNavigate?.(path);
-                requestAnimationFrame(() => {
-                  const input =
-                    form?.elements.namedItem(path) ||
-                    Array.from(form?.elements || []).find((el) =>
-                      el.getAttribute('name')?.startsWith(path + '.'),
-                    );
-                  if (input instanceof HTMLElement) input.focus();
-                });
-              }}
-            >
-              {label}: {fieldProblem(field.code, lang === 'ar')}
-            </button>
-          </li>
-        );
-      })}
+      {left.map((field, index) => (
+        <li key={field.path + index}>
+          {fieldLabel(field, ar) ?? (ar ? 'البيانات المطلوبة' : 'Required details')}:{' '}
+          {problemText(field, ar)}
+        </li>
+      ))}
     </ul>
   );
 }

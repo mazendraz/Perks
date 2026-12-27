@@ -3231,6 +3231,21 @@ input[inputmode='numeric'] {
   margin: 0;
   min-width: 0;
 }
+/* One row to swipe, so the items and the preview stay close. */
+.onboarding-templates .me-choices.me-styles {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  grid-auto-columns: 140px;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  padding: 4px 4px 12px;
+}
+.onboarding-templates .me-style {
+  scroll-snap-align: start;
+}
 .onboarding-menu-items-title {
   font-weight: 700;
   margin-block: 14px 8px;
@@ -3262,8 +3277,7 @@ input[inputmode='numeric'] {
   background: #fff;
   overscroll-behavior: contain;
 }
-.onboarding-menu-empty {
-  padding: 40px 24px;
+.onboarding-menu-label {
   text-align: center;
 }
 @media (max-width: 600px) {
@@ -3856,6 +3870,14 @@ input[inputmode='numeric'] {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--muted, #6b6b6b);
+}
+
+/* A new branch's optional place, inside the form that creates it. */
+.place-field {
+  margin-block: 14px;
+}
+.place-field .field-hint {
+  margin: 0;
 }
 
 /* Branch areas and cashier shifts (091). */

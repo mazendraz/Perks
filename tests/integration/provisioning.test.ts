@@ -1010,7 +1010,7 @@ test('draft revision and concurrent activation create one merchant, program, inv
       endsAt: null,
     },
     branches: [
-      { name: 'الفرع الأول', address: '' },
+      { name: 'الفرع الأول', address: '', location: { latitude: 30.05, longitude: 31.24 } },
       { name: 'الفرع التاني', address: '' },
     ],
     staff: [
@@ -1083,6 +1083,18 @@ test('draft revision and concurrent activation create one merchant, program, inv
       ).rows[0].count,
     ),
     2,
+  );
+  assert.deepEqual(
+    (
+      await db.query(
+        'SELECT latitude,longitude FROM branches WHERE merchant_id=$1 ORDER BY latitude',
+        [first.merchant.id],
+      )
+    ).rows,
+    [
+      { latitude: 30.05, longitude: 31.24 },
+      { latitude: null, longitude: null },
+    ],
   );
   const invite = (
     await db.query("SELECT * FROM outbox_events WHERE merchant_id=$1 AND payload->>'email'=$2", [

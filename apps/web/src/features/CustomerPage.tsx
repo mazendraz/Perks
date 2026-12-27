@@ -34,7 +34,7 @@ import type {
   SavedCard,
   Reward,
 } from '../../../../packages/contracts/src/index.js';
-import { api, errorText, ApiError, setCsrf } from '../api.js';
+import { api, errorText, formErrorText, ApiError, setCsrf } from '../api.js';
 import { AccountRestore, ConnectionRetry, DeviceNotices } from './CustomerRecovery.js';
 import { PasskeyOpen, PasskeySetup } from './CustomerPasskey.js';
 import { navigate, replaceRoute } from '../useRoute.js';
@@ -313,7 +313,7 @@ export function EnrollmentPage({
         return;
       }
       setValidation(error instanceof ApiError ? error : null);
-      setError(errorText(error, lang).split(' · ')[0]!);
+      setError(formErrorText(error, lang).split(' · ')[0]!);
       if (
         error instanceof ApiError &&
         ['TERMS_CHANGED', 'PROGRAM_VERSION_CHANGED', 'PRIVACY_CHANGED'].includes(error.code)

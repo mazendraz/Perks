@@ -200,6 +200,18 @@ const contracts: Record<string, Contract> = {
     body: z.object({ url: z.string().max(300) }).strict(),
     response: z.object({ latitude: z.number(), longitude: z.number() }),
   },
+  'POST /api/v1/merchant-onboarding/maps/address': {
+    body: mapsAddressInput,
+    response: z.object({ address: z.string().nullable() }),
+  },
+  'POST /api/v1/merchant-onboarding/maps/resolve': {
+    body: z.object({ url: z.string().max(300) }).strict(),
+    response: z.object({ latitude: z.number(), longitude: z.number() }),
+  },
+  'POST /api/v1/platform/maps/address': {
+    body: mapsAddressInput,
+    response: z.object({ address: z.string().nullable() }),
+  },
   'PUT /api/v1/platform/merchants/:m/branches/:b/position': { body: branchPositionInput },
   'POST /api/v1/platform/maps/resolve': {
     body: z.object({ url: z.string().max(300) }).strict(),

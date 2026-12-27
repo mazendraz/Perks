@@ -3,7 +3,8 @@ import type { ApiFailure, Session } from '../../../packages/contracts/src/index.
 import { portalForPath, type Portal } from './portals.js';
 import { setNetworkUnavailable } from './network.js';
 import { messageFor, type ErrorDetails } from './error-messages.js';
-import { invalidFieldsText } from './field-names.js';
+import { showProblems, unplacedText, type FieldProblem } from './field-problems.js';
+import { usedForm } from './form-messages.js';
 import { holdUpdates } from './update-gate.js';
 let csrf = '';
 let ownerPreview: { merchantId: string; staffId: string } | null = null;
@@ -18,12 +19,15 @@ export class ApiError extends Error {
     public code: string,
     public status: number,
     public requestId?: string,
-    public fields: { path: string; code: string }[] = [],
+    public fields: FieldProblem[] = [],
     /** Plan limit numbers and the ways out, when the server sent them. */
     public details?: ErrorDetails,
   ) {
     super(code);
+    this.unplaced = fields;
   }
+  /** Problems not written under a box on the page; the rest need no message. */
+  unplaced: FieldProblem[];
 }
 function planDetails(error: unknown): ErrorDetails | undefined {
   if (!error || typeof error !== 'object') return undefined;
@@ -43,6 +47,8 @@ type ApiOptions = {
   revision?: number;
   workspace?: Portal | 'shared';
   timeoutMs?: number;
+  /** Saved by itself while the person types: mark a refused field, but leave the cursor alone. */
+  quiet?: boolean;
 };
 export async function api<T>(
   path: string,
@@ -157,16 +163,15 @@ async function send<T>(path: string, options: ApiOptions, restoreDevice: boolean
       body.error?.fields,
       planDetails(body.error),
     );
+    if (error.fields.length && (options.method || 'GET') !== 'GET')
+      error.unplaced = showProblems(error.fields, {
+        body: options.body,
+        root: usedForm(),
+        go: !options.quiet,
+      });
     // A shop action hit the plan: the merchant workspace opens the limit sheet with the ways out.
     if (error.details?.options?.length && (options.method || 'GET') !== 'GET')
       window.dispatchEvent(new CustomEvent('perks:plan-limit', { detail: error }));
-    // The form that was just sent marks what the server refused (see form-messages.ts).
-    if (
-      error.code === 'VALIDATION_FAILED' &&
-      error.fields.length &&
-      (options.method || 'GET') !== 'GET'
-    )
-      window.dispatchEvent(new CustomEvent('perks:invalid-fields', { detail: error.fields }));
     throw error;
   }
   return body;
@@ -174,12 +179,18 @@ async function send<T>(path: string, options: ApiOptions, restoreDevice: boolean
 /** Shown text for any failure: plain words, the cause and the fix (see error-messages.ts). */
 export function errorText(error: unknown, lang: 'ar' | 'en' = 'ar') {
   const audience = portalForPath(location.pathname) === 'customer' ? 'customer' : 'staff';
+  if (error instanceof ApiError && error.code === 'VALIDATION_FAILED' && error.fields.length) {
+    // Each one is already under its field.
+    if (!error.unplaced.length) return '';
+    const text = unplacedText(error.unplaced, lang === 'ar');
+    if (text) return text;
+  }
   if (error instanceof ApiError)
-    return (
-      (error.code === 'VALIDATION_FAILED' && invalidFieldsText(error.fields, lang)) ||
-      messageFor(error.code, lang, audience, error.details, error.requestId)
-    );
+    return messageFor(error.code, lang, audience, error.details, error.requestId);
   // A picture the browser couldn't prepare: say why, in the owner's words.
   if (error instanceof ImageProblem) return imageProblemText(error.reason, lang === 'ar');
   return messageFor('REQUEST_FAILED', lang, audience);
 }
+/** For a form with <FieldErrors>, which shows its fields' problems itself. */
+export const formErrorText = (error: unknown, lang: 'ar' | 'en' = 'ar') =>
+  error instanceof ApiError && error.fields.length ? '' : errorText(error, lang);

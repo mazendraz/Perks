@@ -85,11 +85,3 @@ export const shopSuggestions: Record<ShopType, ShopSuggestion> = {
     samples: [],
   },
 };
-
-/** The four templates offered at sign-up; the rest are in the menu editor. */
-export const signupLayouts: { key: MerchantMenu['layout']; ar: string; en: string }[] = [
-  { key: 'photo', ar: 'صور بعمودين', en: 'Photo grid' },
-  { key: 'carousel', ar: 'كروت بتتسحب', en: 'Swipe cards' },
-  { key: 'sidebar', ar: 'الأقسام على الجنب', en: 'Side sections' },
-  { key: 'price', ar: 'منيو مطبوع', en: 'Printed menu' },
-];

@@ -1,4 +1,5 @@
 import { CollectionSettings } from './CollectionSettings.js';
+import { mapsLink } from './BranchPlace.js';
 import { MerchantCardDesigner } from './MerchantCardDesigner.js';
 import {
   merchantStatusLabel,
@@ -38,7 +39,14 @@ interface Workspace {
   };
   summary: Record<string, number>;
   invitations: ({ id: string } & AccountSeed)[];
-  branches: { id: string; name: string; address: string; status: string }[];
+  branches: {
+    id: string;
+    name: string;
+    address: string;
+    status: string;
+    latitude: number | null;
+    longitude: number | null;
+  }[];
   staff: { id: string; email: string; role: string; status: string; branches: string[] }[];
   transactions: {
     public_reference: string;
@@ -268,7 +276,20 @@ export function MerchantWorkspace({
               <div className="list-row" key={b.id}>
                 <div>
                   <strong>{b.name}</strong>
-                  <p>{b.address}</p>
+                  <p>
+                    {b.latitude !== null && b.longitude !== null ? (
+                      <a
+                        className="text-button"
+                        target="_blank"
+                        rel="noreferrer"
+                        href={mapsLink({ latitude: b.latitude, longitude: b.longitude })}
+                      >
+                        {ar ? 'افتحه في خرايط جوجل' : 'Open in Google Maps'}
+                      </a>
+                    ) : (
+                      b.address || (ar ? 'المكان مش متحدد' : 'No location yet')
+                    )}
+                  </p>
                 </div>
                 <span className="badge">{statusLabel(b.status, lang)}</span>
               </div>

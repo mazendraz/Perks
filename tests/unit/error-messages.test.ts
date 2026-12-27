@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { messageFor, planLimitText, knownErrorCodes } from '../../apps/web/src/error-messages.js';
-import { invalidFieldsText } from '../../apps/web/src/field-names.js';
+import { unplacedText } from '../../apps/web/src/field-problems.js';
 
 /** Every error code the server can send to a person. */
 async function serverCodes() {
@@ -122,10 +122,10 @@ test('a refused form says which field and what is wrong, and never promises a re
     { path: 'somethingInternal', code: 'custom' },
   ];
   assert.equal(
-    invalidFieldsText(fields, 'en'),
-    'Enrollment terms: missing or too short. Owner WhatsApp number: needs a second look.',
+    unplacedText(fields, false),
+    'Enrollment terms: Missing or too short. Owner WhatsApp number: Needs a second look.',
   );
-  assert.match(invalidFieldsText(fields, 'ar')!, /^شروط التسجيل: ناقص/);
-  assert.equal(invalidFieldsText([{ path: 'somethingInternal', code: 'custom' }], 'en'), undefined);
+  assert.match(unplacedText(fields, true), /^شروط التسجيل: ناقص/);
+  assert.equal(unplacedText([{ path: 'somethingInternal', code: 'custom' }], false), '');
   assert.doesNotMatch(messageFor('VALIDATION_FAILED', 'en', 'staff'), /\bred\b/);
 });

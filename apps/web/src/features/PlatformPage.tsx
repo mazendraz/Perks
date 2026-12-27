@@ -1,4 +1,5 @@
 import { prepareLogo } from '../controls/image-prepare.js';
+import { PlaceField } from './BranchPlace.js';
 import { WhyDisabled } from '../controls/WhyDisabled.js';
 import { InstallAppButton } from './InstallCard.js';
 import { PhoneInput } from '../controls/PhoneInput.js';
@@ -34,7 +35,7 @@ import {
 } from '../../../../packages/contracts/src/provisioning.js';
 import type { MerchantMenuState } from '../../../../packages/contracts/src/merchant-menu.js';
 import { LoyaltyCard } from '../../../../packages/ui/src/LoyaltyCard.js';
-import { api, errorText, ApiError } from '../api.js';
+import { api, formErrorText, ApiError } from '../api.js';
 import { EmailTypoHint } from './EmailTypoHint.js';
 import { intlLocale, arCount } from '../locale.js';
 type Merchant = {
@@ -94,7 +95,7 @@ const initial = (): ProvisioningInput => ({
     validityDays: 30,
     endsAt: null,
   },
-  branches: [{ name: '', address: '' }],
+  branches: [{ name: '', address: '', location: null }],
   staff: [{ email: '', role: 'owner', branchIndexes: [0], maxQty: 3, accessMode: 'password' }],
   plan: 'growth',
   services: 'both',
@@ -217,7 +218,7 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
   }, [editing, draft, data, step, attempt, activation, storageKey]);
   const showError = (e: unknown) => {
     setValidation(e instanceof ApiError ? e : null);
-    setError(errorText(e, lang));
+    setError(formErrorText(e, lang));
     if (e instanceof ApiError && e.code === 'MFA_REQUIRED') setMfaRequired(true);
   };
   const reauth = mfaRequired && (
@@ -1050,20 +1051,18 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
                           }
                         />
                       </label>
-                      <label>
-                        {ar ? 'العنوان' : 'Address'}
-                        <input
-                          {...fieldProps(validation, 'branches.' + i + '.address')}
-                          value={b.address}
-                          onChange={(e) =>
-                            patch({
-                              branches: data.branches.map((x, j) =>
-                                j === i ? { ...x, address: e.target.value } : x,
-                              ),
-                            })
-                          }
-                        />
-                      </label>
+                      <PlaceField
+                        value={b.location ?? null}
+                        onChange={(location) =>
+                          patch({
+                            branches: data.branches.map((x, j) =>
+                              j === i ? { ...x, location } : x,
+                            ),
+                          })
+                        }
+                        maps="/platform/maps"
+                        lang={lang}
+                      />
                     </div>
                   ))}
                   <button
@@ -1071,7 +1070,9 @@ export function PlatformPage({ lang, userId }: { lang: Language; userId: string 
                     className="secondary"
                     disabled={data.branches.length >= 10}
                     onClick={() =>
-                      patch({ branches: [...data.branches, { name: '', address: '' }] })
+                      patch({
+                        branches: [...data.branches, { name: '', address: '', location: null }],
+                      })
                     }
                   >
                     {ar ? 'إضافة فرع' : 'Add branch'}

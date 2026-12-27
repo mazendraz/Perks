@@ -377,8 +377,14 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
               branches.push(
                 (
                   await db.query(
-                    'INSERT INTO branches(merchant_id,name,address) VALUES($1,$2,$3) RETURNING id,name',
-                    [m.id, b.name, b.address],
+                    'INSERT INTO branches(merchant_id,name,address,latitude,longitude) VALUES($1,$2,$3,$4,$5) RETURNING id,name',
+                    [
+                      m.id,
+                      b.name,
+                      b.address,
+                      b.location?.latitude ?? null,
+                      b.location?.longitude ?? null,
+                    ],
                   )
                 ).rows[0],
               );

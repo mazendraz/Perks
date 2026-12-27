@@ -1068,7 +1068,7 @@ function PaymentStep({
                 onClick={() => setMenuKind('show')}
               >
                 {ar ? 'منيو للعرض بس' : 'Menu to browse only'}
-                {selected && <small> · {menuPrice('show')}</small>}
+                {selected && <small>{menuPrice('show')}</small>}
               </button>
               <button
                 type="button"
@@ -1077,7 +1077,7 @@ function PaymentStep({
                 onClick={() => setMenuKind('order')}
               >
                 {ar ? 'منيو بالطلب' : 'Menu with ordering'}
-                {selected && <small> · {menuPrice('order')}</small>}
+                {selected && <small>{menuPrice('order')}</small>}
               </button>
             </div>
             <small className="field-hint">

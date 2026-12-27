@@ -350,6 +350,7 @@ export function MenuEditor({
         revision: state.revision,
         timeoutMs: 12000,
         body: { action: 'save', menu: sent.menu },
+        quiet: true,
       });
       // The editor keeps what the owner is typing; only the saved copy moves forward.
       setState(result);
@@ -376,6 +377,14 @@ export function MenuEditor({
       if (match) setSheet({ mode: 'edit', itemId: match[1]! });
     }
     setFocusField(field);
+  }
+  /** A value the server refused inside an item's closed sheet: open that item. */
+  function openRefused(error: unknown) {
+    if (!(error instanceof ApiError)) return;
+    const [, category, item] =
+      /^menu\.categories\.(\d+)\.items\.(\d+)/.exec(error.unplaced[0]?.path ?? '') ?? [];
+    const found = menu.categories[Number(category)]?.items[Number(item)];
+    if (found) reveal(`item-${found.id}-name`);
   }
   function showProblems() {
     setShowErrors(true);
@@ -411,7 +420,10 @@ export function MenuEditor({
       );
     } catch (error) {
       if (error instanceof ApiError && error.code === 'REVISION_CONFLICT') conflictFound();
-      else setProblem(errorText(error, lang));
+      else {
+        openRefused(error);
+        setProblem(errorText(error, lang));
+      }
     } finally {
       setBusy(false);
     }

@@ -4,7 +4,7 @@ import type {
   AutoStampFeedItem,
   SpamListItem,
 } from '../../../../packages/contracts/src/commands.js';
-import { api, ApiError, errorText } from '../api.js';
+import { api, ApiError, errorText, formErrorText } from '../api.js';
 import { FieldErrors } from '../FieldErrors.js';
 import { intlLocale } from '../locale.js';
 import { pushState } from '../push.js';
@@ -64,7 +64,7 @@ export function RevokeDialog({
       onRevoked();
     } catch (e) {
       setValidation(e instanceof ApiError ? e : null);
-      setError(errorText(e, lang));
+      setError(formErrorText(e, lang));
     } finally {
       setBusy(false);
     }

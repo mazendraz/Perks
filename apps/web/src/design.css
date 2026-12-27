@@ -4764,6 +4764,20 @@ label[data-error]::after {
   font-weight: 600;
   line-height: 1.4;
 }
+.field-problem {
+  display: block;
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+  color: #b02d28;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+/* Every problem is already under its field: no empty message box. */
+.notice.error:empty,
+.error-text:empty {
+  display: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
   .field-shake,
   [aria-invalid='true'],

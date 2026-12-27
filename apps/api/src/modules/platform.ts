@@ -62,7 +62,7 @@ export function platformModule(app: FastifyInstance, pools: Pools, c: Config) {
           ).rows[0],
           branches: (
             await db.query(
-              'SELECT id,name,address,status FROM branches WHERE merchant_id=$1 ORDER BY name',
+              'SELECT id,name,address,status,latitude,longitude FROM branches WHERE merchant_id=$1 ORDER BY name',
               [m],
             )
           ).rows,

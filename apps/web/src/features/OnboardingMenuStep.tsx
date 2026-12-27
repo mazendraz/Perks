@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import type { Language } from '../../../../packages/contracts/src/index.js';
 import type { MerchantMenu } from '../../../../packages/contracts/src/merchant-menu.js';
 import type {
@@ -6,9 +6,12 @@ import type {
   ShopType,
 } from '../../../../packages/contracts/src/merchant-onboarding.js';
 import { api, errorText } from '../api.js';
+import { clearInvalid, markInvalid, revealField } from '../form-messages.js';
 import { MenuView } from './menu/MenuView.js';
+import { sampleImages, withSampleItems } from './menu/menu-sample.js';
+import { TemplateChoice } from './menu/TemplateChoice.js';
 import { useStepDraft } from './step-draft.js';
-import { shopSuggestions, signupLayouts } from './onboarding-suggestions.js';
+import { shopSuggestions } from './onboarding-suggestions.js';
 
 const MAX_ITEMS = 5;
 type Row = { name: string; price: string };
@@ -63,7 +66,7 @@ export function OnboardingMenuStep({
     };
   });
   const { layout, rows } = typed;
-  const setLayout = (next: MerchantMenu['layout']) => setTyped({ ...typed, layout: next });
+  const setLayout = (next: MerchantMenu['layout']) => setTyped((now) => ({ ...now, layout: next }));
   const setRows = (next: Row[]) => setTyped({ ...typed, rows: next });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -83,7 +86,6 @@ export function OnboardingMenuStep({
     (row) => row.name.trim() && (!row.price.trim() || !Number.isFinite(toMinor(row.price))),
   );
   const noName = rows.some((row) => !row.name.trim() && row.price.trim());
-  const [checked, setChecked] = useState(false);
   const menu: MerchantMenu = {
     title: { ar: (draft.details.name ?? '').slice(0, 100), en: '' },
     description: { ar: '', en: '' },
@@ -116,11 +118,52 @@ export function OnboardingMenuStep({
     ? `/api/v1/merchant-onboarding/draft/${draft.id}/logo?v=${draft.logo_id}`
     : null;
 
+  // Always the sample items: the owner's first ones have no photos to show a template with. Kept
+  // between keystrokes, as each thumbnail is a whole menu.
+  const templates = useMemo(
+    () => (
+      <TemplateChoice
+        menu={menu}
+        onChange={setLayout}
+        lang={lang}
+        brand={brand}
+        imageUrl={(id) => sampleImages[id] ?? ''}
+        logoUrl={logoUrl}
+        hasItems={false}
+      />
+    ),
+    [layout, lang, draft],
+  );
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    setChecked(true);
-    if (badPrice || noName) return;
+    if (badPrice || noName) {
+      // The first half-filled row: the box that is wrong, with the reason under it.
+      const at = rows.findIndex((row) =>
+        row.name.trim()
+          ? !row.price.trim() || !Number.isFinite(toMinor(row.price))
+          : !!row.price.trim(),
+      );
+      const boxes = event.currentTarget.querySelectorAll('.onboarding-menu-items li')[at]!;
+      const box = boxes.querySelectorAll('input')[rows[at]!.name.trim() ? 1 : 0]!;
+      markInvalid(
+        box,
+        !rows[at]!.name.trim()
+          ? ar
+            ? 'اكتب اسم الصنف.'
+            : 'Enter the item’s name.'
+          : rows[at]!.price.trim()
+            ? ar
+              ? 'اكتب السعر بالأرقام.'
+              : 'Enter the price as a number.'
+            : ar
+              ? 'اكتب سعر الصنف.'
+              : 'Enter the item’s price.',
+      );
+      revealField(box);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -156,21 +199,10 @@ export function OnboardingMenuStep({
         </p>
       </div>
       <div className="onboarding-menu-grid">
+        <fieldset disabled={busy} className="onboarding-templates">
+          {templates}
+        </fieldset>
         <fieldset disabled={busy}>
-          <legend>{ar ? 'شكل المنيو' : 'Menu style'}</legend>
-          <div className="chip-row" role="group">
-            {signupLayouts.map((option) => (
-              <button
-                key={option.key}
-                type="button"
-                className={'chip' + (layout === option.key ? ' active' : '')}
-                aria-pressed={layout === option.key}
-                onClick={() => setLayout(option.key)}
-              >
-                {ar ? option.ar : option.en}
-              </button>
-            ))}
-          </div>
           <legend className="onboarding-menu-items-title">
             {ar ? `أول أصنافك (لحد ${MAX_ITEMS})` : `Your first items (up to ${MAX_ITEMS})`}
           </legend>
@@ -191,10 +223,7 @@ export function OnboardingMenuStep({
                   placeholder={ar ? 'السعر' : 'Price'}
                   inputMode="decimal"
                   value={row.price}
-                  aria-invalid={
-                    !!row.name.trim() &&
-                    ((checked && !row.price.trim()) || !Number.isFinite(toMinor(row.price)))
-                  }
+                  aria-invalid={!!row.name.trim() && !Number.isFinite(toMinor(row.price))}
                   onChange={(e) =>
                     setRows(rows.map((r, i) => (i === at ? { ...r, price: e.target.value } : r)))
                   }
@@ -205,7 +234,14 @@ export function OnboardingMenuStep({
                     type="button"
                     className="text-button"
                     aria-label={ar ? 'شيل الصنف' : 'Remove item'}
-                    onClick={() => setRows(rows.filter((_, i) => i !== at))}
+                    onClick={(event) => {
+                      // Rows move up into each other's boxes: take the marks off first.
+                      for (const box of event.currentTarget
+                        .closest('ol')!
+                        .querySelectorAll('input'))
+                        clearInvalid(box);
+                      setRows(rows.filter((_, i) => i !== at));
+                    }}
                   >
                     ×
                   </button>
@@ -229,37 +265,27 @@ export function OnboardingMenuStep({
               </button>
             )}
           </div>
-          {checked && (badPrice || noName) && (
-            <p className="field-error" role="alert">
-              {badPrice
-                ? ar
-                  ? 'فيه صنف من غير سعر. اكتب سعره بالأرقام أو شيله.'
-                  : 'An item has no price. Enter it as a number or remove the item.'
-                : ar
-                  ? 'فيه سعر من غير اسم صنف. اكتب الاسم أو شيل السطر.'
-                  : 'A price has no item name. Enter the name or remove the row.'}
-            </p>
-          )}
         </fieldset>
         <div className="onboarding-menu-preview" aria-label={ar ? 'معاينة المنيو' : 'Menu preview'}>
+          <p className="muted onboarding-menu-label">
+            {filled.length
+              ? ar
+                ? 'زي ما زبونك هيشوفه'
+                : 'As customers will see it'
+              : ar
+                ? 'أصناف للتجربة بس، مش هتتنشر. اكتب أول صنف وهتشوف منيو محلك هنا.'
+                : 'Sample items, never published. Type your first item to see your own menu here.'}
+          </p>
           <div className="onboarding-menu-phone">
-            {filled.length ? (
-              <MenuView
-                key={layout}
-                menu={menu}
-                lang={lang}
-                brand={brand}
-                imageUrl={() => ''}
-                logoUrl={logoUrl}
-                ordering={false}
-              />
-            ) : (
-              <p className="muted onboarding-menu-empty">
-                {ar
-                  ? 'ضيف صنف وهتشوف المنيو هنا زي ما زبونك هيشوفه.'
-                  : 'Add an item to see the menu here as customers will.'}
-              </p>
-            )}
+            <MenuView
+              key={layout}
+              menu={filled.length ? menu : withSampleItems(menu)}
+              lang={lang}
+              brand={brand}
+              imageUrl={(id) => sampleImages[id] ?? ''}
+              logoUrl={logoUrl}
+              ordering={false}
+            />
           </div>
         </div>
       </div>

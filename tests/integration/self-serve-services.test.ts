@@ -92,12 +92,13 @@ async function signUp(
   planKey: string,
   menuAddon: string | null,
   extra: Record<string, unknown> = {},
+  branchPlace: Record<string, unknown> = { branchAddress: 'شارع التسعين' },
 ) {
   const headers = await newOwner();
   const created = (await app.inject({ method: 'POST', url: draftUrl, headers })).json().draft;
   const setup: Record<string, unknown> = {
     branchName: 'الفرع الرئيسي',
-    branchAddress: 'شارع التسعين',
+    ...branchPlace,
     cardColor: '#234d40',
   };
   if (services !== 'menu') Object.assign(setup, { rewardTitle: 'قهوة مجانية', threshold: 6 });
@@ -284,4 +285,47 @@ test('a sign-up menu cannot carry photos', async () => {
     payload: { name: 'محل', menu: withPhoto, revision: created.revision },
   });
   assert.equal(saved.statusCode, 422, saved.body);
+});
+
+test('the first branch goes live with its place on the map, or without one', async () => {
+  const place = { latitude: 29.9602, longitude: 31.2569 };
+  for (const [setup, expected] of [
+    [{ branchLocation: place }, place],
+    [{}, { latitude: null, longitude: null }],
+  ] as const) {
+    const { publication } = await signUp('loyalty', 'starter', null, {}, setup);
+    const branch = (
+      await db.query('SELECT latitude,longitude,address FROM branches WHERE merchant_id=$1', [
+        publication.merchantId,
+      ])
+    ).rows[0];
+    assert.deepEqual(branch, { ...expected, address: '' });
+  }
+});
+
+test('an owner signing up can look a place up; a refused field says what it allows', async () => {
+  const headers = await newOwner();
+  const look = () =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/merchant-onboarding/maps/resolve',
+      headers,
+      payload: { url: 'https://example.com/x' },
+    });
+  assert.equal((await look()).statusCode, 422);
+  const draft = (await app.inject({ method: 'POST', url: draftUrl, headers })).json().draft;
+  const refused = await app.inject({
+    method: 'PATCH',
+    url: draftUrl,
+    headers,
+    payload: {
+      name: 'محل',
+      revision: draft.revision,
+      setup: { branchName: 'ف', cardColor: '#234d40' },
+    },
+  });
+  assert.equal(refused.statusCode, 422);
+  assert.deepEqual(refused.json().error.fields, [
+    { path: 'setup.branchName', code: 'too_small', limit: 2, of: 'string' },
+  ]);
 });

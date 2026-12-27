@@ -1,6 +1,13 @@
 import { contactPhone } from './account-management.js';
 import { cardTemplate, stampDesign, logoStyles } from './branding.js';
 import { z } from 'zod';
+/** A branch's place on the map. */
+export const branchLocation = z
+  .object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+  })
+  .strict();
 export const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 export const programInput = z
   .object({
@@ -48,6 +55,7 @@ export const provisioningInput = z
         z.object({
           name: z.string().trim().min(1).max(100),
           address: z.string().max(300).default(''),
+          location: branchLocation.nullable().optional(),
         }),
       )
       .min(1)

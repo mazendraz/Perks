@@ -154,7 +154,14 @@ export async function buildApp(
           code: 'VALIDATION_FAILED',
           requestId: req.id,
           retryable: false,
-          fields: error.issues.map((i) => ({ path: i.path.join('.'), code: i.code })),
+          fields: error.issues.map((i) => ({
+            path: i.path.join('.'),
+            code: i.code,
+            // What is allowed, so the field can say it: the limit and what it counts.
+            ...(i.code === 'too_small' ? { limit: Number(i.minimum), of: i.origin } : {}),
+            ...(i.code === 'too_big' ? { limit: Number(i.maximum), of: i.origin } : {}),
+            ...(i.code === 'invalid_format' ? { of: i.format } : {}),
+          })),
         },
       });
       return;

@@ -149,6 +149,45 @@ test('the owner sees the street under the pin, one lookup a second at most', asy
   assert.equal(lookups[0]!.searchParams.get('lat'), '30.062600');
 });
 
+test('a new branch can start on the map or get its place later, and keeps an old address', async () => {
+  const create = (body: object) => post(merchantUrl + '/branches', owner, body);
+  // The shop's plan has three branches: the others make room for the ones made here.
+  const others = (
+    await db.query(
+      "UPDATE branches SET status='disabled' WHERE merchant_id=$1 AND status='active' AND id<>$2 RETURNING id",
+      [ids.merchantA, ids.branchA],
+    )
+  ).rows.map((row) => row.id as string);
+  const placed = await create({ name: 'On the map', location: zamalek });
+  assert.equal(placed.statusCode, 200, placed.body);
+  const later = await create({ name: 'Place later' });
+  assert.equal(later.statusCode, 200, later.body);
+  assert.equal((await create({ name: 'Half', location: { latitude: 30 } })).statusCode, 422);
+  const id = placed.json().branch.id as string;
+  const row = async (branch: string) =>
+    (
+      await db.query('SELECT latitude,longitude,address,revision FROM branches WHERE id=$1', [
+        branch,
+      ])
+    ).rows[0];
+  const { latitude, longitude } = await row(id);
+  assert.deepEqual({ latitude, longitude }, zamalek);
+  assert.equal((await row(later.json().branch.id)).latitude, null);
+  await db.query("UPDATE branches SET address='Old street' WHERE id=$1", [id]);
+  const renamed = await app.inject({
+    method: 'PATCH',
+    url: merchantUrl + '/branches/' + id,
+    headers: { ...owner, ...key(), 'if-match': String((await row(id)).revision) },
+    payload: { name: 'Renamed', status: 'active', reason: 'New name' },
+  });
+  assert.equal(renamed.statusCode, 200, renamed.body);
+  assert.equal((await row(id)).address, 'Old street');
+  await db.query("UPDATE branches SET status='disabled' WHERE id=ANY($1)", [
+    [id, later.json().branch.id],
+  ]);
+  await db.query("UPDATE branches SET status='active' WHERE id=ANY($1)", [others]);
+});
+
 test('a request is taken wherever the customer is: the cashier decides', async () => {
   const asked = await ask(await customer(), ids.branchA);
   assert.equal(asked.statusCode, 200, asked.body);

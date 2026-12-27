@@ -1,7 +1,7 @@
 import { WhyDisabled } from '../controls/WhyDisabled.js';
 import { useState, type FormEvent } from 'react';
 import type { Grant, Language } from '../../../../packages/contracts/src/index.js';
-import { api, ApiError, errorText } from '../api.js';
+import { api, ApiError, errorText, formErrorText } from '../api.js';
 import { FieldErrors } from '../FieldErrors.js';
 import { HoldButton } from '../controls/HoldButton.js';
 
@@ -53,7 +53,7 @@ export function CardReset({
       await onDone();
     } catch (err) {
       setValidation(err instanceof ApiError ? err : null);
-      setError(errorText(err, lang));
+      setError(formErrorText(err, lang));
     } finally {
       setBusy(false);
     }

@@ -10,11 +10,11 @@ import { resolveShortMapsLink } from './collection.js';
 import { assertCan } from '../entitlements.js';
 import { z } from 'zod';
 import { authenticated } from '../auth.js';
-import { audit, transaction, type DB, type Pools } from '../db.js';
+import { audit, transaction, type Actor, type DB, type Pools } from '../db.js';
 import { merchantGrant, platform } from '../policy.js';
 import { requireCondition } from '../errors.js';
 import { operation, idempotencyKey, expectedRevision } from '../operations.js';
-import { planLimits } from '../../../../packages/contracts/src/provisioning.js';
+import { branchLocation, planLimits } from '../../../../packages/contracts/src/provisioning.js';
 const shiftRows = (db: DB, m: string) =>
   db
     .query(
@@ -27,35 +27,49 @@ export function administrationModule(
   pools: Pools,
   mapsFetch: typeof fetch = fetch,
 ) {
-  // ---- the owner's branches on the map
-  app.post(
-    '/api/v1/merchants/:m/maps/resolve',
-    { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } },
-    async (req) => {
-      const actor = authenticated(req),
-        { m } = z.object({ m: z.uuid() }).parse(req.params),
-        { url } = z
-          .object({ url: z.string().trim().max(300).regex(SHORT_MAPS_LINK) })
-          .strict()
-          .parse(req.body);
-      await transaction(pools.pool, (db) => merchantGrant(db, actor, m, ['owner']), actor);
-      const position = await resolveShortMapsLink(url, mapsFetch).catch(() => null);
-      requireCondition(position, 'MAPS_LINK_UNREADABLE', 422);
-      return position;
-    },
-  );
+  // ---- branches on the map: a shop's owner, an owner still signing up, and the platform team
+  const mapsRoutes: [string, (db: DB, actor: Actor, params: unknown) => Promise<unknown>][] = [
+    [
+      '/api/v1/merchants/:m/maps',
+      (db, actor, params) =>
+        merchantGrant(db, actor, z.object({ m: z.uuid() }).parse(params).m, ['owner']),
+    ],
+    [
+      '/api/v1/merchant-onboarding/maps',
+      async (db, actor) => {
+        requireCondition(actor.authMethod !== 'device', 'FORBIDDEN', 403);
+        const draft = await db.query(
+          'SELECT 1 FROM merchant_onboarding_drafts WHERE owner_id=$1 AND merchant_id IS NULL',
+          [actor.id],
+        );
+        requireCondition(draft.rowCount, 'NOT_FOUND', 404);
+      },
+    ],
+    // Its links are read by /platform/maps/resolve (collection.ts).
+    ['/api/v1/platform/maps', async (_db, actor) => platform(actor, false)],
+  ];
   // The street a branch's pin is on, to show under the map. OpenStreetMap's own service, within its
-  // policy (https://operations.osmfoundation.org/policies/nominatim/): asked only when an owner
+  // policy (https://operations.osmfoundation.org/policies/nominatim/): asked only when someone
   // places a pin, one request a second at most for the whole site, and never stored.
   let lastLookup = 0;
-  app.post(
-    '/api/v1/merchants/:m/maps/address',
-    { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } },
-    async (req) => {
+  for (const [base, allow] of mapsRoutes) {
+    const config = { rateLimit: { max: 30, timeWindow: '10 minutes' } };
+    if (!base.includes('/platform/'))
+      app.post(base + '/resolve', { config }, async (req) => {
+        const actor = authenticated(req),
+          { url } = z
+            .object({ url: z.string().trim().max(300).regex(SHORT_MAPS_LINK) })
+            .strict()
+            .parse(req.body);
+        await transaction(pools.pool, (db) => allow(db, actor, req.params), actor);
+        const position = await resolveShortMapsLink(url, mapsFetch).catch(() => null);
+        requireCondition(position, 'MAPS_LINK_UNREADABLE', 422);
+        return position;
+      });
+    app.post(base + '/address', { config }, async (req) => {
       const actor = authenticated(req),
-        { m } = z.object({ m: z.uuid() }).parse(req.params),
         p = mapsAddressInput.parse(req.body);
-      await transaction(pools.pool, (db) => merchantGrant(db, actor, m, ['owner']), actor);
+      await transaction(pools.pool, (db) => allow(db, actor, req.params), actor);
       const now = Date.now();
       if (now - lastLookup < 1100) return { address: null };
       lastLookup = now;
@@ -78,8 +92,8 @@ export function administrationModule(
         // The map already shows the place; the name is a help, never a failure.
         .catch(() => null);
       return { address };
-    },
-  );
+    });
+  }
   app.put('/api/v1/merchants/:m/branches/:b/area', async (req) => {
     const actor = authenticated(req),
       { m, b } = z.object({ m: z.uuid(), b: z.uuid() }).parse(req.params),
@@ -195,6 +209,7 @@ export function administrationModule(
         .object({
           name: z.string().trim().min(2).max(100),
           address: z.string().trim().max(500).default(''),
+          location: branchLocation.optional(),
         })
         .strict()
         .parse(req.body),
@@ -215,6 +230,14 @@ export function administrationModule(
                 p.address,
               ])
             ).rows[0].branch;
+            if (p.location)
+              await db.query('SELECT set_branch_position($1,$2,$3,$4,$5)', [
+                m,
+                b.id,
+                p.location.latitude,
+                p.location.longitude,
+                b.geofence_radius_m,
+              ]);
             await audit(db, actor, 'branch.create', m, b.id);
             return { branch: b };
           },
@@ -229,7 +252,8 @@ export function administrationModule(
       p = z
         .object({
           name: z.string().trim().min(2).max(100),
-          address: z.string().trim().max(500),
+          /** Left out, the address already on the branch stays. */
+          address: z.string().trim().max(500).optional(),
           status: z.enum(['active', 'disabled']),
           reason: z.string().trim().min(4).max(500),
         })
@@ -263,8 +287,8 @@ export function administrationModule(
         const b = (
           await db.query(
             // An owner's own change clears any plan lock on the branch.
-            'UPDATE branches SET name=$1,address=$2,status=$3,locked_at=NULL,revision=revision+1 WHERE merchant_id=$4 AND id=$5 AND revision=$6 RETURNING *',
-            [p.name, p.address, p.status, m, id, revision],
+            'UPDATE branches SET name=$1,address=coalesce($2,address),status=$3,locked_at=NULL,revision=revision+1 WHERE merchant_id=$4 AND id=$5 AND revision=$6 RETURNING *',
+            [p.name, p.address ?? null, p.status, m, id, revision],
           )
         ).rows[0];
         requireCondition(b, 'REVISION_CONFLICT', 409);

@@ -756,7 +756,7 @@ try {
   // The number is confirmed first; the server then rejects the blank name field by field.
   await confirmPhone(up);
   await up.locator('input[name="displayName"][aria-invalid="true"]').waitFor();
-  await up.locator('.field-errors button').first().click();
+  // The page goes to the field by itself and writes the reason under it.
   await up.waitForFunction(() => document.activeElement?.getAttribute('name') === 'displayName');
   await up.getByLabel('Your name', { exact: true }).fill('Browser Customer');
   await up.route(

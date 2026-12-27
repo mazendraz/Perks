@@ -388,6 +388,7 @@
 }
 .mv-search {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 10px;
   margin: 4px 16px 8px;
@@ -1052,8 +1053,8 @@
 }
 .mv-detail-art {
   width: 100%;
-  max-height: 46vh;
-  aspect-ratio: 1;
+  /* Short enough that every size shows under it without scrolling. */
+  height: min(28vh, 260px);
 }
 .mv-detail.text-only .mv-dialog-copy {
   padding-block-start: 26px;
@@ -1080,6 +1081,8 @@
 .mv-option {
   position: relative;
   display: flex;
+  /* The app stacks every label; here the box, the name and the price sit on one line. */
+  flex-direction: row;
   align-items: center;
   gap: 12px;
   min-height: 48px;
@@ -1104,6 +1107,53 @@
 .mv-option .mv-tick,
 .mv-option .mv-cup {
   display: none;
+}
+/* Sizes: cards side by side, the chosen one framed. */
+.mv-options.cards {
+  margin-block-start: 10px;
+}
+.mv-options.cards .mv-option-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 8px;
+}
+.mv-options.cards .mv-option {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  min-height: 58px;
+  padding: 6px 8px;
+  border: 2px solid var(--m-line);
+  border-radius: var(--m-r-md);
+  background: var(--m-card);
+  text-align: center;
+}
+.mv-options.cards .mv-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.mv-options.cards .mv-option span {
+  flex: none;
+  max-width: 100%;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.mv-options.cards .mv-option bdi {
+  font-size: 14px;
+}
+.mv-options.cards .mv-option:has(input:checked) {
+  border-color: var(--m-band);
+  background: var(--m-tint);
+}
+.mv-options.cards .mv-option:has(input:checked) bdi {
+  color: inherit;
+  font-weight: 600;
+}
+.mv-options.cards .mv-option:has(input:focus-visible) {
+  outline: 2px solid var(--m-text);
+  outline-offset: 2px;
 }
 .mv-note {
   display: grid;

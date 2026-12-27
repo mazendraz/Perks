@@ -8,7 +8,7 @@ import type {
 } from '../../../../../packages/contracts/src/merchant-menu.js';
 import { formatPrice, linePrice, menuText, type ListLine } from '../merchant-menu-format.js';
 import { MenuIcon } from './menu-art.js';
-import { Count, Marks, pictured, Price, ProductImage, type ImageUrl } from './menu-bits.js';
+import { Count, Marks, pictured, ProductImage, type ImageUrl } from './menu-bits.js';
 
 /*
  * Choosing an item: size, the shop's choice groups (milk, sugar, a sauce…), extras, a note and how
@@ -100,6 +100,7 @@ function OptionList({
   added,
   disabled,
   tiles,
+  cards,
 }: {
   name: string;
   legend: ReactNode;
@@ -113,9 +114,11 @@ function OptionList({
   added: boolean;
   disabled: boolean;
   tiles?: boolean;
+  /** Name and price in cards side by side, for the sizes on the item's sheet. */
+  cards?: boolean;
 }) {
   return (
-    <fieldset className={'mv-options' + (tiles ? ' tiles' : '')}>
+    <fieldset className={'mv-options' + (tiles ? ' tiles' : cards ? ' cards' : '')}>
       <legend>
         <span>{legend}</span>
         {hint && <small>{hint}</small>}
@@ -183,6 +186,7 @@ const Sizes = ({
       added={false}
       disabled={!item.available}
       tiles={tiles}
+      cards={!tiles}
     />
   ) : null;
 const Group = ({
@@ -311,10 +315,13 @@ export function ItemDetails({ item, lang, imageUrl, fit, notes, add }: Props) {
       )}
       <div className="mv-dialog-copy">
         <h3 dir="auto">{name}</h3>
-        <Price item={item} lang={lang} />
+        <span className="mv-price">
+          <bdi>{formatPrice(linePrice(item, { size: choice.size, extras: [] }), lang)}</bdi>
+        </span>
         <Marks item={item} lang={lang} />
-        {description && <p dir="auto">{description}</p>}
+        {/* Above the description, so a long one never pushes the sizes off the screen. */}
         <Sizes item={item} lang={lang} choice={choice} />
+        {description && <p dir="auto">{description}</p>}
         {(item.groups ?? []).map((group, at) => (
           <Group key={group.id} item={item} at={at} lang={lang} choice={choice} />
         ))}

@@ -971,6 +971,7 @@
 /* ---- 09 Explore: a row per section ---- */
 .mv-find {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 10px;
   margin: 0 16px 6px;

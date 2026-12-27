@@ -135,6 +135,26 @@ interface Metrics {
   returningCustomers: number;
   returnRate: number;
 }
+// What each of the two brand pages edits and saves.
+const identityFields = [
+  'name',
+  'primary_color',
+  'accent_color',
+  'surface_color',
+  'brand_font',
+  'contact_phone',
+  'terms',
+] as const satisfies readonly (keyof Merchant)[];
+const designFields = [
+  'template',
+  'stamp_shape',
+  'stamp_icon',
+  'stamp_style',
+  'logo_style',
+  'logo_size',
+  'logo_mark_position',
+  'logo_mark_bleed',
+] as const satisfies readonly (keyof Merchant)[];
 // Sections only the owner opens; a manager or cashier never sees them, even from a link.
 const ownerOnlyTabs: readonly string[] = [
   'messages',
@@ -351,35 +371,51 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
   const saveBrand = async (e: FormEvent) => {
     e.preventDefault();
     if (!brand || !merchant) return;
+    const design = tab === 'brand';
     setBusy(true);
+    setError('');
+    setNotice('');
     try {
       const r = await api<{ merchant: Merchant }>(base + '/branding', {
         method: 'PATCH',
         revision: merchant.revision,
-        body: {
-          name: brand.name,
-          primaryColor: brand.primary_color,
-          accentColor: brand.accent_color,
-          surfaceColor: brand.surface_color,
-          template: brand.template,
-          stampShape: brand.stamp_shape,
-          stampIcon: brand.stamp_icon,
-          stampStyle: brand.stamp_style,
-          terms: brand.terms,
-          logoAssetId: brand.logo_asset_id,
-          logoStyle: brand.logo_style,
-          logoSize: brand.logo_size,
-          logoMarkPosition: brand.logo_mark_position,
-          logoMarkBleed: brand.logo_mark_bleed,
-          brandFont: brand.brand_font,
-          contactEmail: brand.contact_email || undefined,
-          contactPhone: brand.contact_phone,
-        },
+        // Each page saves only what it shows.
+        body: design
+          ? {
+              template: brand.template,
+              stampShape: brand.stamp_shape,
+              stampIcon: brand.stamp_icon,
+              stampStyle: brand.stamp_style,
+              logoStyle: brand.logo_style,
+              logoSize: brand.logo_size,
+              logoMarkPosition: brand.logo_mark_position,
+              logoMarkBleed: brand.logo_mark_bleed,
+            }
+          : {
+              name: brand.name,
+              primaryColor: brand.primary_color,
+              accentColor: brand.accent_color,
+              surfaceColor: brand.surface_color,
+              brandFont: brand.brand_font,
+              contactPhone: brand.contact_phone,
+              // Sent only when edited; empty means the owner removed them.
+              ...(brand.terms !== merchant.terms && { terms: brand.terms }),
+            },
       });
       setMerchant(r.merchant);
-      setBrand(r.merchant);
+      // What was typed on the other page and not saved yet stays there.
+      setBrand((current) => {
+        if (!current) return r.merchant;
+        const kept = design ? identityFields : designFields;
+        return {
+          ...r.merchant,
+          ...Object.fromEntries(
+            kept.filter((key) => current[key] !== merchant[key]).map((key) => [key, current[key]]),
+          ),
+        };
+      });
       setNotice(
-        tab === 'brand'
+        design
           ? ar
             ? 'شكل الكارت اتحفظ، وهيظهر للزباين على كروتهم.'
             : 'Card design saved. Customers will see it on their cards.'
@@ -1211,7 +1247,10 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                   <label>
                     {ar ? 'اسم النشاط' : 'Business name'}
                     <input
+                      name="name"
                       required
+                      minLength={2}
+                      maxLength={120}
                       value={brand.name}
                       onChange={(e) => setBrand({ ...brand, name: e.target.value })}
                     />
@@ -1431,6 +1470,7 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                     {ar ? 'واتساب صاحب المحل' : 'Owner WhatsApp number'}
                     <PhoneInput
                       lang={lang}
+                      name="contactPhone"
                       aria-label={ar ? 'واتساب صاحب المحل' : 'Owner WhatsApp number'}
                       value={brand.contact_phone || ''}
                       onChange={(e) => setBrand({ ...brand, contact_phone: e.target.value })}
@@ -1439,10 +1479,17 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
                   <label>
                     {ar ? 'شروط النشاط' : 'Business terms'}
                     <textarea
-                      required
+                      name="terms"
+                      minLength={4}
+                      maxLength={3000}
                       value={brand.terms}
                       onChange={(e) => setBrand({ ...brand, terms: e.target.value })}
                     />
+                    <small className="muted">
+                      {ar
+                        ? 'الزبون بيشوفها قبل ما يسجّل. اختيارية، وتقدر تعدّلها أو تمسحها.'
+                        : 'Customers see these before they join. Optional: edit or clear them.'}
+                    </small>
                   </label>
                 </>
               )}

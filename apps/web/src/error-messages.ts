@@ -148,8 +148,8 @@ const messages: Record<string, Line> = {
     'The amount or receiving account differs from the order. Check the transfer.',
   ],
   VALIDATION_FAILED: [
-    'فيه خانة محتاجة تتظبط. راجع الخانات المعلّمة بالأحمر.',
-    'A field needs fixing. Check the fields marked in red.',
+    'فيه بيانات مش مظبوطة. راجع اللي كتبته وجرّب تاني.',
+    'Something entered is not right. Review it and try again.',
   ],
   NOT_FOUND: [
     'مش لاقيين الحاجة دي، أو مش ضمن صلاحيات حسابك. ارجع للصفحة الرئيسية وجرّب تاني.',

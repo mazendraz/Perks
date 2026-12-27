@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { messageFor, planLimitText, knownErrorCodes } from '../../apps/web/src/error-messages.js';
+import { invalidFieldsText } from '../../apps/web/src/field-names.js';
 
 /** Every error code the server can send to a person. */
 async function serverCodes() {
@@ -112,4 +113,19 @@ test('the plan limit sentence uses the real numbers and the ways out', () => {
     ),
     'وصلت لحد باقتك في الموظفين (3 من 3). تقدر تطلّع Growth.',
   );
+});
+
+test('a refused form says which field and what is wrong, and never promises a red mark', () => {
+  const fields = [
+    { path: 'terms', code: 'too_small' },
+    { path: 'data.contactPhone', code: 'custom' },
+    { path: 'somethingInternal', code: 'custom' },
+  ];
+  assert.equal(
+    invalidFieldsText(fields, 'en'),
+    'Enrollment terms: missing or too short. Owner WhatsApp number: needs a second look.',
+  );
+  assert.match(invalidFieldsText(fields, 'ar')!, /^شروط التسجيل: ناقص/);
+  assert.equal(invalidFieldsText([{ path: 'somethingInternal', code: 'custom' }], 'en'), undefined);
+  assert.doesNotMatch(messageFor('VALIDATION_FAILED', 'en', 'staff'), /\bred\b/);
 });

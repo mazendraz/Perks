@@ -1,3 +1,4 @@
+import { defaultMerchantTerms } from '../../../../packages/contracts/src/provisioning.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticated } from '../auth.js';
@@ -115,11 +116,25 @@ export function merchantOnboardingModule(app: FastifyInstance, pools: Pools, c: 
     return transaction(
       pools.pool,
       async (db) => {
+        const draftShop = async () =>
+          (
+            await db.query(
+              'SELECT merchant_id FROM merchant_onboarding_drafts WHERE id=$1 AND owner_id=$2',
+              [id, actor.id],
+            )
+          ).rows[0]?.merchant_id;
+        const alreadyLive = !!(await draftShop());
         const result = await db.query('SELECT publish_merchant_onboarding($1,$2) AS publication', [
           id,
           revision,
         ]);
         const publication = result.rows[0].publication;
+        // Only on the first publish: a repeated one never brings back terms the owner removed.
+        if (!alreadyLive && publication.services !== 'menu')
+          await db.query("UPDATE merchants SET terms=$2 WHERE id=$1 AND terms=''", [
+            publication.merchantId,
+            defaultMerchantTerms,
+          ]);
         const logo = (
           await db.query(
             'SELECT logo_id,logo_image FROM merchant_onboarding_drafts WHERE id=$1 AND owner_id=$2',

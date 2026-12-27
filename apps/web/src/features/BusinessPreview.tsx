@@ -14,7 +14,6 @@ interface Snapshot {
     slug: string;
     name: string;
     status: string;
-    terms: string;
     contact_email: string;
     contact_phone: string;
     logo_asset_id: string | null;
@@ -86,11 +85,6 @@ export function BusinessPreview({
         {
           ok: data.programs.some((p) => p.status === 'active' && !!p.reward_title),
           label: ar ? 'برنامج ومكافأة' : 'Program and reward',
-          tab: 'design',
-        },
-        {
-          ok: data.merchant.terms.trim().length >= 4,
-          label: ar ? 'شروط التسجيل' : 'Enrollment terms',
           tab: 'design',
         },
         {

@@ -25,6 +25,7 @@ import {
   withoutUnusedProgram,
   programInput,
   color,
+  brandTerms,
 } from '../../../../packages/contracts/src/provisioning.js';
 import { authenticated } from '../auth.js';
 import { audit, transaction, type Pools, type DB, type Actor } from '../db.js';
@@ -876,11 +877,11 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
         .object({
           contactPhone: contactPhone.optional(),
           contactEmail: z.email().optional(),
-          name: z.string().trim().min(2).max(120),
-          primaryColor: color,
-          accentColor: color,
-          surfaceColor: color,
-          template: cardTemplate,
+          name: z.string().trim().min(2).max(120).optional(),
+          primaryColor: color.optional(),
+          accentColor: color.optional(),
+          surfaceColor: color.optional(),
+          template: cardTemplate.optional(),
           logoStyle: z.enum(logoStyles).optional(),
           logoSize: z.number().int().min(32).max(72).optional(),
           logoMarkPosition: z.enum(logoMarkPositions).optional(),
@@ -888,7 +889,8 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
           stampShape: stampDesign.stampShape.removeDefault().optional(),
           stampIcon: stampDesign.stampIcon.removeDefault().optional(),
           stampStyle: stampDesign.stampStyle.removeDefault().optional(),
-          terms: z.string().min(4).max(3000),
+          // Left out: unchanged. Empty: the owner cleared them.
+          terms: brandTerms.optional(),
           logoAssetId: z.uuid().nullable().optional(),
           brandFont: brandFont.optional(),
         })
@@ -902,14 +904,14 @@ export function provisioningModule(app: FastifyInstance, pools: Pools, c: Config
         else await merchantGrant(db, actor, m, ['owner']);
         const row = (
           await db.query(
-            'UPDATE merchants SET name=$1,primary_color=$2,accent_color=$3,surface_color=$4,template=$5,terms=$6,logo_asset_id=coalesce($7,logo_asset_id),stamp_shape=coalesce($10,stamp_shape),stamp_icon=coalesce($11,stamp_icon),stamp_style=coalesce($12,stamp_style),contact_email=coalesce($13,contact_email),contact_phone=coalesce($14,contact_phone),logo_style=coalesce($15,logo_style),logo_size=coalesce($16,logo_size),logo_mark_position=coalesce($17,logo_mark_position),logo_mark_bleed=coalesce($18,logo_mark_bleed),brand_font=coalesce($19,brand_font),revision=revision+1 WHERE id=$8 AND revision=$9 RETURNING *',
+            'UPDATE merchants SET name=coalesce($1,name),primary_color=coalesce($2,primary_color),accent_color=coalesce($3,accent_color),surface_color=coalesce($4,surface_color),template=coalesce($5,template),terms=coalesce($6,terms),logo_asset_id=coalesce($7,logo_asset_id),stamp_shape=coalesce($10,stamp_shape),stamp_icon=coalesce($11,stamp_icon),stamp_style=coalesce($12,stamp_style),contact_email=coalesce($13,contact_email),contact_phone=coalesce($14,contact_phone),logo_style=coalesce($15,logo_style),logo_size=coalesce($16,logo_size),logo_mark_position=coalesce($17,logo_mark_position),logo_mark_bleed=coalesce($18,logo_mark_bleed),brand_font=coalesce($19,brand_font),revision=revision+1 WHERE id=$8 AND revision=$9 RETURNING *',
             [
-              body.name,
-              body.primaryColor,
-              body.accentColor,
-              body.surfaceColor,
-              body.template,
-              body.terms,
+              body.name ?? null,
+              body.primaryColor ?? null,
+              body.accentColor ?? null,
+              body.surfaceColor ?? null,
+              body.template ?? null,
+              body.terms ?? null,
               body.logoAssetId || null,
               m,
               rev,

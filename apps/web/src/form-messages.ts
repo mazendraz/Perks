@@ -1,5 +1,6 @@
 // The browser's own "Please fill out this field" bubbles follow the phone's language, not the
 // page's. This replaces them with short messages in the language the page is shown in.
+import { cleanPath, fieldProblem, type InvalidField } from './field-names.js';
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const isField = (t: EventTarget | null): t is Field =>
   t instanceof HTMLInputElement ||
@@ -94,6 +95,28 @@ export function installFormMessages(doc: Document = document) {
       if (message) field.closest('label')!.dataset.error = message;
     }
   };
+  // What the server refused is marked in the form that sent it, and the first one comes into view.
+  let sent: { form: HTMLFormElement; at: number } | undefined;
+  doc.addEventListener(
+    'submit',
+    (event) => {
+      if (event.target instanceof HTMLFormElement) sent = { form: event.target, at: Date.now() };
+    },
+    true,
+  );
+  doc.defaultView?.addEventListener('perks:invalid-fields', (event) => {
+    if (!sent?.form.isConnected || Date.now() - sent.at > 60_000) return;
+    const fields = (event as CustomEvent<InvalidField[]>).detail;
+    let first: Field | undefined;
+    for (const { path, code } of fields) {
+      const field = sent.form.elements.namedItem(cleanPath(path));
+      if (!isField(field as EventTarget | null)) continue;
+      markInvalid(field as Field, fieldProblem(code, doc.documentElement.lang === 'ar', true));
+      first ??= field as Field;
+    }
+    first?.scrollIntoView({ block: 'center' });
+    first?.focus({ preventScroll: true });
+  });
   doc.addEventListener('input', reset, true);
   doc.addEventListener('change', reset, true);
 }

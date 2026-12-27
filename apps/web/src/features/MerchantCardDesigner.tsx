@@ -69,6 +69,7 @@ export function MerchantCardDesigner({
 }) {
   const ar = lang === 'ar',
     [brand, setBrand] = useState<Brand | null>(null),
+    [saved, setSaved] = useState<Brand | null>(null),
     [programs, setPrograms] = useState<Program[]>([]),
     [programId, setProgramId] = useState(initialProgramId),
     [count, setCount] = useState<number | null>(null),
@@ -88,6 +89,7 @@ export function MerchantCardDesigner({
         api<{ programs: Program[] }>(base + '/programs'),
       ]);
       setBrand(m.merchant);
+      setSaved(m.merchant);
       setPrograms(p.programs);
     } catch (e) {
       setError(errorText(e, lang));
@@ -151,6 +153,7 @@ export function MerchantCardDesigner({
             e.preventDefault();
             setBusy(true);
             setError('');
+            setNotice('');
             try {
               const r = await api<{ merchant: Brand }>(base + '/branding', {
                 method: 'PATCH',
@@ -169,12 +172,14 @@ export function MerchantCardDesigner({
                   logoSize: brand.logo_size,
                   logoMarkPosition: brand.logo_mark_position,
                   logoMarkBleed: brand.logo_mark_bleed,
-                  terms: brand.terms,
+                  // Sent only when edited; empty means they were removed.
+                  ...(brand.terms !== saved?.terms && { terms: brand.terms }),
                   contactEmail: brand.contact_email || undefined,
                   contactPhone: brand.contact_phone,
                 },
               });
               setBrand(r.merchant);
+              setSaved(r.merchant);
               setNotice(
                 ar ? 'الكارت وبيانات التواصل اتحفظوا.' : 'Card design and contact details saved.',
               );
@@ -195,6 +200,7 @@ export function MerchantCardDesigner({
           <label>
             {ar ? 'اسم المحل' : 'Business name'}
             <input
+              name="name"
               required
               minLength={2}
               maxLength={120}
@@ -366,6 +372,7 @@ export function MerchantCardDesigner({
             <input
               type="email"
               dir="ltr"
+              name="contactEmail"
               value={brand.contact_email}
               onChange={(e) => patch({ contact_email: e.target.value })}
             />
@@ -375,6 +382,7 @@ export function MerchantCardDesigner({
             <PhoneInput
               lang={lang}
               aria-label={ar ? 'واتساب صاحب المحل' : 'Owner WhatsApp number'}
+              name="contactPhone"
               value={brand.contact_phone}
               onChange={(e) => patch({ contact_phone: e.target.value })}
             />
@@ -382,7 +390,7 @@ export function MerchantCardDesigner({
           <label>
             {ar ? 'شروط التسجيل' : 'Enrollment terms'}
             <textarea
-              required
+              name="terms"
               minLength={4}
               maxLength={3000}
               value={brand.terms}

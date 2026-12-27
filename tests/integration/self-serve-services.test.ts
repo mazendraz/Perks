@@ -5,6 +5,7 @@ import pg from 'pg';
 import { readConfig } from '../../apps/api/src/config.js';
 import { buildApp } from '../../apps/api/src/server.js';
 import { seed } from '../../db/seed.js';
+import { defaultMerchantTerms } from '../../packages/contracts/src/provisioning.js';
 import { unseal } from '../../apps/api/src/outbox.js';
 
 // Self sign-up for the loyalty card, the digital menu, or both (migration 086).
@@ -144,8 +145,41 @@ async function signUp(
       [publication.merchantId],
     )
   ).rows[0];
-  return { headers, publication, shop, order: order.json().order };
+  return { headers, publication, shop, order: order.json().order, draft };
 }
+
+test('a new card shop starts with the standard terms, which its owner can see and clear', async () => {
+  const { headers, publication, draft } = await signUp('loyalty', 'starter', null);
+  const url = '/api/v1/merchants/' + publication.merchantId;
+  const { merchant } = (await app.inject({ url, headers })).json();
+  assert.equal(merchant.terms, defaultMerchantTerms);
+  const cleared = await app.inject({
+    method: 'PATCH',
+    url: url + '/branding',
+    headers: { ...headers, 'if-match': String(merchant.revision) },
+    payload: { terms: '' },
+  });
+  assert.equal(cleared.statusCode, 200, cleared.body);
+  // The same publish sent again must not bring back what the owner removed.
+  await app.inject({
+    method: 'POST',
+    url: draftUrl + '/' + draft.id + '/publish',
+    headers,
+    payload: { revision: draft.revision },
+  });
+  assert.equal((await app.inject({ url, headers })).json().merchant.terms, '');
+  // A menu-only shop has no card to join, so it gets none.
+  const menuShop = await signUp('menu', 'menu', null);
+  assert.equal(
+    (
+      await app.inject({
+        url: '/api/v1/merchants/' + menuShop.publication.merchantId,
+        headers: menuShop.headers,
+      })
+    ).json().merchant.terms,
+    '',
+  );
+});
 
 test('the plans list sells the card plans, the menu plans and the menu add-ons', async () => {
   const headers = await newOwner();

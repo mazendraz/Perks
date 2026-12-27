@@ -30,6 +30,7 @@ import {
   withoutUnusedProgram,
   type ProvisioningInput,
   type ShopServices,
+  defaultMerchantTerms,
 } from '../../../../packages/contracts/src/provisioning.js';
 import type { MerchantMenuState } from '../../../../packages/contracts/src/merchant-menu.js';
 import { LoyaltyCard } from '../../../../packages/ui/src/LoyaltyCard.js';
@@ -83,7 +84,7 @@ const initial = (): ProvisioningInput => ({
   stampShape: 'circle',
   stampIcon: 'check',
   stampStyle: 'solid',
-  terms: 'ختم لكل عملية شراء مؤهلة. المكافأة حسب شروط البرنامج.',
+  terms: defaultMerchantTerms,
   program: {
     name: '',
     threshold: 5,

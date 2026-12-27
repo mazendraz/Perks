@@ -13,6 +13,17 @@ export const programInput = z
     endsAt: z.iso.datetime().nullable().default(null),
   })
   .strict();
+/** The enrollment terms a card shop starts with; its owner sees and edits them on Shop identity. */
+export const defaultMerchantTerms = 'ختم لكل عملية شراء مؤهلة. المكافأة حسب شروط البرنامج.';
+/** Edited terms: a real text, or empty when the owner removes them. */
+export const brandTerms = z
+  .string()
+  .trim()
+  .max(3000)
+  .superRefine((value, ctx) => {
+    if (value && value.length < 4)
+      ctx.addIssue({ code: 'too_small', origin: 'string', minimum: 4, input: value });
+  });
 /** What a shop bought: the loyalty card, the digital menu, or both. */
 export const shopServices = ['both', 'loyalty', 'menu'] as const;
 export type ShopServices = (typeof shopServices)[number];

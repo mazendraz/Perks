@@ -371,7 +371,7 @@ export function EnrollmentPage({
   const termsDetails = (shopTerms: string, plan: typeof chosen) => (
     <details>
       <summary>{ar ? 'الشروط والخصوصية' : 'Terms and privacy'}</summary>
-      <p>{shopTerms}</p>
+      {shopTerms.trim() && <p>{shopTerms}</p>}
       {plan && (
         <p>
           <strong>{plan.rewardTitle}</strong>

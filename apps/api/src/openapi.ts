@@ -8,6 +8,7 @@ import {
   logoStyles,
   logoMarkPositions,
   LOGO_MARK_MAX_BLEED,
+  brandFont,
 } from '../../../packages/contracts/src/branding.js';
 import {
   platformAdminInput,
@@ -64,7 +65,7 @@ import {
   customerBlockOutput,
   spamListOutput,
 } from '../../../packages/contracts/src/commands.js';
-import { provisioningInput } from '../../../packages/contracts/src/provisioning.js';
+import { brandTerms, provisioningInput } from '../../../packages/contracts/src/provisioning.js';
 import { experienceInput } from './modules/experience.js';
 import { guideProgressInput, guideProgressOutput } from '../../../packages/contracts/src/guides.js';
 import { reminderSettingsInput } from '../../../packages/contracts/src/customer-reminders.js';
@@ -272,11 +273,20 @@ const contracts: Record<string, Contract> = {
       .object({
         contactPhone: contactPhone.optional(),
         contactEmail: z.email().optional(),
-        name: z.string().min(2).max(120),
-        primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-        accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-        surfaceColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-        template: cardTemplate,
+        name: z.string().min(2).max(120).optional(),
+        primaryColor: z
+          .string()
+          .regex(/^#[0-9a-fA-F]{6}$/)
+          .optional(),
+        accentColor: z
+          .string()
+          .regex(/^#[0-9a-fA-F]{6}$/)
+          .optional(),
+        surfaceColor: z
+          .string()
+          .regex(/^#[0-9a-fA-F]{6}$/)
+          .optional(),
+        template: cardTemplate.optional(),
         logoStyle: z.enum(logoStyles).optional(),
         logoSize: z.number().int().min(32).max(72).optional(),
         logoMarkPosition: z.enum(logoMarkPositions).optional(),
@@ -284,8 +294,9 @@ const contracts: Record<string, Contract> = {
         stampShape: stampDesign.stampShape.removeDefault().optional(),
         stampIcon: stampDesign.stampIcon.removeDefault().optional(),
         stampStyle: stampDesign.stampStyle.removeDefault().optional(),
-        terms: z.string().min(4).max(3000),
+        terms: brandTerms.optional(),
         logoAssetId: z.uuid().nullable().optional(),
+        brandFont: brandFont.optional(),
       })
       .strict(),
     revision: true,

@@ -57,48 +57,6 @@ export const Blob = ({ at }: { at: number }) => (
   </svg>
 );
 
-/** House Picks without a cover photo: a wall, window light, and a stand for the product. */
-export const Scene = ({ id, stand }: { id: string; stand: boolean }) => (
-  <svg {...hidden} className="mv-scene" viewBox="0 0 390 332" preserveAspectRatio="xMidYMax slice">
-    <defs>
-      <linearGradient id={id + 'w'} x1="0" y1="0" x2="1" y2="1">
-        <stop stopColor="#000" stopOpacity=".28" />
-        <stop offset=".6" stopColor="#fff" stopOpacity=".1" />
-        <stop offset="1" stopColor="#000" stopOpacity=".2" />
-      </linearGradient>
-      <linearGradient id={id + 't'} x1="0" y1="0" x2="1" y2="1">
-        <stop stopColor="#F3E3CF" stopOpacity=".16" />
-        <stop offset="1" stopColor="#F3E3CF" stopOpacity=".8" />
-      </linearGradient>
-      <filter id={id + 'b'}>
-        <feGaussianBlur stdDeviation="9" />
-      </filter>
-    </defs>
-    <rect width="390" height="332" fill="var(--m-cover)" />
-    <rect width="390" height="332" fill={`url(#${id}w)`} />
-    <g fill="#FFE9C8" opacity=".14" filter={`url(#${id}b)`}>
-      <path d="M150 0h60L390 190v70z" />
-      <path d="M250 0h34l106 110v36z" />
-    </g>
-    {stand && (
-      <>
-        <path d="M0 324 390 214V332H0z" fill={`url(#${id}t)`} />
-        <ellipse
-          cx="292"
-          cy="302"
-          rx="96"
-          ry="20"
-          fill="#000"
-          opacity=".28"
-          filter={`url(#${id}b)`}
-        />
-        <path d="M196 280v14c0 13 38 24 85 24s85-11 85-24v-14z" fill="#CDB79E" />
-        <ellipse cx="281" cy="280" rx="85" ry="22" fill="#EBDBC6" />
-      </>
-    )}
-  </svg>
-);
-
 export const Ticket = () => (
   <svg {...hidden} className="mv-ticket" viewBox="0 0 350 54" preserveAspectRatio="none">
     <path

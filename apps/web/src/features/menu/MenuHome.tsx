@@ -241,12 +241,13 @@ export function MenuHome({
   const rail =
     design.sections === 'rail' && shown.some((entry) => entry.kind === 'categories') && sectionList;
   const flow = shown.filter((entry) => !(rail && entry.kind === 'categories'));
-  // The colored top reaches behind the first picture in the templates led by one.
+  // The colored top reaches behind the first picture in the templates led by one. Not behind a
+  // product alone: with no frame of its own it would lie half on the color, half on the page.
   const reaches =
     hero === 'tall' &&
     !search &&
-    (flow[0]?.kind === 'offers' || flow[0]?.kind === 'best') &&
-    ['feature', 'spin', 'deck'].includes(design.best);
+    ['feature', 'spin', 'deck'].includes(design.best) &&
+    (flow[0]?.kind === 'offers' || (flow[0]?.kind === 'best' && !best.some((item) => item.cutout)));
   return (
     <div className="mv-home">
       <header className={'mv-hero hero-' + hero + (reaches ? ' reaches' : '')}>

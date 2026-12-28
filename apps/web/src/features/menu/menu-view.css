@@ -117,34 +117,18 @@
   padding: 5%;
   object-fit: contain;
 }
-/* A cutout: the product alone, standing on the menu's color with a soft shadow. */
+/* A cutout: the product alone, in the middle, straight on the page: no frame, no shape behind it. */
+.mv-shot[data-kind='cut'] {
+  background: none;
+}
 .mv-shot[data-kind='cut'] .mv-shot-img {
   box-sizing: border-box;
-  padding: 9% 10% 6%;
+  padding: 3%;
   object-fit: contain;
-  object-position: 50% 100%;
-  filter: drop-shadow(0 10px 10px rgb(38 24 18 / 0.2));
+  object-position: 50% 50%;
+  filter: drop-shadow(0 8px 10px rgb(20 14 10 / 0.18));
 }
-.mv-frame.decor[data-kind='cut']::before {
-  content: '';
-  position: absolute;
-  inset: 20% 13% 8%;
-  border-radius: 50%;
-  background: var(--m-blob-1);
-  opacity: 0.6;
-}
-/* A list that mixes photos and cutouts: one plain frame with one thin edge for all of them, and
-   the product alone as large as in the photos beside it. */
-.menu-view ul:has(.mv-frame:is([data-kind='photo'], [data-kind='studio'])) .mv-frame.decor::before {
-  display: none;
-}
-.menu-view
-  ul:has(.mv-frame:is([data-kind='photo'], [data-kind='studio']))
-  .mv-frame[data-kind='cut']:not(.thumb, .round)
-  .mv-shot-img {
-  padding: 4% 5% 3%;
-}
-.mv-frame:not(.podium)::after {
+.mv-frame:not([data-kind='cut'])::after {
   content: '';
   position: absolute;
   z-index: 1;
@@ -189,7 +173,7 @@
 }
 .mv-frame.thumb[data-kind='cut'] .mv-shot-img,
 .mv-frame.round[data-kind='cut'] .mv-shot-img {
-  padding: 8%;
+  padding: 2%;
   filter: none;
 }
 

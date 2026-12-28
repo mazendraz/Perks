@@ -167,27 +167,14 @@
   background: var(--m-card);
   box-shadow: var(--m-shadow);
 }
-.mv-feature-stage {
-  position: relative;
-  height: clamp(240px, 70cqi, 320px);
-  overflow: hidden;
-}
-.mv-feature-stage .mv-scene {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-[dir='rtl'] .mv-feature-stage .mv-scene {
-  transform: scaleX(-1);
-}
-.mv-feature-product.mv-shot {
-  position: absolute;
-  inset: 6% 12% 8% 34%;
+/* A product alone needs no card around it: it stands on the page, its words under it. */
+.mv-feature.kind-cut {
+  border-radius: 0;
   background: none;
+  box-shadow: none;
 }
-[dir='rtl'] .mv-feature-product.mv-shot {
-  inset: 6% 34% 8% 12%;
+.mv-feature.kind-cut .mv-feature-copy {
+  padding-inline: 4px;
 }
 .mv-feature-photo {
   width: 100%;
@@ -262,23 +249,9 @@
   border-radius: calc(var(--m-r-lg) + 4px);
   box-shadow: var(--m-shadow);
 }
-/* A cutout stands on a podium; a photo never does. */
 .mv-spin-card .mv-frame[data-kind='cut'] {
-  background: none;
   box-shadow: none;
   overflow: visible;
-}
-.mv-spin-card .mv-frame[data-kind='cut']::after {
-  content: '';
-  position: absolute;
-  inset: auto 8% 0;
-  height: 16%;
-  border-radius: 50%;
-  background: var(--m-blob-1);
-  box-shadow: 0 8px 0 color-mix(in srgb, var(--m-blob-1) 75%, #000);
-}
-.mv-spin-card .mv-frame[data-kind='cut'] .mv-shot-img {
-  padding: 0 6% 8%;
 }
 .mv-spin-name {
   position: absolute;
@@ -491,9 +464,6 @@
   width: min(64%, 240px);
   aspect-ratio: 1;
   border-radius: var(--m-r-lg);
-}
-.mv-build-art[data-kind='cut'] {
-  background: none;
 }
 .mv-build h3 {
   padding: 4px 0 0;
@@ -735,13 +705,6 @@
   width: 100%;
   background: none;
   overflow: visible;
-}
-.mv-story-product[data-kind='cut']::before {
-  content: '';
-  position: absolute;
-  inset: 16% 10% 4%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(255 255 255 / 0.16), transparent);
 }
 .mv-story-product .mv-shot-img {
   padding: 2% 4% 0;
@@ -1200,13 +1163,6 @@
   opacity: 0.65;
   pointer-events: none;
 }
-/* A circle behind the product whatever the card's shape. */
-.mv-swipe-art.mv-frame.decor[data-kind='cut']::before {
-  inset: 14% 0 6%;
-  height: 80%;
-  aspect-ratio: 1;
-  margin-inline: auto;
-}
 .mv-swipe-art.mv-frame {
   flex: 1;
   min-height: 0;
@@ -1483,7 +1439,7 @@
   border-radius: 50%;
 }
 .as-circles .mv-frame[data-kind='cut'] .mv-shot-img {
-  padding: 12%;
+  padding: 4%;
   filter: none;
 }
 .as-circles .mv-section-copy {
@@ -1531,7 +1487,7 @@
   border-radius: 50%;
 }
 .as-strip .mv-frame[data-kind='cut'] .mv-shot-img {
-  padding: 10%;
+  padding: 2%;
   filter: none;
 }
 
@@ -1711,6 +1667,12 @@
   inset-inline-end: 12px;
 }
 
+/* A product alone needs no card around it here either. */
+.as-spin .mv-frame[data-kind='cut'] {
+  background: none;
+  box-shadow: none;
+}
+
 /* Wide pictures on a shelf (Explore). */
 .as-shelf .mv-best-card {
   flex-basis: 66%;
@@ -1774,8 +1736,26 @@
   aspect-ratio: 9 / 14;
   border-radius: calc(var(--m-r-lg) + 4px);
 }
+/* A product alone: nothing behind it, its name under it. */
+.as-poster .mv-best-card:has(.mv-frame[data-kind='cut']) .mv-best-copy {
+  background: none;
+}
+/* The deck of products alone: one in front, two smaller at its sides, no cards. */
+.mv-deck-cards .mv-frame[data-kind='cut'] {
+  background: none;
+  box-shadow: none;
+}
+.mv-deck-cards .mv-frame[data-kind='cut']:nth-child(2) {
+  transform: translate(48%, 12%) scale(0.62);
+}
+.mv-deck-cards .mv-frame[data-kind='cut']:nth-child(3) {
+  transform: translate(-48%, 12%) scale(0.62);
+}
 .as-poster .mv-frame:is([data-kind='cut'], [data-kind='studio']) .mv-shot-img {
   padding: 8% 8% 34%;
+}
+.as-poster .mv-frame[data-kind='cut'] .mv-shot-img {
+  padding: 2% 4% 56%;
 }
 .as-poster .mv-best-copy {
   position: absolute;
@@ -1800,6 +1780,50 @@
   inset-inline-end: 14px;
   background: #fffaf2;
   color: #1d130e;
+}
+
+/* Products with no frame leave no corner for the button: it stands under them, by the price. */
+:is(.mv-gallery, .mv-shelf-track, .mv-best-row:not(.as-cards, .as-poster)):has(
+  .mv-frame[data-kind='cut']
+) {
+  & :is(.mv-tile-copy, .mv-best-copy):not(:only-child) {
+    box-sizing: border-box;
+    min-height: 48px;
+  }
+  & :is(.mv-tile, .mv-shot-card, .mv-best-card):has(> .mv-plus) :is(.mv-tile-copy, .mv-best-copy) {
+    padding-inline-end: 50px;
+  }
+  & .mv-price {
+    white-space: normal;
+  }
+  & .mv-price bdi {
+    white-space: nowrap;
+  }
+}
+.menu-view
+  :is(.mv-gallery, .mv-shelf-track, .mv-best-row:not(.as-cards, .as-poster)):has(
+    .mv-frame[data-kind='cut']
+  )
+  > li
+  > .mv-plus {
+  inset-block-start: calc(var(--frame-height) + 10px);
+  inset-inline-end: 0;
+  background: var(--m-band);
+  color: var(--m-on-band);
+  box-shadow: none;
+}
+.as-spin:has(.mv-frame[data-kind='cut']) .mv-best-card:has(> .mv-plus) .mv-best-copy {
+  padding-inline: 50px;
+}
+
+.mv-best-row:not(.as-grid, .as-spin, .as-shelf, .as-cards, .as-poster):has(
+    .mv-frame[data-kind='cut']
+  )
+  .mv-best-card {
+  flex-basis: min(52%, 200px);
+}
+.as-poster .mv-best-card:has(.mv-frame[data-kind='cut']) .mv-best-copy strong {
+  -webkit-line-clamp: 2;
 }
 
 /* No pictures at all: small cards of name and price, not empty frames. */

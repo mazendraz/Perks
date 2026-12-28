@@ -16,7 +16,7 @@ import type {
 } from '../../../../../packages/contracts/src/merchant-menu.js';
 import { formatPrice, hasChoices, menuText } from '../merchant-menu-format.js';
 import { tagNames } from './CustomerList.js';
-import { MenuIcon, Scene } from './menu-art.js';
+import { MenuIcon } from './menu-art.js';
 import {
   AddButton,
   categoryIcon,
@@ -227,7 +227,7 @@ function PhotoBody({
                       fit={fit}
                       icon={categoryIcon(category)}
                       label={itemName(item, lang)}
-                      className="mv-frame decor"
+                      className="mv-frame"
                     />
                     <span className="mv-tile-copy">
                       <strong dir="auto">{itemName(item, lang)}</strong>
@@ -391,25 +391,12 @@ export function Feature({
 }) {
   const kind = staticKind(item);
   const description = menuText(item.description, lang);
-  const id = useId().replace(/\W/g, '');
   return (
     <section
       className={'mv-feature kind-' + kind}
       aria-label={ar(lang) ? 'اختيار البيت' : 'House pick'}
     >
-      {kind === 'cut' && (
-        <div className="mv-feature-stage">
-          <Scene id={id} stand />
-          <ProductImage
-            item={item}
-            imageUrl={imageUrl}
-            fit={fit}
-            large
-            className="mv-feature-product"
-          />
-        </div>
-      )}
-      {kind === 'photo' && (
+      {kind !== 'none' && (
         <ProductImage
           item={item}
           imageUrl={imageUrl}
@@ -496,14 +483,11 @@ function PicksBody({
             {picks.map((item) => (
               <li key={item.id} className="mv-best-card">
                 <button type="button" className="mv-best-open" onClick={() => open(item)}>
-                  <ProductImage
-                    item={item}
-                    imageUrl={imageUrl}
-                    fit={fit}
-                    className="mv-frame decor"
-                  />
-                  <strong dir="auto">{itemName(item, lang)}</strong>
-                  <Price item={item} lang={lang} />
+                  <ProductImage item={item} imageUrl={imageUrl} fit={fit} className="mv-frame" />
+                  <span className="mv-best-copy">
+                    <strong dir="auto">{itemName(item, lang)}</strong>
+                    <Price item={item} lang={lang} />
+                  </span>
                 </button>
                 <AddButton item={item} lang={lang} quick={quick} />
               </li>
@@ -654,7 +638,7 @@ function CarouselBody({
               imageUrl={imageUrl}
               fit={fit}
               icon={categoryIcon(category)}
-              className="mv-frame podium"
+              className="mv-frame"
             />
             {!pictured(entry) && (
               <strong className="mv-spin-name" dir="auto">
@@ -909,7 +893,7 @@ function BuildBody({
                         fit={fit}
                         icon={categoryIcon(entry)}
                         label={itemName(item, lang)}
-                        className="mv-frame decor"
+                        className="mv-frame"
                       />
                       <span className="mv-tile-copy">
                         <strong dir="auto">{itemName(item, lang)}</strong>
@@ -1297,7 +1281,7 @@ function SidebarBody({
                           item={item}
                           imageUrl={imageUrl}
                           fit={fit}
-                          className="mv-frame decor"
+                          className="mv-frame"
                         />
                       )}
                       <span className="mv-card-copy">
@@ -1373,7 +1357,7 @@ function Shelf({
                 fit={fit}
                 icon={categoryIcon(category)}
                 label={itemName(item, lang)}
-                className="mv-frame decor"
+                className="mv-frame"
               />
               <span className="mv-tile-copy">
                 <strong dir="auto">{itemName(item, lang)}</strong>
@@ -1448,7 +1432,7 @@ function ExploreBody({
                     fit={fit}
                     icon={categoryIcon(whole)}
                     label={itemName(item, lang)}
-                    className="mv-frame decor"
+                    className="mv-frame"
                   />
                   <span className="mv-tile-copy">
                     <strong dir="auto">{itemName(item, lang)}</strong>
@@ -1613,7 +1597,7 @@ function SwipeBody({
           fit={fit}
           large={top}
           label={itemName(entry, lang)}
-          className="mv-frame decor mv-swipe-art"
+          className="mv-frame mv-swipe-art"
         />
         <span className="mv-swipe-copy">
           <strong dir="auto">{itemName(entry, lang)}</strong>

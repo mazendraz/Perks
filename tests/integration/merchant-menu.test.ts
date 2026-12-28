@@ -94,6 +94,7 @@ test('owner drafts, publishes, revises and unpublishes; customers only see the p
   assert.equal((await app.inject({ url: path })).statusCode, 401);
   const fresh = await app.inject({ url: path, headers: owner });
   assert.equal(fresh.statusCode, 200, fresh.body);
+  const { branches } = fresh.json();
   assert.deepEqual(fresh.json(), {
     menu: null,
     live: null,
@@ -114,11 +115,20 @@ test('owner drafts, publishes, revises and unpublishes; customers only see the p
     // The preview gets the same answer as the customers' page.
     ordering: true,
     level: 'orders',
-    branches: [
-      { id: ids.branchA, name: 'الزمالك', address: '', located: false },
-      { id: ids.branchA2, name: 'المعادي', address: '', located: false },
-    ],
+    branches,
   });
+  // Other files in the same run add branches to this shop and place them on the map.
+  const placed = await db.query<{ located: boolean }>(
+    'SELECT latitude IS NOT NULL AS located FROM branches WHERE id = ANY($1) ORDER BY id',
+    [[ids.branchA, ids.branchA2]],
+  );
+  assert.deepEqual(
+    (branches as { id: string }[]).filter((b) => b.id === ids.branchA || b.id === ids.branchA2),
+    [
+      { id: ids.branchA, name: 'الزمالك', address: '', located: placed.rows[0]!.located },
+      { id: ids.branchA2, name: 'المعادي', address: '', located: placed.rows[1]!.located },
+    ],
+  );
 
   const draft = await write('save', 1, owner);
   assert.equal(draft.statusCode, 200, draft.body);

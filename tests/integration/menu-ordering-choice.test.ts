@@ -474,3 +474,46 @@ test('a renewal asks for the plan it renews into, and an older unpaid quote is r
     1,
   );
 });
+
+const waiting = async (s: Shop) =>
+  (
+    await db.query(
+      'SELECT pending_effective_at AS plan_at,pending_billing_at AS period_at,pending_menu AS menu FROM merchant_subscriptions WHERE merchant_id=$1',
+      [s.mid],
+    )
+  ).rows[0];
+
+test('asking again for a waiting change keeps its date after an early renewal', async () => {
+  const s = await shop('pro');
+  await change(s, 'starter', 'orders');
+  const date = (await waiting(s)).plan_at as Date;
+  // The renewal was paid early, at the Starter price.
+  await set(s, "current_period_end=current_period_end+interval '30 days'");
+  await change(s, 'starter', 'display');
+  const is = await waiting(s);
+  assert.equal(is.plan_at.toISOString(), date.toISOString());
+  assert.equal(is.menu, 'display');
+});
+
+test('a waiting menu goes with the plan it was picked for', async () => {
+  const back = await shop('pro');
+  await change(back, 'starter', 'none');
+  assert.equal((await waiting(back)).menu, 'none');
+  await change(back, 'pro');
+  assert.deepEqual(await waiting(back), { plan_at: null, period_at: null, menu: null });
+  // A smaller menu on the same plan is not touched by a new billing period.
+  const same = await shop('growth', 'menu_orders');
+  await change(same, 'growth', 'display');
+  await change(same, 'growth');
+  assert.equal((await waiting(same)).menu, 'display');
+});
+
+test('a shop that ends with its period is not asked to pay first', async () => {
+  const s = await shop('pro');
+  await set(s, "current_period_end=clock_timestamp()+interval '3 days'");
+  const alert = async () =>
+    (await get('/merchants/' + s.mid + '/subscription-alert')).json().alert?.stage ?? null;
+  assert.equal(await alert(), 'period_ending');
+  await set(s, 'cancel_at_period_end=true');
+  assert.equal(await alert(), null);
+});

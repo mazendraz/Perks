@@ -8,7 +8,7 @@ import {
   type MerchantMenu,
 } from '../../../../../packages/contracts/src/merchant-menu.js';
 import { homeSections, menuText } from '../merchant-menu-format.js';
-import { menuPresets } from './menu-theme.js';
+import { menuPresets, withTemplate } from './menu-theme.js';
 import { TemplateChoice } from './TemplateChoice.js';
 import { PhotoPick, type PickedPhoto } from './PhotoPick.js';
 
@@ -140,9 +140,25 @@ export function LookSettings({
           ? 'كل شكل بيغيّر الألوان والتفاصيل مع بعض، وبعدها تقدر تعدّل أي حاجة.'
           : 'Each preset sets colors and details together; change anything after.',
       )}
+      {look.start === 'home' && (
+        <div className="me-look-box me-opens-home" role="note">
+          <p>
+            {ar
+              ? 'المنيو بيفتح دلوقتي على صفحة أولى شكلها واحد في كل القوالب، والقالب بيظهر بعد ما الزبون يختار قسم.'
+              : 'The menu now opens on a first page that looks the same in every template. Customers see the template after they choose a section.'}
+          </p>
+          <button
+            type="button"
+            className="secondary small"
+            onClick={() => setLook({ start: 'browse' })}
+          >
+            {ar ? 'خلّيه يفتح على القالب' : 'Open on the template'}
+          </button>
+        </div>
+      )}
       <TemplateChoice
         menu={menu}
-        onChange={(layout) => setMenu({ ...menu, layout })}
+        onChange={(layout) => setMenu(withTemplate(menu, layout))}
         lang={lang}
         brand={brand}
         imageUrl={imageUrl}

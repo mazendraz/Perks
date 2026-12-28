@@ -136,13 +136,12 @@ export function MenuView({
   const [focus, setFocus] = useState<{ id: string; seq: number }>();
   const homeScroll = useRef(0);
   useEffect(() => setHome(hasHome), [hasHome]);
-  // Picking another template in the editor shows that template, not the first page (which looks
-  // the same in every template). A customer's menu never changes template while open.
+  // Another template picked in the editor shows from its top. A customer's menu never changes
+  // template while open.
   const shownStyle = useRef(style);
   useEffect(() => {
     if (shownStyle.current === style) return;
     shownStyle.current = style;
-    setHome(false);
     (scroller(root.current) ?? document.scrollingElement)?.scrollTo({ top: 0 });
   }, [style]);
   const items = new Map(
@@ -338,9 +337,11 @@ export function MenuView({
       />
     </label>
   );
-  const intro = (showTitle || description) && (
+  // These templates print the menu's name themselves, larger.
+  const ownTitle = !home && ['accordion', 'build', 'explore'].includes(style);
+  const intro = ((showTitle && !ownTitle) || description) && (
     <div className="mv-intro">
-      {showTitle && <p className="mv-title">{title}</p>}
+      {showTitle && !ownTitle && <p className="mv-title">{title}</p>}
       {description && <p dir="auto">{description}</p>}
     </div>
   );

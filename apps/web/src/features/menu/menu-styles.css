@@ -904,6 +904,11 @@
   text-decoration: none;
   transition: background 0.2s;
 }
+/* Phones lay every link of the app out in a row (mobile.css); here the icon stays above the name. */
+#root .mv-rail a[href] {
+  display: grid;
+  min-height: 76px;
+}
 .mv-rail a[aria-current] {
   background: var(--m-surface);
   color: var(--m-ink);
@@ -1151,6 +1156,13 @@
   transform: translateY(12px) scale(0.95);
   opacity: 0.65;
   pointer-events: none;
+}
+/* A circle behind the product whatever the card's shape. */
+.mv-swipe-art.mv-frame.decor[data-kind='cut']::before {
+  inset: 14% 0 6%;
+  height: 80%;
+  aspect-ratio: 1;
+  margin-inline: auto;
 }
 .mv-swipe-art.mv-frame {
   flex: 1;

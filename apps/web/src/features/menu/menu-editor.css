@@ -1203,6 +1203,12 @@ html:has(.me-bar) .guide-fab {
 .me-look-box .me-choices {
   margin: 0;
 }
+.me-opens-home p {
+  margin: 0;
+}
+.me-opens-home button {
+  justify-self: start;
+}
 .me-presets {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));

@@ -253,7 +253,20 @@ export function lookStyle(look: MenuLookSettings = {}): CSSProperties {
   } as CSSProperties;
 }
 
-/** Ready-made starting points: colors, font and layout that go together. */
+/**
+ * The menu in another template, opening straight on it: the first page looks the same in every
+ * template, so customers would not see the one just picked. The owner can turn that page back on.
+ */
+export const withTemplate = (menu: MerchantMenu, layout: MenuStyle): MerchantMenu => ({
+  ...menu,
+  layout,
+  look: { ...menu.look, start: 'browse' },
+});
+
+/**
+ * Ready-made starting points: colors, font and layout that go together. What the menu opens on
+ * is the owner's own choice, so no preset changes it.
+ */
 export const menuPresets: {
   id: string;
   name: { ar: string; en: string };
@@ -264,7 +277,7 @@ export const menuPresets: {
     id: 'cafe',
     name: { ar: 'كافيه دافي', en: 'Warm café' },
     theme: { primary: '#382319', accent: '#896B55', surface: '#FAF7F0', font: 'plex' },
-    look: { radius: 'soft', density: 'comfortable', ratio: 'square', hero: 'tall', start: 'home' },
+    look: { radius: 'soft', density: 'comfortable', ratio: 'square', hero: 'tall' },
   },
   {
     id: 'espresso',
@@ -275,7 +288,6 @@ export const menuPresets: {
       density: 'comfortable',
       ratio: 'portrait',
       hero: 'compact',
-      start: 'browse',
     },
   },
   {
@@ -287,7 +299,6 @@ export const menuPresets: {
       density: 'compact',
       ratio: 'square',
       hero: 'compact',
-      start: 'browse',
     },
   },
   {
@@ -299,7 +310,6 @@ export const menuPresets: {
       density: 'comfortable',
       ratio: 'landscape',
       hero: 'tall',
-      start: 'home',
     },
   },
   {

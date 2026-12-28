@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { photoSurface } from '../../apps/web/src/features/menu/menu-image.js';
-import { lookStyle, menuPresets } from '../../apps/web/src/features/menu/menu-theme.js';
+import {
+  lookStyle,
+  menuPresets,
+  withTemplate,
+} from '../../apps/web/src/features/menu/menu-theme.js';
 import { sampleCategories, sampleKinds } from '../../apps/web/src/features/menu/menu-sample.js';
 import {
   addLine,
@@ -194,6 +198,20 @@ test('menus saved before the redesign still load, and new settings are checked',
 test('an empty look is no edit', () => {
   assert.equal(sameMenu(menu(), menu({ look: {} })), true);
   assert.equal(sameMenu(menu(), menu({ look: { notes: true } })), false);
+});
+
+test('a template just picked is what the menu opens on', () => {
+  const menu = {
+    layout: 'photo',
+    look: { start: 'home', hero: 'image', logo: 'large' },
+  } as unknown as MerchantMenu;
+  const next = withTemplate(menu, 'price');
+  assert.equal(next.layout, 'price');
+  assert.deepEqual(next.look, { start: 'browse', hero: 'image', logo: 'large' });
+  assert.ok(
+    menuPresets.every((preset) => !('start' in preset.look)),
+    'a preset never changes what the menu opens on',
+  );
 });
 
 test('presets and layout settings', () => {

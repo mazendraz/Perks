@@ -448,10 +448,17 @@ export function MenuEditor({
   /** A value the server refused inside an item's closed sheet: open that item. */
   function openRefused(error: unknown) {
     if (!(error instanceof ApiError)) return;
-    const [, category, item] =
-      /^menu\.categories\.(\d+)\.items\.(\d+)/.exec(error.unplaced[0]?.path ?? '') ?? [];
+    const [, category, item, part] =
+      /^menu\.categories\.(\d+)\.items\.(\d+)(?:\.(\w+))?/.exec(error.unplaced[0]?.path ?? '') ??
+      [];
     const found = menu.categories[Number(category)]?.items[Number(item)];
-    if (found) reveal(`item-${found.id}-name`);
+    if (!found) return;
+    // The name and the price are in the list; everything else is only in the sheet.
+    if (part === 'name' || part === 'price') reveal(`item-${found.id}-${part}`);
+    else {
+      setTab('items');
+      setSheet({ mode: 'edit', itemId: found.id });
+    }
   }
   function showProblems() {
     setShowErrors(true);

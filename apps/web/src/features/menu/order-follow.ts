@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
-import { errorText } from '../../api.js';
+import { ApiError, errorText } from '../../api.js';
 import {
   finalStatus,
   stampRefusal,
@@ -8,6 +8,12 @@ import {
   type MenuOrdering,
   type SentOrder,
 } from './menu-order.js';
+
+/** How long a stamp that could not be asked for waits before it is asked for again. */
+const STAMP_RETRY_MS = 15_000;
+/** The answer never came or the server was busy: not a refusal, so the stamp is still owed. */
+export const stampRetryable = (error: unknown) =>
+  !(error instanceof ApiError) || error.status === 0 || error.status === 429 || error.status >= 500;
 
 export type UpdateSent = (change: (list: SentOrder[]) => SentOrder[]) => void;
 const patch = (update: UpdateSent, id: string, change: Partial<SentOrder>) =>
@@ -100,6 +106,7 @@ export function useOrderStamp({
 }) {
   const ar = lang === 'ar';
   const [stamping, setStamping] = useState<string>();
+  const [resting, setResting] = useState(false);
   // One question at a time, also before the busy state is drawn.
   const asking = useRef(false);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -139,7 +146,8 @@ export function useOrderStamp({
         note(order.id, stampRefusal(result.reason, ar));
       }
     } catch (error) {
-      patch(update, order.id, { claim: undefined });
+      if (stampRetryable(error)) setResting(true);
+      else patch(update, order.id, { claim: undefined });
       note(order.id, errorText(error, lang));
     } finally {
       asking.current = false;
@@ -150,7 +158,12 @@ export function useOrderStamp({
     (order) => order.paid && stampWaiting(order) && !!membershipId && order.claim === membershipId,
   );
   useEffect(() => {
-    if (due && !stamping) void addStamp(due);
-  }, [due?.id, stamping, membershipId]);
+    if (due && !stamping && !resting) void addStamp(due);
+  }, [due?.id, stamping, resting, membershipId]);
+  useEffect(() => {
+    if (!resting) return;
+    const timer = window.setTimeout(() => setResting(false), STAMP_RETRY_MS);
+    return () => window.clearTimeout(timer);
+  }, [resting]);
   return { stamping, notes, note, addStamp };
 }

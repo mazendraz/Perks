@@ -114,91 +114,16 @@ const kindWords = {
   staff: ['الموظفين', 'Staff'],
 } as const;
 
-/** The few lines an owner must not miss, shown at the top of the dashboard too. */
-export function PlanBanners({
-  state,
-  lang,
-  kind,
-  merchantId,
-  onOpen,
-}: {
-  state: PlanState;
-  lang: Language;
-  /** billing: past due, grace, cancelled (dashboard header). info: trial, downgrade, ending. */
-  kind: 'billing' | 'info';
-  merchantId?: string;
-  onOpen?: () => void;
-}) {
+/** What is coming up on this plan. An ending or unpaid one is SubscriptionAlert's, on every tab. */
+function PlanBanners({ state, lang }: { state: PlanState; lang: Language }) {
   const ar = lang === 'ar',
     s = state.subscription;
-  // Only the past-due reminder can be dismissed, and only until the next time it changes.
-  const dismissKey = 'perks-past-due-dismissed:' + merchantId + ':' + s.pastDueSince;
-  const [dismissed, setDismissed] = useState(() => {
-    try {
-      return sessionStorage.getItem(dismissKey) === '1';
-    } catch {
-      return false;
-    }
-  });
   const name = (key: string | null) => {
     const p = state.catalog.find((x) => x.key === key);
     return p ? (ar ? p.name_ar : p.name_en) : key || '';
   };
-  const lines: { tone: 'warning' | 'error' | 'info'; text: string; dismissible?: boolean }[] = [];
-  // A trial that ended without any paid month: stamping is paused until the owner pays.
-  const trialLapsed =
-    (s.status === 'past_due' || s.status === 'grace') && !!s.trialEndsAt && !s.currentPeriodEnd;
-  // Any other self-service shop closed for payment: its month ended more than a week ago.
-  const closed = state.serviceOpen === false && s.status !== 'cancelled';
-  if (kind === 'billing' && closed && !trialLapsed)
-    lines.push({
-      tone: 'error',
-      text: ar
-        ? 'الاشتراك خلص، فالأختام والطلبات الجديدة واقفة. ادفع من «باقتي»، وأول ما نأكد التحويل كل حاجة ترجع.'
-        : 'Your subscription ended, so new stamps and orders are paused. Pay in My plan and everything is back once we confirm it.',
-    });
-  if (kind === 'billing' && trialLapsed && closed)
-    lines.push({
-      tone: 'error',
-      text: ar
-        ? 'التجربة المجانية خلصت، فالأختام والطلبات الجديدة واقفة. ادفع الاشتراك من «باقتي»، وأول ما نأكد التحويل كل حاجة ترجع.'
-        : 'Your free trial has ended, so new stamps and orders are paused. Pay in My plan and everything is back once we confirm it.',
-    });
-  if (kind === 'billing' && s.status === 'trialing' && s.trialEndsAt) {
-    const left = Math.max(0, Math.ceil((Date.parse(s.trialEndsAt) - Date.now()) / 86400000));
-    if (left <= 3)
-      lines.push({
-        tone: 'warning',
-        text: ar
-          ? left === 0
-            ? 'التجربة المجانية بتخلص النهارده. ادفع الاشتراك عشان الأختام والطلبات متقفش.'
-            : `فاضل ${left === 1 ? 'يوم واحد' : left === 2 ? 'يومين' : left + ' أيام'} على آخر التجربة المجانية. ادفع الاشتراك عشان الأختام والطلبات متقفش.`
-          : `${left === 0 ? 'Your free trial ends today.' : `Your free trial ends in ${left} day${left === 1 ? '' : 's'}.`} Pay for your plan so stamps and orders do not stop.`,
-      });
-  }
-  if (kind === 'billing' && s.status === 'past_due' && !trialLapsed && !dismissed)
-    lines.push({
-      tone: 'warning',
-      dismissible: true,
-      text: ar
-        ? `معاد التجديد عدّى. ادفع عشان كل حاجة تفضل شغالة، وكلّمنا على ${PHONE}.`
-        : `Your renewal date has passed. Pay to keep everything running, and call us on ${PHONE}.`,
-    });
-  if (kind === 'billing' && s.status === 'grace' && !trialLapsed && !closed)
-    lines.push({
-      tone: 'error',
-      text: ar
-        ? `الحساب في فترة سماح. مش هتقدر تضيف فروع أو موظفين جداد لحد ما الدفع يتسجل. الكروت والأختام شغالة عادي. كلّمنا على ${PHONE}.`
-        : `Your account is in a grace period. New branches and staff wait until the payment is recorded. Cards and stamps keep working. Call ${PHONE}.`,
-    });
-  if (kind === 'billing' && s.status === 'cancelled')
-    lines.push({
-      tone: 'error',
-      text: ar
-        ? `الاشتراك اتلغى، فالحساب بقى للعرض بس. تقدر تنزّل عملاءك CSV لمدة 30 يوم. عايز ترجع؟ كلّمنا على ${PHONE}.`
-        : `Your subscription ended, so the account is view-only. You can export customers for 30 days. Want to come back? Call ${PHONE}.`,
-    });
-  if (kind === 'info' && s.status === 'trialing' && s.trialEndsAt) {
+  const lines: { tone: 'warning' | 'info'; text: string }[] = [];
+  if (s.status === 'trialing' && s.trialEndsAt) {
     const days = Math.max(0, Math.ceil((Date.parse(s.trialEndsAt) - Date.now()) / 86400000));
     lines.push({
       tone: 'info',
@@ -207,7 +132,7 @@ export function PlanBanners({
         : `You are on a free trial of ${name(state.entitlements.plan.key)}. ${days} days left.`,
     });
   }
-  if (kind === 'info' && s.pendingPlan) {
+  if (s.pendingPlan) {
     const n = state.keepLimits.branch;
     lines.push({
       tone: 'info',
@@ -222,21 +147,21 @@ export function PlanBanners({
             : ''),
     });
   }
-  if (kind === 'info' && s.pendingBillingPeriod && !s.pendingPlan)
+  if (s.pendingBillingPeriod && !s.pendingPlan)
     lines.push({
       tone: 'info',
       text: ar
         ? `الاشتراك هيبقى ${s.pendingBillingPeriod === 'annual' ? 'سنوي' : 'شهري'} من يوم ${day(s.pendingBillingAt ?? null, lang)}. لحد وقتها مفيش حاجة بتتغير.`
         : `Your subscription becomes ${s.pendingBillingPeriod === 'annual' ? 'annual' : 'monthly'} on ${day(s.pendingBillingAt ?? null, lang)}. Nothing changes until then.`,
     });
-  if (kind === 'info' && s.pendingMenu && !s.pendingPlan)
+  if (s.pendingMenu && !s.pendingPlan)
     lines.push({
       tone: 'info',
       text: ar
         ? `المنيو زي ما هو لحد ${day(s.pendingMenuAt ?? null, lang)}، وبعدها هيبقى: ${menuChoiceText[s.pendingMenu][0]}.`
         : `Your menu stays as it is until ${day(s.pendingMenuAt ?? null, lang)}. After that: ${menuChoiceText[s.pendingMenu][1].toLowerCase()}.`,
     });
-  if (kind === 'info' && s.cancelAtPeriodEnd && s.status !== 'cancelled')
+  if (s.cancelAtPeriodEnd && s.status !== 'cancelled')
     lines.push({
       tone: 'warning',
       text: ar
@@ -249,29 +174,6 @@ export function PlanBanners({
       {lines.map((l) => (
         <div key={l.text} className={'notice ' + (l.tone === 'info' ? '' : l.tone)} role="status">
           <span>{l.text}</span>
-          <span className="banner-actions">
-            {onOpen && (
-              <button className="text-button" onClick={onOpen}>
-                {ar ? 'افتح باقتي' : 'Open my plan'}
-              </button>
-            )}
-            {l.dismissible && (
-              <button
-                className="text-button"
-                aria-label={ar ? 'اقفل التنبيه' : 'Dismiss'}
-                onClick={() => {
-                  setDismissed(true);
-                  try {
-                    sessionStorage.setItem(dismissKey, '1');
-                  } catch {
-                    /* Dismissed for this view only. */
-                  }
-                }}
-              >
-                ✕
-              </button>
-            )}
-          </span>
         </div>
       ))}
     </div>
@@ -544,7 +446,7 @@ export function MyPlan({
 
   return (
     <section className="my-plan">
-      <PlanBanners state={state} lang={lang} kind="info" />
+      <PlanBanners state={state} lang={lang} />
       {error && (
         <p role="alert" className="notice error">
           {error}

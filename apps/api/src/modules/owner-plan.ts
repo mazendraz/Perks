@@ -120,6 +120,25 @@ export function ownerPlanModule(app: FastifyInstance, pools: Pools, c: ServiceCo
     google: c.GOOGLE_WALLET_ENABLED === 'true',
   });
 
+  // For the first screen of the dashboard and the till, so for every role in the shop.
+  app.get('/api/v1/merchants/:m/subscription-alert', async (req) => {
+    const actor = authenticated(req),
+      { m } = params.parse(req.params);
+    return transaction(
+      pools.pool,
+      async (db) => {
+        await merchantGrant(db, actor, m);
+        const a = (await db.query('SELECT * FROM subscription_alert($1)', [m])).rows[0];
+        return {
+          alert: a?.stage
+            ? { stage: a.stage, endsAt: a.ends_at, payBy: a.pay_by, inReview: a.in_review }
+            : null,
+        };
+      },
+      actor,
+    );
+  });
+
   app.get('/api/v1/merchants/:m/plan', async (req) => {
     const actor = authenticated(req),
       { m } = params.parse(req.params);

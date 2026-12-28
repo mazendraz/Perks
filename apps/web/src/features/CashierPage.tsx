@@ -14,6 +14,7 @@ import { holdUpdates } from '../update-gate.js';
 import { CounterCodes } from './CounterCodes.js';
 import { PushOffNotice } from './PushToggle.js';
 import { MenuOrders } from './MenuOrders.js';
+import { SubscriptionAlert } from './SubscriptionAlert.js';
 import type { MyShift } from '../../../../packages/contracts/src/commands.js';
 interface Recent {
   id: string;
@@ -144,6 +145,7 @@ export function CashierPage({ grant, lang }: { grant: Grant; lang: Language }) {
       }
       style={{ '--brand': grant.primary_color } as CSSProperties}
     >
+      <SubscriptionAlert grant={grant} lang={lang} />
       <div className="page-heading cashier-heading">
         <div>
           <span className="eyebrow">{grant.name}</span>

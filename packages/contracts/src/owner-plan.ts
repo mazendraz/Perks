@@ -111,3 +111,20 @@ export interface WalletMessagePreview {
 export function fillWalletMessage(body: string, name: string, business: string) {
   return body.replaceAll('{name}', name || '').replaceAll('{business}', business);
 }
+
+/** What everyone who works in the shop is told about its subscription: no plan, no price. */
+export interface SubscriptionAlertState {
+  stage:
+    | 'trial_ending'
+    | 'period_ending'
+    | 'period_ended'
+    | 'trial_ended'
+    | 'stopped'
+    | 'grace'
+    | 'cancelled';
+  endsAt: string | null;
+  /** The last day the shop keeps running unpaid. */
+  payBy: string | null;
+  /** A transfer was sent and is being checked. */
+  inReview: boolean;
+}

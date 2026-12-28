@@ -1610,6 +1610,65 @@ button[aria-busy='true']::after {
   justify-content: space-between;
   gap: 8px;
 }
+/* The subscription is ending or over: the first and loudest thing on the page. */
+.subscription-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 16px;
+  margin-block-end: 20px;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: #ffe2a3;
+  color: #4a2d00;
+}
+.subscription-alert.stopped {
+  background: #b3261e;
+  color: #fff;
+}
+.subscription-alert > div {
+  flex: 1 1 200px;
+}
+.subscription-alert h2 {
+  margin: 0;
+  color: inherit;
+  font-size: 20px;
+  line-height: 1.5;
+}
+.subscription-alert p {
+  margin: 4px 0 0;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.subscription-alert-mark {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #4a2d00;
+  color: #ffe2a3;
+  font:
+    800 24px/44px 'Manrope',
+    sans-serif;
+  text-align: center;
+}
+.subscription-alert.stopped .subscription-alert-mark {
+  background: #fff;
+  color: #b3261e;
+}
+.subscription-alert.stopped .primary {
+  background: #fff;
+  color: #8a1c12;
+}
+@media (max-width: 560px) {
+  .subscription-alert {
+    padding: 16px;
+  }
+  .subscription-alert .primary {
+    width: 100%;
+  }
+}
 .my-plan .plan-banners {
   margin: 0;
 }

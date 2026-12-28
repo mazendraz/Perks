@@ -8,7 +8,8 @@ import { Select } from '../controls/Select.js';
 import { PasswordField } from '../controls/PasswordField.js';
 import { CustomerOutreach } from './CustomerOutreach.js';
 import { Subscriptions } from './Subscriptions.js';
-import { MyPlan, PlanBanners, type PlanState } from './MyPlan.js';
+import { MyPlan, type PlanState } from './MyPlan.js';
+import { SubscriptionAlert } from './SubscriptionAlert.js';
 import { WalletMessages } from './WalletMessages.js';
 import { LimitSheet } from './LimitSheet.js';
 import { InstallAppButton } from './InstallCard.js';
@@ -656,6 +657,12 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
   const section = sections.find((s) => s.tabs.includes(tab)) || sections[0]!;
   return (
     <div style={{ '--brand': merchant?.primary_color || grant.primary_color } as CSSProperties}>
+      <SubscriptionAlert
+        grant={grant}
+        lang={lang}
+        refresh={tab}
+        onPay={!owner || tab === 'subscription' ? undefined : () => setTab('subscription')}
+      />
       <div className="page-heading">
         <div>
           <span className="eyebrow">{ar ? 'لوحة المحل' : 'Business dashboard'}</span>
@@ -672,15 +679,6 @@ export function MerchantPage({ grant, lang }: { grant: Grant; lang: Language }) 
           </a>
         )}
       </div>
-      {planState && (
-        <PlanBanners
-          state={planState}
-          lang={lang}
-          kind="billing"
-          merchantId={grant.merchant_id}
-          onOpen={!owner || tab === 'subscription' ? undefined : () => setTab('subscription')}
-        />
-      )}
       <nav
         className={'owner-sections' + (sections.length === 6 ? ' six' : '')}
         data-guide="owner-sections"

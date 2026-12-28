@@ -47,7 +47,7 @@ function TemplatePreview({
     <span className="me-template-preview" aria-hidden="true">
       <span className="me-template-screen" data-screen inert>
         <MenuView
-          menu={{ ...shown, layout: style, look: { ...menu.look, start: 'browse' } }}
+          menu={{ ...shown, layout: style }}
           lang={lang}
           brand={brand}
           imageUrl={imageUrl}

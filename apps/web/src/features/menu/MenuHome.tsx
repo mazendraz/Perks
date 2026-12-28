@@ -13,20 +13,25 @@ import {
   AddButton,
   categoryIcon,
   countText,
+  pictured,
   Price,
   ProductImage,
   type ImageUrl,
 } from './menu-bits.js';
 import { OfferCarousel, ShopMark } from './MenuParts.js';
+import { Feature } from './MenuStyles.js';
+import { homeDesigns, type MenuStyle } from './menu-theme.js';
 
 type Category = MerchantMenu['categories'][number];
 
 /**
  * The menu's first page: the shop at the top, then the owner's sections in the owner's order
  * (offers, best sellers, the sections of the menu, the loyalty card). Empty ones never show.
+ * Each template draws it its own way (homeDesigns, and "The first page" in menu-styles.css).
  */
 export function MenuHome({
   menu,
+  style,
   brand,
   logoUrl,
   lang,
@@ -40,11 +45,14 @@ export function MenuHome({
   intro,
   actions,
   search,
+  finding,
   open,
   quick,
   goCategory,
+  browse,
 }: {
   menu: MerchantMenu;
+  style: MenuStyle;
   brand: MenuBrand;
   logoUrl: string | null;
   lang: Language;
@@ -57,18 +65,144 @@ export function MenuHome({
   heroImage: string | null;
   intro: ReactNode;
   actions: ReactNode;
-  /** The search field, when the customer opened it. */
+  /** The search field and what it found, when the customer opened it. */
   search: ReactNode;
+  /** Something is typed in the search: its results take the page. */
+  finding: boolean;
   open: (item: MenuItem) => void;
   quick?: (item: MenuItem) => void;
   goCategory: (id: string) => void;
+  /** Into the template, on no section in particular. */
+  browse: () => void;
 }) {
   const ar = lang === 'ar';
   const look = menu.look ?? {};
+  const design = homeDesigns[style];
   const hero = look.hero === 'image' && !heroImage ? 'tall' : (look.hero ?? 'tall');
   const categories = menu.categories.filter((category) => category.items.length);
   const logoSize = { small: 24, medium: 32, large: 44 }[look.logo ?? 'medium'];
-  const cover = (category: Category) => category.items.find((item) => item.cutout || item.image);
+  const pictures = look.categories ?? design.pictures;
+  const cover = (category: Category) => category.items.find(pictured);
+  const name = (item: MenuItem) => menuText(item.name, lang);
+  const parts = homeSections(menu).filter((entry) => entry.on);
+
+  const categoryPicture = (category: Category) => {
+    const picture = pictures === 'photos' ? cover(category) : undefined;
+    return picture ? (
+      <ProductImage item={picture} imageUrl={imageUrl} fit={fit} className="mv-frame" />
+    ) : pictures === 'text' ? null : (
+      <span className="mv-category-icon" aria-hidden="true">
+        <MenuIcon name={categoryIcon(category)} size={28} />
+      </span>
+    );
+  };
+  const sectionList = categories.length > 0 && (
+    <ul className={`mv-sections as-${design.sections} show-${pictures}`}>
+      {categories.map((category) => (
+        <li key={category.id}>
+          <button type="button" onClick={() => goCategory(category.id)}>
+            {categoryPicture(category)}
+            <span className="mv-section-copy">
+              <strong dir="auto">{menuText(category.name, lang)}</strong>
+              <small>{countText(category.items.length, lang)}</small>
+            </span>
+            <span className="mv-section-go mv-flip" aria-hidden="true">
+              <MenuIcon name="arrow" size={18} />
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+
+  /** A best seller as a picture with its name and price under it; the layout is the template's. */
+  const bestCard = (item: MenuItem) => (
+    <li key={item.id} className="mv-best-card">
+      <button type="button" className="mv-best-open" onClick={() => open(item)}>
+        <ProductImage
+          item={item}
+          imageUrl={imageUrl}
+          fit={fit}
+          large={design.best === 'spin' || design.best === 'poster'}
+          label={name(item)}
+          className="mv-frame"
+        />
+        <span className="mv-best-copy">
+          <strong dir="auto">{name(item)}</strong>
+          <Price item={item} lang={lang} />
+        </span>
+      </button>
+      <AddButton item={item} lang={lang} quick={quick} />
+    </li>
+  );
+  const bestTitle = <h2 id="mv-best">{ar ? 'الأكتر طلبًا' : 'Best sellers'}</h2>;
+  const bestBody = () => {
+    if (design.best === 'feature')
+      return (
+        <>
+          <Feature
+            item={best[0]!}
+            lang={lang}
+            imageUrl={imageUrl}
+            fit={fit}
+            open={open}
+            quick={quick}
+          />
+          {best.length > 1 && (
+            <>
+              {bestTitle}
+              <ul className="mv-best-row as-row">{best.slice(1).map(bestCard)}</ul>
+            </>
+          )}
+        </>
+      );
+    if (design.best === 'lines')
+      return (
+        <>
+          {bestTitle}
+          <ul className="mv-best-lines">
+            {best.map((item) => (
+              <li key={item.id}>
+                <button type="button" onClick={() => open(item)}>
+                  <strong dir="auto">{name(item)}</strong>
+                  <i className="mv-leader" aria-hidden="true" />
+                  <Price item={item} lang={lang} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      );
+    if (design.best === 'deck')
+      return (
+        <>
+          {bestTitle}
+          <button type="button" className="mv-deck" onClick={browse}>
+            <span className="mv-deck-cards" aria-hidden="true">
+              {best.slice(0, 3).map((item) => (
+                <ProductImage
+                  key={item.id}
+                  item={item}
+                  imageUrl={imageUrl}
+                  fit={fit}
+                  label={name(item)}
+                  className="mv-frame"
+                />
+              ))}
+            </span>
+            <span className="mv-main-button">
+              {ar ? 'قلّب في الأصناف' : 'Swipe through the menu'}
+            </span>
+          </button>
+        </>
+      );
+    return (
+      <>
+        {bestTitle}
+        <ul className={'mv-best-row as-' + design.best}>{best.map(bestCard)}</ul>
+      </>
+    );
+  };
   const sections: Record<string, ReactNode> = {
     offers: offers.length > 0 && (
       <OfferCarousel
@@ -82,57 +216,40 @@ export function MenuHome({
       />
     ),
     best: best.length > 0 && (
-      <section className="mv-home-section" aria-labelledby="mv-best">
-        <h2 id="mv-best">{ar ? 'الأكتر طلبًا' : 'Best sellers'}</h2>
-        <ul className="mv-best-row">
-          {best.map((item) => (
-            <li key={item.id} className="mv-best-card">
-              <button type="button" className="mv-best-open" onClick={() => open(item)}>
-                <ProductImage item={item} imageUrl={imageUrl} fit={fit} className="mv-frame" />
-                <strong dir="auto">{menuText(item.name, lang)}</strong>
-                <Price item={item} lang={lang} />
-              </button>
-              <AddButton item={item} lang={lang} quick={quick} />
-            </li>
-          ))}
-        </ul>
+      <section className="mv-home-section" aria-label={ar ? 'الأكتر طلبًا' : 'Best sellers'}>
+        {bestBody()}
       </section>
     ),
-    categories: categories.length > 0 && (
+    categories: sectionList && (
       <section className="mv-home-section" aria-labelledby="mv-sections">
-        <h2 id="mv-sections">{ar ? 'المنيو' : 'The menu'}</h2>
-        <ul className={'mv-category-grid show-' + (look.categories ?? 'icons')}>
-          {categories.map((category) => {
-            const picture = cover(category);
-            return (
-              <li key={category.id}>
-                <button type="button" onClick={() => goCategory(category.id)}>
-                  {look.categories === 'photos' && picture ? (
-                    <ProductImage
-                      item={picture}
-                      imageUrl={imageUrl}
-                      fit={fit}
-                      className="mv-frame"
-                    />
-                  ) : look.categories === 'text' ? null : (
-                    <span className="mv-category-icon" aria-hidden="true">
-                      <MenuIcon name={categoryIcon(category)} size={30} />
-                    </span>
-                  )}
-                  <strong dir="auto">{menuText(category.name, lang)}</strong>
-                  <small>{countText(category.items.length, lang)}</small>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <h2 id="mv-sections">
+          {style === 'build'
+            ? ar
+              ? 'تحب تبدأ بإيه؟'
+              : 'What would you like?'
+            : ar
+              ? 'المنيو'
+              : 'The menu'}
+        </h2>
+        {sectionList}
       </section>
     ),
     loyalty,
   };
+  const shown = parts.filter((entry) => sections[entry.kind]);
+  // The rail stands beside the rest of the page, not between its parts.
+  const rail =
+    design.sections === 'rail' && shown.some((entry) => entry.kind === 'categories') && sectionList;
+  const flow = shown.filter((entry) => !(rail && entry.kind === 'categories'));
+  // The colored top reaches behind the first picture in the templates led by one.
+  const reaches =
+    hero === 'tall' &&
+    !search &&
+    (flow[0]?.kind === 'offers' || flow[0]?.kind === 'best') &&
+    ['feature', 'spin', 'deck'].includes(design.best);
   return (
     <div className="mv-home">
-      <header className={'mv-hero hero-' + hero}>
+      <header className={'mv-hero hero-' + hero + (reaches ? ' reaches' : '')}>
         {hero === 'image' && heroImage && (
           <>
             <img className="mv-hero-photo" src={imageUrl(heroImage)} alt="" />
@@ -146,25 +263,32 @@ export function MenuHome({
           <ShopMark brand={brand} logoUrl={logoUrl} size={logoSize} />
         </h1>
         {intro}
-        {categories.length > 1 && (
-          <nav className="mv-hero-chips" aria-label={ar ? 'أقسام المنيو' : 'Menu sections'}>
-            {categories.map((category) => (
-              <button key={category.id} type="button" onClick={() => goCategory(category.id)}>
-                <MenuIcon name={categoryIcon(category)} size={18} />
-                <bdi>{menuText(category.name, lang)}</bdi>
-              </button>
-            ))}
-          </nav>
-        )}
       </header>
       {search}
-      {homeSections(menu)
-        .filter((entry) => entry.on && sections[entry.kind])
-        .map((entry) => (
-          <div key={entry.kind} className={'mv-home-part part-' + entry.kind}>
-            {sections[entry.kind]}
+      {!finding && (
+        <div className={'mv-home-flow' + (rail ? ' with-rail' : '')}>
+          {rail && (
+            <nav className="mv-home-rail" aria-label={ar ? 'أقسام المنيو' : 'Menu sections'}>
+              {rail}
+            </nav>
+          )}
+          <div className="mv-home-parts">
+            {flow.map((entry) => (
+              <div key={entry.kind} className={'mv-home-part part-' + entry.kind}>
+                {sections[entry.kind]}
+              </div>
+            ))}
+            {/* Nothing to lead with: the way into the menu is still one tap. */}
+            {!shown.some((entry) => entry.kind === 'categories') && design.best !== 'deck' && (
+              <div className="mv-home-part part-browse">
+                <button type="button" className="mv-main-button" onClick={browse}>
+                  {ar ? 'شوف المنيو كله' : 'See the whole menu'}
+                </button>
+              </div>
+            )}
           </div>
-        ))}
+        </div>
+      )}
     </div>
   );
 }

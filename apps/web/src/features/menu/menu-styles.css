@@ -12,9 +12,6 @@
 }
 
 /* ---- 02 Price List: a printed café menu ---- */
-.style-price {
-  --m-ratio: 4 / 3;
-}
 .style-price .mv-top {
   min-height: 92px;
 }
@@ -46,29 +43,56 @@
   --to: left;
 }
 .mv-print-item {
-  padding-block: 10px;
+  position: relative;
+  padding-block: 14px;
+}
+/* The picture stands beside the whole entry: name, note and marks share one edge. */
+.mv-print-item.with-photo {
+  --beside: 66px;
+  min-height: 82px;
 }
 .mv-print-item + .mv-print-item {
-  border-block-start: 1px dashed var(--m-line);
+  border-block-start: 1px solid var(--m-line);
 }
 .menu-view .mv-print-line {
   display: flex;
   align-items: baseline;
   gap: 8px;
   width: 100%;
-  min-height: 34px;
+  padding-inline-start: var(--beside, 0);
+}
+#root .mv-print-line {
+  min-height: 32px;
+}
+/* The whole entry opens, not only its first line. */
+.mv-print-line::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline: -10px;
+}
+.mv-print-item.open .mv-print-line::before {
+  inset-block-end: auto;
+  height: 60px;
 }
 .mv-print-line strong {
   font-family: var(--m-font-heading);
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 600;
+  line-height: 1.3;
 }
 .mv-print-line .mv-print-thumb {
-  flex: none;
-  align-self: center;
-  width: 44px;
-  height: 44px;
+  position: absolute;
+  inset-block-start: 14px;
+  inset-inline-start: 0;
+  width: 54px;
+  height: 54px;
   aspect-ratio: 1;
+  border-radius: var(--m-r-sm);
+}
+.mv-print-line .mv-print-thumb[data-kind='cut'] .mv-shot-img {
+  padding: 5px;
+  filter: none;
 }
 .mv-print-line > svg {
   flex: none;
@@ -79,22 +103,26 @@
 .mv-print-line[aria-expanded='true'] > svg {
   transform: rotate(180deg);
 }
+.mv-print-item > :is(.mv-print-note, .mv-marks) {
+  padding-inline: var(--beside, 0) 26px;
+}
+.mv-print-item > .mv-marks {
+  margin-block-start: 2px;
+}
 .mv-leader {
   flex: 1;
-  min-width: 18px;
+  min-width: 10px;
   border-bottom: 1.5px dotted var(--m-muted);
-  transform: translateY(-5px);
-  opacity: 0.6;
+  transform: translateY(-4px);
+  opacity: 0.45;
 }
 .mv-print-line .mv-price {
-  font-family: var(--m-font-heading);
-  font-size: 18px;
+  font-size: 15.5px;
 }
 .mv-print-note {
   color: var(--m-muted);
-  font-size: 14.5px;
-  font-style: italic;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.55;
 }
 .mv-print-more {
   display: grid;
@@ -116,6 +144,10 @@
 }
 .mv-print-more .mv-frame {
   width: 100%;
+  aspect-ratio: 16 / 10;
+}
+.mv-print-more .mv-outline-button {
+  position: relative;
 }
 .mv-print-more p {
   color: var(--m-muted);
@@ -168,8 +200,8 @@
   padding: 18px 20px 20px;
 }
 .mv-kicker {
-  color: var(--m-accent-ink);
-  font-size: 12.5px;
+  color: var(--m-muted);
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -650,14 +682,14 @@
   z-index: 2;
   padding-block: 10px 4px;
 }
-.menu-view .mv-story-chips button {
+.menu-view .mv-story .mv-story-chips button {
   min-height: 36px;
   border-color: rgb(255 255 255 / 0.25);
   background: rgb(255 255 255 / 0.1);
   color: #fff;
   font-size: 14px;
 }
-.menu-view .mv-story-chips button[aria-pressed='true'] {
+.menu-view .mv-story .mv-story-chips button[aria-pressed='true'] {
   border-color: #fff;
   background: #fff;
   color: var(--m-cover);
@@ -665,6 +697,7 @@
 .mv-story-stage {
   position: relative;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   min-height: 0;
   padding: 10px 22px;
@@ -697,6 +730,7 @@
   object-fit: cover;
 }
 .mv-story-product {
+  aspect-ratio: auto;
   height: 100%;
   width: 100%;
   background: none;
@@ -933,6 +967,7 @@
 }
 .mv-cards {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .mv-card {
@@ -951,7 +986,7 @@
 }
 .mv-card .mv-frame {
   flex: none;
-  width: 96px;
+  width: 88px;
   aspect-ratio: 1;
   border-radius: var(--m-r-md);
 }
@@ -961,8 +996,16 @@
 .mv-card-copy {
   display: grid;
   gap: 2px;
+  flex: 1;
   min-width: 0;
-  padding-inline-end: 40px;
+}
+/* The button keeps its corner: the name has the whole line, the price stops before the button. */
+:is(.mv-card-copy, .as-cards .mv-best-copy) > :is(.mv-price, .mv-marks) {
+  padding-inline-end: 50px;
+  white-space: normal;
+}
+:is(.mv-card-copy, .as-cards .mv-best-copy) .mv-price bdi {
+  white-space: nowrap;
 }
 .mv-card.text-only .mv-card-copy {
   padding-inline-start: 6px;
@@ -1181,7 +1224,7 @@
 .mv-swipe-copy .mv-price {
   font-size: 18px;
 }
-.mv-swipe-copy small {
+.mv-swipe-copy > small {
   display: -webkit-box;
   overflow: hidden;
   color: var(--m-muted);
@@ -1278,4 +1321,733 @@
 }
 .mv-dialog .mv-rows {
   margin: 8px 0 0 !important;
+}
+
+/*
+ * ---- The first page ----
+ * MenuHome's markup, drawn each template's own way: a customer who opens the menu sees the
+ * template before choosing a section. Colors are the shop's; only shapes and layout differ here.
+ */
+.mv-home-parts {
+  min-width: 0;
+}
+.part-browse {
+  padding: 12px var(--m-pad) 28px;
+}
+.mv-home-part:last-child {
+  padding-block-end: 36px;
+}
+
+/* The sections, shared bones: picture, name and count, an arrow where the layout has room. */
+.menu-view .mv-sections button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: 100%;
+  text-align: start;
+}
+.mv-section-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.mv-section-copy strong {
+  overflow-wrap: anywhere;
+  font: 600 17px/1.35 var(--m-font-heading);
+}
+.mv-section-copy small {
+  color: var(--m-muted);
+  font-size: 13px;
+}
+.mv-section-go {
+  flex: none;
+  color: var(--m-muted);
+}
+.mv-sections:is(.as-tiles, .as-circles, .as-strip, .as-steps, .as-rail) .mv-section-go {
+  display: none;
+}
+
+/* Tiles: two columns led by a photo (Photo Menu). */
+.mv-sections.as-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--m-gap);
+  padding-inline: var(--m-pad);
+}
+.menu-view .mv-sections.as-tiles button {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--m-line);
+  border-radius: var(--m-r-lg);
+  background: var(--m-card);
+}
+.as-tiles .mv-frame {
+  aspect-ratio: 4 / 3;
+  border-radius: 0;
+}
+.as-tiles .mv-frame::after {
+  display: none;
+}
+.as-tiles .mv-category-icon {
+  margin: 14px 14px 0;
+}
+.as-tiles .mv-section-copy {
+  flex: none;
+  padding: 10px 14px 12px;
+}
+/* An odd last one takes the row as a row: its picture at the side, no empty half. */
+.as-tiles li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.menu-view .as-tiles li:last-child:nth-child(odd) button {
+  flex-direction: row;
+  align-items: center;
+}
+.as-tiles li:last-child:nth-child(odd) .mv-frame {
+  flex: 0 0 calc(50% - var(--m-gap) / 2);
+}
+.as-tiles li:last-child:nth-child(odd) .mv-category-icon {
+  margin-block: 14px;
+  margin-inline-end: 0;
+}
+
+/* Steps: large quiet choices (Build Your Drink). */
+.mv-sections.as-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--m-gap);
+  padding-inline: var(--m-pad);
+}
+.menu-view .mv-sections.as-steps button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-height: 148px;
+  padding: 18px 12px;
+  border: 1.5px solid var(--m-line);
+  border-radius: var(--m-r-lg);
+  background: var(--m-card);
+  text-align: center;
+}
+.as-steps .mv-section-copy {
+  flex: none;
+}
+.as-steps .mv-category-icon {
+  width: 60px;
+  height: 60px;
+}
+.as-steps .mv-frame {
+  width: 84px;
+  aspect-ratio: 1;
+}
+.as-steps li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.menu-view .as-steps li:last-child:nth-child(odd) button {
+  flex-direction: row;
+  justify-content: center;
+  min-height: 92px;
+  text-align: start;
+}
+
+/* Circles in a row (House Picks, Stories, Explore). */
+.mv-sections.as-circles {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 4px var(--m-pad) 6px;
+  scrollbar-width: none;
+}
+.as-circles::-webkit-scrollbar,
+.as-strip::-webkit-scrollbar {
+  display: none;
+}
+.as-circles li {
+  flex: 0 0 84px;
+}
+.menu-view .mv-sections.as-circles button {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: center;
+}
+.as-circles :is(.mv-frame, .mv-category-icon) {
+  flex: none;
+  box-sizing: border-box;
+  width: 80px;
+  height: 80px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.as-circles .mv-frame[data-kind='cut'] .mv-shot-img {
+  padding: 12%;
+  filter: none;
+}
+.as-circles .mv-section-copy {
+  flex: none;
+}
+.as-circles .mv-section-copy strong {
+  font: 600 14.5px/1.35 var(--m-font-body);
+}
+.as-circles .mv-section-copy small {
+  font-size: 12px;
+}
+
+/* A strip of wide cards (Carousel, Swipe & Pick). */
+.mv-sections.as-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 2px var(--m-pad) 6px;
+  scroll-padding-inline: var(--m-pad);
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.as-strip li {
+  flex: none;
+  max-width: 78%;
+  scroll-snap-align: start;
+}
+.menu-view .mv-sections.as-strip button {
+  gap: 12px;
+  min-height: 72px;
+  padding: 8px;
+  padding-inline-end: 22px;
+  border: 1px solid var(--m-line);
+  border-radius: 999px;
+  background: var(--m-card);
+}
+.as-strip.show-text button {
+  padding-inline-start: 22px !important;
+}
+.as-strip :is(.mv-frame, .mv-category-icon) {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.as-strip .mv-frame[data-kind='cut'] .mv-shot-img {
+  padding: 10%;
+  filter: none;
+}
+
+/* Stacked rows (Sections). */
+.mv-sections.as-folds {
+  display: grid;
+  gap: 10px;
+  padding-inline: var(--m-pad);
+}
+.menu-view .mv-sections.as-folds button {
+  min-height: 92px;
+  padding: 10px;
+  padding-inline-end: 18px;
+  border: 1px solid var(--m-line);
+  border-radius: var(--m-r-lg);
+  background: var(--m-card);
+}
+.as-folds :is(.mv-frame, .mv-category-icon) {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  aspect-ratio: 1;
+  border-radius: var(--m-r-md);
+}
+.as-folds.show-text button {
+  padding-inline-start: 18px !important;
+}
+.as-folds .mv-section-copy strong {
+  font-size: 19px;
+}
+
+/* A printed index (Price List). */
+.mv-sections.as-index {
+  padding-inline: 22px;
+}
+.as-index li + li {
+  border-block-start: 1px solid var(--m-line);
+}
+.menu-view .mv-sections.as-index button {
+  min-height: 60px;
+}
+.as-index .mv-section-copy {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+}
+.as-index .mv-section-copy strong {
+  font-size: 21px;
+}
+.as-index :is(.mv-frame, .mv-category-icon) {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-block: 8px;
+  aspect-ratio: 1;
+}
+
+/* The rail beside the page (Sidebar), as inside the template. */
+.mv-home-flow.with-rail {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  align-items: start;
+  padding-block-start: 12px;
+}
+.mv-home-rail {
+  position: sticky;
+  top: 0;
+  max-height: 100dvh;
+  overflow-y: auto;
+  border-start-end-radius: var(--m-r-lg);
+  border-end-end-radius: var(--m-r-lg);
+  background: var(--m-band);
+  color: var(--m-on-band);
+  scrollbar-width: none;
+}
+.mv-sections.as-rail {
+  display: grid;
+  gap: 4px;
+  padding: 10px 8px;
+}
+.menu-view .mv-sections.as-rail button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 76px;
+  padding: 8px 2px;
+  border-radius: var(--m-r-md);
+  text-align: center;
+}
+.as-rail .mv-category-icon {
+  width: auto;
+  height: auto;
+  background: none;
+  color: inherit;
+}
+.as-rail .mv-frame {
+  flex: none;
+  width: 48px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.as-rail .mv-section-copy {
+  flex: none;
+  width: 100%;
+}
+.as-rail .mv-section-copy strong {
+  font: 600 12.5px/1.3 var(--m-font-body);
+}
+.as-rail .mv-section-copy small {
+  display: none;
+}
+
+/* The best sellers. A grid of even frames (Photo Menu). */
+.mv-best-row.as-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(var(--m-gap) + 6px) var(--m-gap);
+  overflow: visible;
+}
+.as-grid .mv-best-card:nth-child(n + 7) {
+  display: none;
+}
+.as-grid .mv-best-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.as-grid .mv-best-card:last-child:nth-child(odd) .mv-frame {
+  aspect-ratio: 16 / 9;
+}
+.menu-view .as-grid .mv-best-card:last-child:nth-child(odd) > .mv-plus {
+  --frame-height: 56.25cqi;
+}
+
+/* Lines with their prices (Price List). */
+.mv-best-lines {
+  padding-inline: 22px !important;
+}
+.menu-view .mv-best-lines button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  padding-block: 8px;
+}
+.mv-best-lines strong {
+  font: 600 19px/1.35 var(--m-font-heading);
+}
+
+/* Large pictures, one in front and the next showing (Carousel). */
+.mv-best-row.as-spin {
+  padding-inline: 14% !important;
+  scroll-padding-inline: 14%;
+}
+.as-spin .mv-best-card {
+  flex-basis: 100%;
+  scroll-snap-align: center;
+}
+.as-spin .mv-frame {
+  aspect-ratio: 4 / 5;
+  border-radius: calc(var(--m-r-lg) + 6px);
+  background: var(--m-raised);
+  box-shadow: var(--m-shadow);
+}
+.as-spin .mv-best-copy {
+  gap: 2px;
+  padding-block-start: 8px;
+  text-align: center;
+}
+.as-spin .mv-best-copy strong {
+  font: 600 22px/1.3 var(--m-font-heading);
+}
+.as-spin .mv-best-copy .mv-price {
+  font-size: 17px;
+}
+.menu-view .as-spin .mv-best-card > .mv-plus {
+  --frame-height: 125cqi;
+  inset-inline-end: 12px;
+}
+
+/* Wide pictures on a shelf (Explore). */
+.as-shelf .mv-best-card {
+  flex-basis: 66%;
+}
+.as-shelf .mv-frame {
+  aspect-ratio: 5 / 4;
+}
+.menu-view .as-shelf .mv-best-card > .mv-plus {
+  --frame-height: 80cqi;
+}
+.as-shelf .mv-best-copy strong {
+  font-size: 16.5px;
+}
+
+/* Rows with a picture at the side (Sidebar). */
+.mv-best-row.as-cards {
+  display: grid;
+  gap: 10px;
+  overflow: visible;
+  padding-inline: 12px !important;
+}
+.as-cards .mv-best-card {
+  border: 1px solid var(--m-line);
+  border-radius: var(--m-r-lg);
+  background: var(--m-card);
+}
+.menu-view .as-cards .mv-best-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 104px;
+  padding: 10px;
+}
+.as-cards .mv-frame {
+  flex: none;
+  width: 88px;
+  aspect-ratio: 1;
+}
+.as-cards .mv-frame .mv-shot-none.named span {
+  display: none;
+}
+.as-cards .mv-best-copy {
+  flex: 1;
+  gap: 4px;
+}
+.menu-view .as-cards .mv-best-card > .mv-plus {
+  inset-block: auto 10px;
+  background: var(--m-band);
+  color: var(--m-on-band);
+  box-shadow: none;
+}
+
+/* Posters: the name on the picture (Stories). */
+.as-poster .mv-best-card {
+  flex-basis: 64%;
+}
+.as-poster .mv-best-card:only-child {
+  flex-basis: 100%;
+}
+.as-poster .mv-frame {
+  aspect-ratio: 9 / 14;
+  border-radius: calc(var(--m-r-lg) + 4px);
+}
+.as-poster .mv-frame:is([data-kind='cut'], [data-kind='studio']) .mv-shot-img {
+  padding: 8% 8% 34%;
+}
+.as-poster .mv-best-copy {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 0;
+  gap: 2px;
+  padding: 64px 16px 16px;
+  padding-inline-end: 64px;
+  border-radius: 0 0 calc(var(--m-r-lg) + 4px) calc(var(--m-r-lg) + 4px);
+  background: linear-gradient(transparent, rgb(10 9 8 / 0.82) 62%);
+  color: #fff;
+}
+.as-poster .mv-best-copy strong {
+  font: 600 21px/1.35 var(--m-font-heading);
+  -webkit-line-clamp: 3;
+}
+.as-poster .mv-best-copy .mv-price {
+  color: #fff;
+}
+.menu-view .as-poster .mv-best-card > .mv-plus {
+  inset-block: auto 14px;
+  inset-inline-end: 14px;
+  background: #fffaf2;
+  color: #1d130e;
+}
+
+/* No pictures at all: small cards of name and price, not empty frames. */
+.mv-best-row:not(.as-cards, .as-poster):not(:has(img)) .mv-frame {
+  display: none;
+}
+.mv-best-row:not(.as-cards, .as-poster):not(:has(img)) .mv-best-card {
+  border: 1px solid var(--m-line);
+  border-radius: var(--m-r-lg);
+  background: var(--m-raised);
+}
+.menu-view .mv-best-row:not(.as-cards, .as-poster):not(:has(img)) .mv-best-open {
+  height: 100%;
+  min-height: 128px;
+  padding: 16px 16px 58px;
+}
+.menu-view .mv-best-row:not(.as-cards, .as-poster):not(:has(img)) .mv-best-copy strong {
+  display: -webkit-box;
+  font-size: 16.5px;
+}
+.menu-view .mv-best-row:not(.as-cards, .as-poster):not(:has(img)) .mv-best-card > .mv-plus {
+  inset-block: auto 10px;
+  background: var(--m-band);
+  color: var(--m-on-band);
+}
+.as-poster:not(:has(img)) .mv-frame {
+  aspect-ratio: 4 / 5;
+}
+.as-poster .mv-shot-none.named span {
+  display: none;
+}
+
+/* A fanned deck, waiting to be swiped (Swipe & Pick). */
+.menu-view .mv-deck {
+  display: grid;
+  justify-items: center;
+  gap: 26px;
+  width: 100%;
+  padding: 10px var(--m-pad) 8px;
+}
+.mv-deck-cards {
+  position: relative;
+  width: min(58%, 240px);
+  aspect-ratio: 3 / 4;
+}
+.mv-deck-cards .mv-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--m-r-lg) + 6px);
+  background: var(--m-raised);
+  box-shadow: var(--m-shadow);
+}
+.mv-deck-cards .mv-frame[data-kind='studio'] {
+  background: var(--shot-surface, var(--m-raised));
+}
+.mv-deck-cards .mv-frame:nth-child(1) {
+  z-index: 3;
+}
+.mv-deck-cards .mv-frame:nth-child(2) {
+  z-index: 2;
+  transform: rotate(9deg) translate(15%, 2%) scale(0.94);
+}
+.mv-deck-cards .mv-frame:nth-child(3) {
+  z-index: 1;
+  transform: rotate(-9deg) translate(-15%, 2%) scale(0.94);
+}
+.menu-view .mv-deck .mv-main-button {
+  max-width: 340px;
+}
+
+/* The top. A color that reaches behind the first picture. */
+.mv-hero.hero-tall.reaches {
+  margin-block-end: 0;
+  padding-block-end: 132px;
+}
+.reaches + .mv-home-flow {
+  position: relative;
+  z-index: 1;
+  margin-block-start: -120px;
+}
+.reaches + .mv-home-flow .mv-home-part:first-child .mv-home-section > h2:first-child {
+  color: var(--m-on-hero);
+}
+.style-picks .mv-hero.hero-tall .mv-hero-mark {
+  margin-block-end: 6px;
+}
+.at-home.style-picks .mv-feature {
+  margin-block-start: 0;
+}
+
+/* Carousel and Swipe & Pick speak from the middle. */
+.at-home:is(.style-carousel, .style-swipe) .mv-home-section > h2 {
+  text-align: center;
+}
+
+/* Price List: a printed cover, framed by a thin rule. */
+.at-home.style-price .mv-hero {
+  padding-block: 76px 30px;
+  border-radius: 0;
+}
+.at-home.style-price .mv-hero:is(.hero-tall, .hero-compact)::after {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border: 1px solid;
+  opacity: 0.28;
+  pointer-events: none;
+}
+.at-home.style-price .mv-hero-bar {
+  inset-block-start: 16px;
+  inset-inline: 18px;
+}
+.at-home.style-price .mv-home-section > h2 {
+  padding-block: 16px 10px;
+  font-size: 27px;
+  text-align: center;
+}
+
+/* Sections, Sidebar and Explore: one slim line, the shop first. */
+.at-home:is(.style-accordion, .style-sidebar, .style-explore) .mv-hero:not(.hero-image) {
+  justify-items: start;
+  padding: 12px var(--m-pad);
+  text-align: start;
+}
+.at-home:is(.style-accordion, .style-sidebar, .style-explore)
+  .mv-hero:not(.hero-image)
+  .mv-hero-bar {
+  inset-block: 0;
+  align-items: center;
+}
+.at-home:is(.style-accordion, .style-sidebar, .style-explore)
+  .mv-hero:not(.hero-image)
+  .mv-hero-mark {
+  align-items: center;
+  min-height: 56px;
+  max-width: calc(100% - 140px);
+  padding: 0;
+}
+.at-home:is(.style-accordion, .style-sidebar, .style-explore)
+  .mv-hero:not(.hero-image)
+  .mv-logo.square {
+  width: calc(var(--logo) * 1.1);
+  height: calc(var(--logo) * 1.1);
+}
+.at-home:is(.style-accordion, .style-sidebar, .style-explore) .mv-hero:not(.hero-image) .mv-intro {
+  padding: 0;
+  text-align: start;
+}
+.at-home:is(.style-accordion, .style-sidebar, .style-explore) .mv-hero:not(.hero-image) .mv-name {
+  font-size: 23px !important;
+  text-align: start;
+}
+.at-home:is(.style-accordion, .style-sidebar) .mv-hero.hero-tall {
+  margin: 0;
+  border-radius: 0;
+}
+.at-home.style-explore .mv-hero.hero-tall {
+  padding-block-end: 44px;
+}
+.at-home.style-explore .mv-hero.hero-tall .mv-hero-bar {
+  inset-block-end: 32px;
+}
+.at-home.style-explore .hero-tall + .mv-search {
+  position: relative;
+  z-index: 2;
+  margin-block-start: -34px;
+  box-shadow: var(--m-shadow);
+}
+
+/* Build Your Drink: a question, then the choices. */
+.at-home.style-build .part-categories h2 {
+  padding-block: 14px 16px;
+  font-size: 25px;
+  text-align: center;
+}
+
+/* Stories: one dark page, the pictures lit. Only the page: what opens over it stays light. */
+.at-home.style-stories {
+  background: var(--m-cover);
+}
+.style-stories .mv-home {
+  --m-surface: var(--m-cover);
+  --m-card: color-mix(in srgb, var(--m-cover), #fff 9%);
+  --m-raised: color-mix(in srgb, var(--m-cover), #fff 16%);
+  --m-tint: color-mix(in srgb, var(--m-cover), #fff 14%);
+  --m-text: #fff;
+  --m-ink: #fff;
+  --m-heading-ink: #fff;
+  --m-muted: rgb(255 255 255 / 0.74);
+  --m-price-ink: #fff;
+  --m-line: rgb(255 255 255 / 0.18);
+  --m-band: #fffaf2;
+  --m-on-band: #1d130e;
+  color: #fff;
+}
+.at-home.style-stories .mv-hero:not(.hero-image) {
+  margin: 0;
+  background: none;
+  color: #fff;
+}
+.at-home.style-stories .mv-hero.hero-compact .mv-logo:not(.square) {
+  padding: 8px 14px;
+  border-radius: var(--m-r-md);
+  background: #fffdf8;
+  mix-blend-mode: normal;
+}
+.style-stories .as-circles :is(.mv-frame, .mv-category-icon) {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+.style-stories .mv-sections.as-circles {
+  gap: 18px;
+  padding-block-start: 8px;
+}
+
+@container (min-width: 640px) {
+  .mv-best-row.as-grid,
+  .mv-sections:is(.as-tiles, .as-steps) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .as-grid .mv-best-card:last-child:nth-child(odd),
+  .mv-sections:is(.as-tiles, .as-steps) li:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  .as-grid .mv-best-card:last-child:nth-child(odd) .mv-frame {
+    aspect-ratio: var(--m-ratio);
+  }
+  .menu-view .as-grid .mv-best-card:last-child:nth-child(odd) > .mv-plus {
+    --frame-height: calc(100cqi / (var(--m-ratio)));
+  }
+  .menu-view .as-tiles li:last-child:nth-child(odd) button {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .as-tiles li:last-child:nth-child(odd) .mv-frame {
+    flex: none;
+  }
+  .menu-view .as-steps li:last-child:nth-child(odd) button {
+    flex-direction: column;
+    text-align: center;
+  }
+  .mv-best-row.as-spin {
+    padding-inline: 32% !important;
+  }
+  .as-shelf .mv-best-card,
+  .as-poster .mv-best-card {
+    flex-basis: 280px;
+  }
 }

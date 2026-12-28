@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { photoSurface } from '../../apps/web/src/features/menu/menu-image.js';
 import {
+  contrast,
+  homeDesigns,
   lookStyle,
   menuPresets,
-  withTemplate,
+  menuStyles,
+  menuThemeStyle,
 } from '../../apps/web/src/features/menu/menu-theme.js';
 import { sampleCategories, sampleKinds } from '../../apps/web/src/features/menu/menu-sample.js';
 import {
@@ -157,6 +160,8 @@ test('a photo on one even background is a studio shot; a photograph with a scene
   for (let at = 0; at < scene.length; at += 4)
     scene.set([(at * 37) % 255, (at * 11) % 255, (at * 5) % 255, 255], at);
   assert.equal(photoSurface(scene, size), null);
+  // A transparent logo has no background of its own; black must not be made up for it.
+  assert.equal(photoSurface(new Uint8ClampedArray(size * size * 4), size), null);
 });
 
 test('menus saved before the redesign still load, and new settings are checked', () => {
@@ -200,18 +205,38 @@ test('an empty look is no edit', () => {
   assert.equal(sameMenu(menu(), menu({ look: { notes: true } })), false);
 });
 
-test('a template just picked is what the menu opens on', () => {
-  const menu = {
-    layout: 'photo',
-    look: { start: 'home', hero: 'image', logo: 'large' },
-  } as unknown as MerchantMenu;
-  const next = withTemplate(menu, 'price');
-  assert.equal(next.layout, 'price');
-  assert.deepEqual(next.look, { start: 'browse', hero: 'image', logo: 'large' });
+test('every template draws the first page its own way', () => {
+  const drawn = menuStyles.map(
+    (style) => homeDesigns[style].best + '/' + homeDesigns[style].sections,
+  );
+  assert.equal(new Set(drawn).size, menuStyles.length, 'no two templates share a first page');
   assert.ok(
     menuPresets.every((preset) => !('start' in preset.look)),
     'a preset never changes what the menu opens on',
   );
+});
+
+test('a bright second color never spreads over the menu, and text stays readable', () => {
+  const shop = { primary: '#181b38', surface: '#f5f5f1', font: 'cairo' as const };
+  const vars = (accent: string) =>
+    menuThemeStyle({ ...shop, accent }, 'photo') as Record<string, string>;
+  // The surface behind products and icons is the same whatever the second color is.
+  assert.equal(vars('#cbff64')['--m-tint'], vars('#e2a85b')['--m-tint']);
+  for (const [primary, surface] of [
+    ['#181b38', '#f5f5f1'],
+    ['#e7d8c5', '#261812'],
+    ['#ffd400', '#ffffff'],
+    ['#c2255c', '#ffffff'],
+  ] as const) {
+    const look = menuThemeStyle({ primary, accent: '#cbff64', surface, font: 'cairo' }, 'stories');
+    const {
+      '--m-hero': hero,
+      '--m-on-hero': onHero,
+      '--m-cover': cover,
+    } = look as Record<string, string>;
+    assert.ok(contrast(hero!, onHero!) >= 4.5, `${primary} on ${surface}: the top`);
+    assert.ok(contrast(cover!, '#ffffff') >= 7, `${primary} on ${surface}: the dark cover`);
+  }
 });
 
 test('presets and layout settings', () => {

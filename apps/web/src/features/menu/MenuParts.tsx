@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
 import type {
   MenuBrand,
@@ -9,6 +9,7 @@ import type {
 import { formatPrice, menuText, nameLines, stampsText } from '../merchant-menu-format.js';
 import { MenuIcon, Ticket } from './menu-art.js';
 import type { ImageUrl } from './menu-bits.js';
+import { readSurface } from './menu-image.js';
 
 /* Pieces of the page shared by every template: offers, the loyalty card, the shop's mark. */
 
@@ -227,7 +228,10 @@ export function Loyalty({
   );
 }
 
-/** The shop's logo, or its name set in up to two lines. Each line keeps its own direction. */
+/**
+ * The shop's logo, or its name set in up to two lines. Each line keeps its own direction. A logo
+ * on its own solid background becomes one tile of that color; any other gets a light plate.
+ */
 export function ShopMark({
   brand,
   logoUrl,
@@ -237,9 +241,26 @@ export function ShopMark({
   logoUrl: string | null;
   size: number;
 }) {
+  const [shape, setShape] = useState<{ square: boolean; surface: string | null }>();
   if (logoUrl)
     return (
-      <img className="mv-logo" src={logoUrl} alt={brand.name} style={{ height: size * 1.6 }} />
+      <img
+        className={
+          'mv-logo' + (shape?.square ? ' square' : '') + (shape?.surface ? ' on-surface' : '')
+        }
+        src={logoUrl}
+        alt={brand.name}
+        style={
+          {
+            '--logo': size * 1.6 + 'px',
+            ...(shape?.surface && { '--logo-surface': shape.surface }),
+          } as CSSProperties
+        }
+        onLoad={({ currentTarget: image }) => {
+          const ratio = image.naturalWidth / Math.max(1, image.naturalHeight);
+          setShape({ square: ratio > 0.8 && ratio < 1.25, surface: readSurface(image) });
+        }}
+      />
     );
   const lines = nameLines(brand.name);
   const arabic = isArabic(brand.name);

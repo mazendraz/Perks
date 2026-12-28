@@ -95,7 +95,7 @@ async function run({ layout, viewport }: (typeof jobs)[number]) {
   // Down the page, back up, and the same one twice.
   for (const at of [1, 4, 2, 2, 0, 3]) {
     const name = names[at]!;
-    await page.locator('.mv-category-grid button', { hasText: name }).click();
+    await page.locator('.mv-sections button', { hasText: name }).click();
     await page.locator('.menu-view:not(.at-home)').waitFor();
     await page.waitForTimeout(450);
     // What stands under the middle of the screen, or what the template marks as open.

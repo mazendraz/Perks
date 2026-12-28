@@ -1,7 +1,7 @@
 /**
- * The template an owner picks is what customers see when they open the menu: picked in the real
- * editor, published, then opened as a customer. Every template is also opened on a phone and a
- * tablet, showing itself at the top with nothing wider than the screen. Needs no database: the
+ * The template an owner picks is what customers see when they open the menu, on the first page as
+ * much as inside: picked in the real editor, published, then opened as a customer. Every template
+ * is also opened on a phone and a tablet, both ways, with nothing wider than the screen. Needs no database: the
  * API is answered here. MENU_SHOTS=<folder> also saves a picture of each.
  */
 import assert from 'node:assert/strict';
@@ -132,7 +132,35 @@ const shoot = async (page: Page, name: string) => {
 /** Stories have no room for the menu's name; every other template prints it once. */
 const named = (style: string) => (style === 'stories' ? 0 : 1);
 
-/** The customer's page opens on this template, not on the first page every template shares. */
+/** The customer's page opens on this template's own first page, which leads into the template. */
+const homes = new Map<string, string>();
+async function opensHome(shopMenu: Shop, style: string, width: number, height: number) {
+  const page = await open(shopMenu, { width, height });
+  await page.goto(`${origin}/menu/${code}?lang=ar`);
+  await page.locator('.menu-view.at-home.style-' + style).waitFor();
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  assert.ok(wide <= 1, `${style} first page at ${width}: ${wide}px wider than the screen`);
+  assert.equal(await page.getByText('منيو رمضان', { exact: true }).count(), 1, style);
+  // What makes each first page itself: how it lays out the best sellers and the sections.
+  const drawn = await page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        '.mv-sections, .mv-best-row, .mv-best-lines, .mv-deck, .mv-feature',
+      ),
+    ]
+      .map((part) => part.className)
+      .join(' | '),
+  );
+  homes.set(style, drawn);
+  await shoot(page, `home-${style}-${width}`);
+  await page.locator('.mv-sections button').nth(1).click();
+  await page.locator('.mv-body').waitFor();
+  assert.equal(await page.locator('.at-home').count(), 0, style + ': a section opens the template');
+  await page.locator('.mv-home-button').click();
+  await page.locator('.at-home').waitFor();
+  await page.close();
+}
+/** Without a first page, the menu opens straight inside the template. */
 async function opensOn(shopMenu: Shop, style: string, width: number, height: number) {
   const page = await open(shopMenu, { width, height });
   await page.goto(`${origin}/menu/${code}?lang=ar`);
@@ -169,21 +197,17 @@ try {
     assert.notEqual(mine.live, before, 'the menu was published');
   };
 
-  // The shop as it is today is told why its template is hidden, and fixes it with one tap.
-  await editor.locator('.me-opens-home').scrollIntoViewIfNeeded();
-  await shoot(editor, 'editor-notice');
-  await editor.locator('.me-opens-home button').click();
-  await editor.locator('.me-opens-home').waitFor({ state: 'detached' });
-  await send();
-  await opensOn(mine, 'photo', 390, 844);
-
-  // Back on a first page by choice, then another template: that template opens first.
-  await editor.locator('input[name=menu-start]').first().check({ force: true });
-  await editor.locator('.me-opens-home').waitFor();
+  // A shop that opens on a first page picks another template: customers see it at once, there.
   await editor.locator('.me-style', { hasText: 'Price List' }).click();
-  await editor.locator('.me-opens-home').waitFor({ state: 'detached' });
+  await shoot(editor, 'editor');
   await send();
   assert.equal(mine.live.layout, 'price');
+  assert.equal(mine.live.look?.start, 'home', 'the owner’s choice of a first page is kept');
+  await opensHome(mine, 'price', 390, 844);
+
+  // The owner can still open straight on the template.
+  await editor.locator('input[name=menu-start]').nth(1).check({ force: true });
+  await send();
   await opensOn(mine, 'price', 390, 844);
   await editor.close();
   console.log('PASS the template picked in the editor is what customers open');
@@ -199,9 +223,17 @@ try {
       for (let job = jobs.shift(); job; job = jobs.shift()) {
         const menu = { ...starting(), layout: job.style, look: { start: 'browse' as const } };
         await opensOn({ draft: menu, live: menu, revision: 1 }, job.style, job.width, job.height);
+        const first = { ...menu, look: { start: 'home' as const } };
+        await opensHome(
+          { draft: first, live: first, revision: 1 },
+          job.style,
+          job.width,
+          job.height,
+        );
       }
     }),
   );
+  assert.equal(new Set(homes.values()).size, menuStyles.length, 'every first page is its own');
   console.log(`PASS all ${menuStyles.length} templates open on a phone and a tablet`);
 } finally {
   await browser.close();

@@ -39,6 +39,8 @@ import {
   useScreenHeight,
 } from './MenuParts.js';
 import type { MenuStyle } from './menu-theme.js';
+import './menu-fonts.css';
+import './menu-view.css';
 import './menu-styles.css';
 
 /*
@@ -291,6 +293,7 @@ function PriceBody({
                   key={item.id}
                   className={
                     'mv-print-item' +
+                    (pictured(item) ? ' with-photo' : '') +
                     (item.available ? '' : ' unavailable') +
                     (isOpen ? ' open' : '')
                   }
@@ -371,7 +374,7 @@ function PriceBody({
 }
 
 /* ---- 03 House Picks: one item featured, picks beside it, the rest in a list ---- */
-function Feature({
+export function Feature({
   item,
   lang,
   imageUrl,
@@ -1308,7 +1311,7 @@ function SidebarBody({
                         <Marks item={item} lang={lang} />
                       </span>
                     </button>
-                    <AddButton item={item} lang={lang} quick={quick} className="mv-plus solid" />
+                    <AddButton item={item} lang={lang} quick={quick} />
                   </li>
                 ))}
               </ul>

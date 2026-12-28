@@ -99,25 +99,26 @@ const modern = {
   heading: "'Menu Newsreader', 'Menu Plex', Georgia, serif",
   body: "'Menu Figtree', 'Menu Plex', system-ui, sans-serif",
 };
-/** The printed-menu styles: Arabic names in Amiri, a naskh drawn for books. */
-const editorial = {
-  heading: "'Menu Newsreader', 'Menu Amiri', Georgia, serif",
+/** The templates led by one large picture: Arabic names in El Messiri, drawn for headlines. */
+const display = {
+  heading: "'Menu Newsreader', 'Menu El Messiri', Georgia, serif",
   body: "'Menu Figtree', 'Menu Plex', system-ui, sans-serif",
 };
 /** Lettering drawn for each style; Arabic letters come from the second family. */
 const lettering: Record<MenuStyle, { heading: string; body: string }> = {
   photo: modern,
+  // The printed menu: Arabic names in Amiri, a naskh drawn for books. Small text stays in the sans.
   price: {
     heading: "'Menu Newsreader', 'Menu Amiri', Georgia, serif",
-    body: "'Menu Newsreader', 'Menu Amiri', Georgia, serif",
+    body: "'Menu Figtree', 'Menu Plex', system-ui, sans-serif",
   },
-  picks: editorial,
+  picks: display,
   carousel: modern,
   accordion: modern,
   build: modern,
-  stories: editorial,
+  stories: display,
   sidebar: modern,
-  explore: editorial,
+  explore: modern,
   swipe: modern,
 };
 
@@ -179,15 +180,24 @@ export function menuThemeStyle(
     '--m-ink': legibleOn(primary, darkPage ? card : surface, 6),
     '--m-band': band,
     '--m-on-band': readableOn(band),
-    '--m-cover': under(primary, 7),
+    // The colored top of the first page. On a dark page it is a lighter shade of the page itself:
+    // a pale shop color would glare there.
+    '--m-hero': darkPage ? mix(surface, '#ffffff', 0.08) : band,
+    '--m-on-hero': darkPage ? legibleOn(primary, mix(surface, '#ffffff', 0.08)) : readableOn(band),
+    // Under white text and a lit picture (Stories, the House Picks scene).
+    '--m-cover': under(darkPage ? surface : primary, 7),
     '--m-paper': paper,
     '--m-on-paper': legibleOn(primary, paper, 6),
-    '--m-blob-1': mix(primary, surface, darkPage ? 0.4 : 0.68),
+    '--m-blob-1': mix(primary, surface, darkPage ? 0.4 : 0.84),
     '--m-blob-2': mix(accent, surface, 0.5),
-    '--m-on-blob-1': readableOn(mix(primary, surface, darkPage ? 0.4 : 0.68)),
+    '--m-on-blob-1': readableOn(mix(primary, surface, darkPage ? 0.4 : 0.84)),
     '--m-on-blob-2': readableOn(mix(accent, surface, 0.5)),
     '--m-price-ink': legibleOn(mix(text, surface, 0.12), card),
-    '--m-tint': mix(surface, accent, darkPage ? 0.22 : 0.16),
+    // The quiet surface behind products and icons: the page with a little of the shop's main color.
+    // Never the accent: a bright one would color the whole menu instead of marking a few things.
+    '--m-tint': mix(surface, darkPage ? '#ffffff' : band, darkPage ? 0.1 : 0.045),
+    // A picture's own card where it stands on the colored top.
+    '--m-raised': darkPage ? mix(surface, '#ffffff', 0.14) : mix(surface, '#ffffff', 0.85),
     // Soft panels that take turns (accordion sections, sidebar cards). Text on them is --m-text.
     ...pastels(primary, accent, surface, text, darkPage),
     '--m-font-heading': set?.heading ?? fallback(font, brandFontInfo[font].heading),
@@ -254,14 +264,29 @@ export function lookStyle(look: MenuLookSettings = {}): CSSProperties {
 }
 
 /**
- * The menu in another template, opening straight on it: the first page looks the same in every
- * template, so customers would not see the one just picked. The owner can turn that page back on.
+ * How each template draws the menu's first page, so the template an owner picks is what customers
+ * see from the first screen: how the best sellers are laid out, and how the sections are.
  */
-export const withTemplate = (menu: MerchantMenu, layout: MenuStyle): MerchantMenu => ({
-  ...menu,
-  layout,
-  look: { ...menu.look, start: 'browse' },
-});
+export const homeDesigns: Record<
+  MenuStyle,
+  {
+    best: 'grid' | 'lines' | 'feature' | 'spin' | 'row' | 'poster' | 'cards' | 'shelf' | 'deck';
+    sections: 'tiles' | 'index' | 'circles' | 'strip' | 'folds' | 'steps' | 'rail';
+    /** What a section shows beside its name, until the owner chooses. */
+    pictures: NonNullable<MenuLookSettings['categories']>;
+  }
+> = {
+  photo: { best: 'grid', sections: 'tiles', pictures: 'photos' },
+  price: { best: 'lines', sections: 'index', pictures: 'text' },
+  picks: { best: 'feature', sections: 'circles', pictures: 'photos' },
+  carousel: { best: 'spin', sections: 'strip', pictures: 'photos' },
+  accordion: { best: 'row', sections: 'folds', pictures: 'photos' },
+  build: { best: 'row', sections: 'steps', pictures: 'icons' },
+  stories: { best: 'poster', sections: 'circles', pictures: 'photos' },
+  sidebar: { best: 'cards', sections: 'rail', pictures: 'icons' },
+  explore: { best: 'shelf', sections: 'circles', pictures: 'photos' },
+  swipe: { best: 'deck', sections: 'strip', pictures: 'photos' },
+};
 
 /**
  * Ready-made starting points: colors, font and layout that go together. What the menu opens on

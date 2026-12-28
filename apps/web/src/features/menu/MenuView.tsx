@@ -46,8 +46,6 @@ import { MenuHome } from './MenuHome.js';
 import { Loyalty, OfferCarousel, scroller, ShopMark, type MenuCard } from './MenuParts.js';
 import { StyleBody } from './MenuStyles.js';
 import { lookStyle, menuLook, menuStyle, menuThemeStyle, readableOn } from './menu-theme.js';
-import './menu-fonts.css';
-import './menu-view.css';
 
 export type { MenuCard };
 type Category = MerchantMenu['categories'][number];
@@ -243,13 +241,14 @@ export function MenuView({
         hasChoices(item) ? open(item) : add({ item: item.id, size: 0, extras: [], count: 1 })
     : undefined;
   const page = () => scroller(root.current) ?? document.scrollingElement;
-  const goCategory = (id: string) => {
+  const leaveHome = (id?: string) => {
     homeScroll.current = page()?.scrollTop ?? 0;
     setHome(false);
-    setFocus({ id, seq: (focus?.seq ?? 0) + 1 });
+    setFocus(id ? { id, seq: (focus?.seq ?? 0) + 1 } : undefined);
     setQuery('');
     setSearching(false);
   };
+  const goCategory = (id: string) => leaveHome(id);
   const goHome = () => {
     setHome(true);
     setFocus(undefined);
@@ -349,7 +348,7 @@ export function MenuView({
     <>
       <button
         type="button"
-        hidden={!home && style === 'explore'}
+        hidden={style === 'explore'}
         aria-label={ar ? 'ابحث في المنيو' : 'Search the menu'}
         aria-expanded={searching}
         onClick={() => {
@@ -450,16 +449,19 @@ export function MenuView({
           intro={intro}
           actions={bar}
           search={
-            searching && (
+            (searching || style === 'explore') && (
               <>
                 {searchField}
                 {results}
               </>
             )
           }
+          finding={!!needle}
+          style={style}
           open={open}
           quick={quick}
           goCategory={goCategory}
+          browse={() => leaveHome()}
         />
       ) : (
         <>

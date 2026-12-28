@@ -13,13 +13,17 @@ const hex = (r: number, g: number, b: number) =>
  */
 export function photoSurface(pixels: ArrayLike<number>, size: number): string | null {
   const ring: [number, number, number][] = [];
+  let edge = 0;
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
       if (x > 1 && y > 1 && x < size - 2 && y < size - 2) continue;
       const at = (y * size + x) * 4;
+      edge++;
+      if (pixels[at + 3]! < 200) continue;
       ring.push([pixels[at]!, pixels[at + 1]!, pixels[at + 2]!]);
     }
-  if (!ring.length) return null;
+  // Mostly see-through edges: a cutout or a transparent logo, which has no background to match.
+  if (ring.length < edge * 0.7) return null;
   const middle = [0, 1, 2].map((channel) => {
     const sorted = ring.map((pixel) => pixel[channel]!).sort((a, b) => a - b);
     return sorted[Math.floor(sorted.length / 2)]!;

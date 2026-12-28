@@ -8,7 +8,7 @@ import {
   type MerchantMenu,
 } from '../../../../../packages/contracts/src/merchant-menu.js';
 import { homeSections, menuText } from '../merchant-menu-format.js';
-import { menuPresets, withTemplate } from './menu-theme.js';
+import { homeDesigns, menuPresets, menuStyle } from './menu-theme.js';
 import { TemplateChoice } from './TemplateChoice.js';
 import { PhotoPick, type PickedPhoto } from './PhotoPick.js';
 
@@ -140,25 +140,9 @@ export function LookSettings({
           ? 'كل شكل بيغيّر الألوان والتفاصيل مع بعض، وبعدها تقدر تعدّل أي حاجة.'
           : 'Each preset sets colors and details together; change anything after.',
       )}
-      {look.start === 'home' && (
-        <div className="me-look-box me-opens-home" role="note">
-          <p>
-            {ar
-              ? 'المنيو بيفتح دلوقتي على صفحة أولى شكلها واحد في كل القوالب، والقالب بيظهر بعد ما الزبون يختار قسم.'
-              : 'The menu now opens on a first page that looks the same in every template. Customers see the template after they choose a section.'}
-          </p>
-          <button
-            type="button"
-            className="secondary small"
-            onClick={() => setLook({ start: 'browse' })}
-          >
-            {ar ? 'خلّيه يفتح على القالب' : 'Open on the template'}
-          </button>
-        </div>
-      )}
       <TemplateChoice
         menu={menu}
-        onChange={(layout) => setMenu(withTemplate(menu, layout))}
+        onChange={(layout) => setMenu({ ...menu, layout })}
         lang={lang}
         brand={brand}
         imageUrl={imageUrl}
@@ -223,8 +207,8 @@ export function LookSettings({
           <p className="muted">
             {look.start === 'home'
               ? ar
-                ? 'الأجزاء دي بتظهر بالترتيب ده في الصفحة الأولى. أي جزء فاضي مش بيظهر.'
-                : 'These show in this order on the first page. Empty ones never show.'
+                ? 'الصفحة الأولى بتاخد شكل القالب اللي اخترته، والأجزاء دي بتظهر فيها بالترتيب ده. أي جزء فاضي مش بيظهر.'
+                : 'The first page follows the template you picked, with these in this order. Empty ones never show.'
               : ar
                 ? 'من غير صفحة أولى، العروض وكارت الولاء بيظهروا جوه القالب لو شغالين.'
                 : 'Without a first page, offers and the loyalty card show inside the template when on.'}
@@ -343,7 +327,7 @@ export function LookSettings({
           <Choice
             legend={ar ? 'الأقسام بتظهر بـ' : 'Sections show'}
             name="menu-categories"
-            value={look.categories ?? 'icons'}
+            value={look.categories ?? homeDesigns[menuStyle(menu.layout)].pictures}
             options={[
               ['icons', ar ? 'أيقونة' : 'An icon'],
               ['photos', ar ? 'صورة' : 'A photo'],

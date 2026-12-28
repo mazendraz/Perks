@@ -56,15 +56,26 @@ export function webShellPlugin(): Plugin {
             path !== '/sw.js' && /\.(?:js|css|html|webmanifest|png|svg|ttf|otf|woff2?)$/.test(path),
         )
         .sort();
+      // The app opens offline with its entry, the app chunk and whatever those import at once.
+      const core = new Set<string>();
+      const add = async (path: string): Promise<void> => {
+        if (core.has(path) || !files.includes(path)) return;
+        core.add(path);
+        const code = await readFile(resolve(out, '.' + path), 'utf8');
+        const imports = /System\.register\(\[([^\]]*)\]/.exec(code)?.[1] ?? '';
+        for (const [, name] of imports.matchAll(/["'`]\.\/([^"'`]+)["'`]/g))
+          await add('/assets/' + name);
+      };
+      for (const path of files)
+        if (/^\/assets\/(?:index|App|api|Select|polyfills)-legacy-[^/]*\.js$/.test(path))
+          await add(path);
       const shell = allowed.filter(
         (path) =>
           // Menu typefaces and the original TTFs (served as woff2) are cached on first use, so
           // installing the app does not download ~2 MB of fonts a customer may never see.
           !path.startsWith('/fonts/menu/') &&
           !(path.endsWith('.ttf') && files.includes(path.replace(/\.ttf$/, '.woff2'))) &&
-          (!path.endsWith('.js') ||
-            !path.startsWith('/assets/') ||
-            /\/(?:index|api|Select|polyfills)-legacy-/.test(path)),
+          (!path.endsWith('.js') || !path.startsWith('/assets/') || core.has(path)),
       );
       const digest = createHash('sha256');
       for (const path of allowed)

@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
 import {
+  menuCharacters,
   menuSections,
   type MenuBrand,
+  type MenuCharacter,
   type MenuLook,
   type MenuSection,
   type MerchantMenu,
@@ -68,6 +70,14 @@ const sectionNames: Record<MenuSection, { ar: string; en: string }> = {
   best: { ar: 'الأكتر طلبًا', en: 'Best sellers' },
   categories: { ar: 'أقسام المنيو', en: 'Menu sections' },
   loyalty: { ar: 'كارت الولاء', en: 'Loyalty card' },
+};
+
+const characterNames: Record<MenuCharacter, { ar: string; en: string }> = {
+  clean: { ar: 'هادي', en: 'Clean' },
+  warm: { ar: 'دافي', en: 'Warm' },
+  classic: { ar: 'كلاسيك', en: 'Classic' },
+  bold: { ar: 'جريء', en: 'Bold' },
+  playful: { ar: 'مرح', en: 'Playful' },
 };
 
 export function LookSettings({
@@ -151,6 +161,29 @@ export function LookSettings({
         ordering={ordering}
       />
       {box(
+        ar ? 'شخصية المنيو' : 'The menu’s personality',
+        <Choice
+          legend={ar ? 'الشخصية' : 'Personality'}
+          name="menu-character"
+          value={look.character ?? 'none'}
+          options={[
+            ['none', ar ? 'زي القالب' : 'As the template'],
+            ...menuCharacters.map((key) => [key, characterNames[key][lang]] as const),
+          ]}
+          change={(character) =>
+            setMenu({
+              ...menu,
+              // Its lettering is half of it: seen at once, over the shop font.
+              ...(character !== 'none' && { lettering: 'style' }),
+              look: { ...look, character: character === 'none' ? undefined : character },
+            })
+          }
+        />,
+        ar
+          ? 'بتغيّر الخط وشكل إطار الصور وأعلى الصفحة، من غير ما تغيّر ألوانك، عشان منيو محلك مايشبهش غيره.'
+          : 'Changes the lettering, photo frames and top of the page, never your colors, so your menu looks like no one else’s.',
+      )}
+      {box(
         ar ? 'أول ما الزبون يفتح' : 'When customers open the menu',
         <>
           <Choice
@@ -210,8 +243,8 @@ export function LookSettings({
                 ? 'الصفحة الأولى بتاخد شكل القالب اللي اخترته، والأجزاء دي بتظهر فيها بالترتيب ده. أي جزء فاضي مش بيظهر.'
                 : 'The first page follows the template you picked, with these in this order. Empty ones never show.'
               : ar
-                ? 'من غير صفحة أولى، العروض وكارت الولاء بيظهروا جوه القالب لو شغالين.'
-                : 'Without a first page, offers and the loyalty card show inside the template when on.'}
+                ? 'من غير صفحة أولى، العروض والأكتر طلبًا وكارت الولاء بيظهروا جوه القالب لو شغالين.'
+                : 'Without a first page, offers, best sellers and the loyalty card show inside the template when on.'}
           </p>
           <Choice
             legend={ar ? 'الأكتر طلبًا' : 'Best sellers'}
@@ -310,8 +343,8 @@ export function LookSettings({
           )}
         </>,
       )}
-      {box(
-        ar ? 'التفاصيل' : 'Details',
+      <details className="me-look-box me-look-details">
+        <summary>{ar ? 'تفاصيل أكتر' : 'More details'}</summary>
         <>
           <Choice
             legend={ar ? 'حجم اللوجو' : 'Logo size'}
@@ -402,9 +435,34 @@ export function LookSettings({
               ['auto', ar ? 'حسب القالب' : 'As the template'],
               ['slides', ar ? 'صورة عريضة' : 'Wide slides'],
               ['cards', ar ? 'كروت' : 'Cards'],
+              ['stories', ar ? 'ستوريز، ومعاها الجديد' : 'Stories, with what is new'],
             ]}
             change={(offers) => setLook({ offers: offers === 'auto' ? undefined : offers })}
           />
+          <label className="me-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={!!look.suggest}
+              onChange={(event) => setLook({ suggest: event.target.checked || undefined })}
+            />
+            <span>{ar ? 'زرار «محتار؟ اختارلي»' : '“Can’t decide? Pick for me” button'}</span>
+          </label>
+          {['photo', 'price', 'picks'].includes(menuStyle(menu.layout)) && (
+            <label className="me-switch">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={!!look.folded}
+                onChange={(event) => setLook({ folded: event.target.checked || undefined })}
+              />
+              <span>
+                {ar
+                  ? 'الأقسام مقفولة وبتتفتح بالضغط (للمنيو الطويل)'
+                  : 'Sections folded until tapped (for long menus)'}
+              </span>
+            </label>
+          )}
           <label className="me-switch">
             <input
               type="checkbox"
@@ -416,8 +474,8 @@ export function LookSettings({
               {ar ? 'الزبون يقدر يكتب ملاحظة على الصنف' : 'Customers can add a note to an item'}
             </span>
           </label>
-        </>,
-      )}
+        </>
+      </details>
     </>
   );
 }

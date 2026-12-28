@@ -160,6 +160,13 @@ test('owner drafts, publishes, revises and unpublishes; customers only see the p
   assert.equal(qr.statusCode, 200);
   assert.equal(qr.headers['content-type'], 'image/png');
   assert.equal(await decodeQr(qr.rawPayload), url.href);
+  const table = await app.inject({ url: publicPath + '/qr?table=12' });
+  assert.equal(await decodeQr(table.rawPayload), url.href + '?t=12', 'a table has its own QR');
+  assert.equal((await app.inject({ url: publicPath + '/qr?table=1%3Cb%3E' })).statusCode, 422);
+  const share = await app.inject({ url: publicPath + '/share.jpg' });
+  assert.equal(share.headers['content-type'], 'image/jpeg');
+  const picture = await sharp(share.rawPayload).metadata();
+  assert.deepEqual([picture.width, picture.height], [1200, 630]);
   assert.deepEqual(await counts(), before, 'viewing a menu creates no stamp, card or order');
 
   // Change a price in the draft: customers still see the old one until it is published.
@@ -184,6 +191,7 @@ test('owner drafts, publishes, revises and unpublishes; customers only see the p
   assert.equal(off.json().menu.categories[0].items[0].price, 5500, 'draft kept after unpublish');
   assert.equal((await app.inject({ url: publicPath })).statusCode, 404);
   assert.equal((await app.inject({ url: publicPath + '/qr' })).statusCode, 404);
+  assert.equal((await app.inject({ url: publicPath + '/share.jpg' })).statusCode, 404);
   const again = await write('publish', off.json().revision, owner, off.json().menu);
   assert.equal(again.statusCode, 200, again.body);
   assert.equal(again.json().publicUrl, url.href);

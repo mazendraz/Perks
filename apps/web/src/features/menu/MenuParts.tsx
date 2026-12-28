@@ -8,7 +8,7 @@ import type {
 } from '../../../../../packages/contracts/src/merchant-menu.js';
 import { formatPrice, menuText, nameLines, stampsText } from '../merchant-menu-format.js';
 import { MenuIcon, Ticket } from './menu-art.js';
-import type { ImageUrl } from './menu-bits.js';
+import { pictured, Price, ProductImage, type ImageUrl } from './menu-bits.js';
 import { readSurface } from './menu-image.js';
 
 /* Pieces of the page shared by every template: offers, the loyalty card, the shop's mark. */
@@ -171,6 +171,249 @@ export function OfferCarousel({
   );
 }
 
+type Story = { key: string; offer?: MenuOffer; item?: MenuItem };
+/**
+ * Offers as stories: circles in a row, each opening on the whole screen. What is new on the menu
+ * joins them. The customer turns them; nothing moves by itself.
+ */
+export function OfferStories({
+  offers,
+  fresh,
+  lang,
+  imageUrl,
+  items,
+  open,
+}: {
+  offers: MenuOffer[];
+  /** Items marked "new". */
+  fresh: MenuItem[];
+  lang: Language;
+  imageUrl: ImageUrl;
+  items: Map<string, MenuItem>;
+  open: (item: MenuItem) => void;
+}) {
+  const ar = lang === 'ar';
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [at, setAt] = useState<number>();
+  const start = useRef(0);
+  const stories: Story[] = [
+    ...offers.map((offer) => ({ key: offer.id, offer })),
+    ...fresh.filter(pictured).map((item) => ({ key: item.id, item })),
+  ];
+  if (!stories.length) return null;
+  const nameOf = ({ offer, item }: Story) =>
+    (offer ? menuText(offer.title, lang) : item ? menuText(item.name, lang) : '') ||
+    (ar ? 'عرض' : 'Offer');
+  const story = at === undefined ? undefined : stories[Math.min(at, stories.length - 1)];
+  const target = story?.item ?? (story?.offer?.item ? items.get(story.offer.item) : undefined);
+  const turn = (by: number) => {
+    const next = (at ?? 0) + by;
+    if (next >= stories.length) dialog.current?.close();
+    else setAt(Math.max(0, next));
+  };
+  return (
+    <section className="mv-offer-stories" aria-label={ar ? 'العروض والجديد' : 'Offers and new'}>
+      <ul>
+        {stories.map((entry, index) => (
+          <li key={entry.key}>
+            <button
+              type="button"
+              onClick={() => {
+                setAt(index);
+                dialog.current?.showModal();
+              }}
+            >
+              <span className="mv-story-ring">
+                {entry.offer ? (
+                  <img src={imageUrl(entry.offer.image, true)} alt="" loading="lazy" />
+                ) : (
+                  <ProductImage item={entry.item!} imageUrl={imageUrl} className="mv-frame round" />
+                )}
+              </span>
+              <small dir="auto">{nameOf(entry)}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <dialog
+        ref={dialog}
+        className="mv-dialog mv-story-viewer"
+        aria-label={story ? nameOf(story) : undefined}
+        onClose={() => setAt(undefined)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowLeft') turn(ar ? 1 : -1);
+          if (event.key === 'ArrowRight') turn(ar ? -1 : 1);
+        }}
+      >
+        {story && (
+          <div
+            className="mv-viewer"
+            onPointerDown={(event) => (start.current = event.clientX)}
+            onPointerUp={(event) => {
+              const moved = event.clientX - start.current;
+              if (Math.abs(moved) > 48) turn(moved < 0 !== ar ? 1 : -1);
+            }}
+          >
+            <div className="mv-story-bars" aria-hidden="true">
+              {stories.map((entry, index) => (
+                <i key={entry.key} className={index <= at! ? 'full' : undefined} />
+              ))}
+            </div>
+            <div className="mv-viewer-stage">
+              {story.offer ? (
+                <img src={imageUrl(story.offer.image)} alt="" />
+              ) : (
+                <ProductImage item={story.item!} imageUrl={imageUrl} large className="mv-frame" />
+              )}
+            </div>
+            <button
+              type="button"
+              className="mv-viewer-prev"
+              aria-label={ar ? 'اللي قبله' : 'Previous'}
+              disabled={!at}
+              onClick={() => turn(-1)}
+            />
+            <button
+              type="button"
+              className="mv-viewer-next"
+              aria-label={ar ? 'اللي بعده' : 'Next'}
+              onClick={() => turn(1)}
+            />
+            <div className="mv-viewer-copy" aria-live="polite">
+              <h3 dir="auto">{nameOf(story)}</h3>
+              {story.offer && menuText(story.offer.subtitle, lang) && (
+                <p dir="auto">{menuText(story.offer.subtitle, lang)}</p>
+              )}
+              {story.offer?.price != null ? (
+                <span className="mv-price">
+                  <bdi>{formatPrice(story.offer.price, lang)}</bdi>
+                </span>
+              ) : (
+                story.item && <Price item={story.item} lang={lang} />
+              )}
+              {target && (
+                <button
+                  type="button"
+                  className="mv-main-button"
+                  onClick={() => {
+                    dialog.current?.close();
+                    open(target);
+                  }}
+                >
+                  {ar ? 'شوف الصنف' : 'See the item'}
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              className="mv-close"
+              aria-label={ar ? 'اقفل' : 'Close'}
+              onClick={() => dialog.current?.close()}
+            >
+              <MenuIcon name="close" size={20} />
+            </button>
+          </div>
+        )}
+      </dialog>
+    </section>
+  );
+}
+
+/** "Can't decide?": one available item at a time, with two answers. */
+export function Suggest({
+  items,
+  lang,
+  imageUrl,
+  open,
+}: {
+  items: MenuItem[];
+  lang: Language;
+  imageUrl: ImageUrl;
+  open: (item: MenuItem) => void;
+}) {
+  const ar = lang === 'ar';
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [queue, setQueue] = useState<string[]>([]);
+  const pool = items.filter((item) => item.available);
+  const item = pool.find((entry) => entry.id === queue[0]);
+  // Every item comes once before any comes again.
+  const shuffled = () => {
+    const ids = pool.map((entry) => entry.id);
+    for (let n = ids.length - 1; n > 0; n--) {
+      const other = Math.floor(Math.random() * (n + 1));
+      [ids[n], ids[other]] = [ids[other]!, ids[n]!];
+    }
+    return ids;
+  };
+  if (pool.length < 3) return null;
+  const description = item && menuText(item.description, lang);
+  return (
+    <div className="mv-suggest">
+      <button
+        type="button"
+        className="mv-suggest-button"
+        onClick={() => {
+          setQueue(shuffled());
+          dialog.current?.showModal();
+        }}
+      >
+        <MenuIcon name="dice" size={20} />
+        {ar ? 'محتار؟ اختارلي' : 'Can’t decide? Pick for me'}
+      </button>
+      <dialog
+        ref={dialog}
+        className="mv-dialog"
+        aria-label={ar ? 'اختيارنا ليك' : 'Our pick for you'}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dialog.current?.close();
+        }}
+      >
+        <div className="mv-dialog-body">
+          {item && (
+            <div className="mv-suggest-item" key={item.id}>
+              {pictured(item) && (
+                <ProductImage item={item} imageUrl={imageUrl} large className="mv-detail-art" />
+              )}
+              <div className="mv-dialog-copy" aria-live="polite">
+                <h3 dir="auto">{menuText(item.name, lang)}</h3>
+                {description && <p dir="auto">{description}</p>}
+                <Price item={item} lang={lang} />
+                <div className="mv-suggest-answers">
+                  <button
+                    type="button"
+                    className="mv-outline-button"
+                    onClick={() => setQueue(queue.length > 1 ? queue.slice(1) : shuffled())}
+                  >
+                    {ar ? 'غيره' : 'Another'}
+                  </button>
+                  <button
+                    type="button"
+                    className="mv-main-button"
+                    onClick={() => {
+                      dialog.current?.close();
+                      open(item);
+                    }}
+                  >
+                    {ar ? 'عاجبني' : 'I like it'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          <button
+            type="button"
+            className="mv-close"
+            aria-label={ar ? 'اقفل' : 'Close'}
+            onClick={() => dialog.current?.close()}
+          >
+            <MenuIcon name="close" size={20} />
+          </button>
+        </div>
+      </dialog>
+    </div>
+  );
+}
+
 /** The customer's own card in this shop, when this phone has one. */
 export type MenuCard = { id: string; left: number; ready: boolean };
 
@@ -236,10 +479,13 @@ export function ShopMark({
   brand,
   logoUrl,
   size,
+  line,
 }: {
   brand: MenuBrand;
   logoUrl: string | null;
   size: number;
+  /** One line when the name is short enough: the bar over the items stays slim. */
+  line?: boolean;
 }) {
   const [shape, setShape] = useState<{ square: boolean; surface: string | null }>();
   if (logoUrl)
@@ -262,14 +508,22 @@ export function ShopMark({
         }}
       />
     );
-  const lines = nameLines(brand.name);
+  const lines =
+    line && Array.from(brand.name.trim()).length <= 16
+      ? [brand.name.trim()]
+      : nameLines(brand.name);
   const arabic = isArabic(brand.name);
   const most = arabic ? size * 0.86 : size;
   const longest = Math.max(...lines.map((line) => Array.from(line).length));
   return (
     <span
       className={'mv-name' + (arabic ? ' arabic' : '')}
-      style={{ fontSize: Math.max(15, Math.min(most, (most * 7) / Math.max(1, longest))) }}
+      style={{
+        fontSize: Math.max(
+          15,
+          Math.min(most, (most * (lines.length > 1 ? 7 : 11)) / Math.max(1, longest)),
+        ),
+      }}
     >
       {lines.map((line) => (
         <bdi key={line}>{line} </bdi>

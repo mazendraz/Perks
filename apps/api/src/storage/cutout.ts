@@ -102,6 +102,37 @@ export function clearLeftovers(mask: Buffer, side: number) {
   const biggest = Math.max(...solid);
   for (let at = 0; at < mask.length; at++)
     if (part[at] && solid[part[at]!]! < biggest * 0.08) mask[at] = 0;
+  clearHaze(mask, side);
+}
+
+/**
+ * Drops the faint haze that is joined to the product but reaches away from it (its shadow on the
+ * table, a bit of the background): only a short soft edge around solid parts is the product's own.
+ */
+function clearHaze(mask: Buffer, side: number) {
+  const reach = Math.max(3, Math.round(side * 0.05));
+  const steps = new Int32Array(mask.length).fill(-1);
+  const queue: number[] = [];
+  for (let at = 0; at < mask.length; at++)
+    if (mask[at]! > 150) {
+      steps[at] = 0;
+      queue.push(at);
+    }
+  if (!queue.length) return;
+  for (let head = 0; head < queue.length; head++) {
+    const at = queue[head]!;
+    if (steps[at] === reach) continue;
+    const x = at % side;
+    for (let down = -side; down <= side; down += side)
+      for (let right = -1; right <= 1; right++) {
+        const near = at + down + right;
+        if (x + right < 0 || x + right >= side || near < 0 || near >= mask.length) continue;
+        if (steps[near] !== -1 || !mask[near]) continue;
+        steps[near] = steps[at]! + 1;
+        queue.push(near);
+      }
+  }
+  for (let at = 0; at < mask.length; at++) if (mask[at] && steps[at] === -1) mask[at] = 0;
 }
 
 /**

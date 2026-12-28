@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
 import {
+  menuAllergens,
   menuTags,
   type MenuItem,
   type MerchantMenu,
 } from '../../../../../packages/contracts/src/merchant-menu.js';
 import {
+  allergenNames,
   menuText,
   parsePrice,
   priceInput,
@@ -103,6 +105,10 @@ export function ItemSheet({
     () => !!item && !!(item.name[other] || item.description[other]),
   );
 
+  const [showFacts, setShowFacts] = useState(
+    () => !!item && (!!item.minutes || item.calories !== undefined || !!item.allergens?.length),
+  );
+
   useEffect(() => {
     const element = dialog.current;
     if (element && !element.open) element.showModal();
@@ -115,6 +121,13 @@ export function ItemSheet({
   }, [isNew, found]);
   if (!item) return null;
 
+  /** A whole number from what was typed; an empty box is no number at all. */
+  const whole = (value: string, most: number) => {
+    const digits = value
+      .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
+      .replace(/\D/g, '');
+    return digits ? Math.min(most, Number(digits)) : undefined;
+  };
   const update = (next: MenuItem) => (isNew ? setDraft(next) : changeItem(next));
   const nameError = isNew
     ? tried && !menuText(draft.name, lang)
@@ -541,6 +554,63 @@ export function ItemSheet({
         ) : (
           <button type="button" className="text-button me-more" onClick={() => setShowOther(true)}>
             {ar ? '+ الاسم بالإنجليزي' : '+ Name in Arabic'}
+          </button>
+        )}
+
+        {showFacts ? (
+          <fieldset className="me-other-language">
+            <legend>{ar ? 'معلومات للزبون (اختياري)' : 'For the customer (optional)'}</legend>
+            <div className="me-field-row">
+              <label className="me-field">
+                <span>{ar ? 'مدة الخدمة بالدقايق' : 'Service time (minutes)'}</span>
+                <input
+                  inputMode="numeric"
+                  dir="ltr"
+                  autoComplete="off"
+                  placeholder={ar ? 'مثلاً 30' : 'e.g. 30'}
+                  value={item.minutes ?? ''}
+                  onChange={(event) =>
+                    update({ ...item, minutes: whole(event.target.value, 1440) || undefined })
+                  }
+                />
+              </label>
+              <label className="me-field">
+                <span>{ar ? 'السعرات' : 'Calories'}</span>
+                <input
+                  inputMode="numeric"
+                  dir="ltr"
+                  autoComplete="off"
+                  placeholder={ar ? 'مثلاً 180' : 'e.g. 180'}
+                  value={item.calories ?? ''}
+                  onChange={(event) =>
+                    update({ ...item, calories: whole(event.target.value, 9999) })
+                  }
+                />
+              </label>
+            </div>
+            <div className="me-tags" role="group" aria-label={ar ? 'مسببات الحساسية' : 'Allergens'}>
+              {menuAllergens.map((entry) => {
+                const on = !!item.allergens?.includes(entry);
+                const next = menuAllergens.filter((key) =>
+                  key === entry ? !on : item.allergens?.includes(key),
+                );
+                return (
+                  <button
+                    key={entry}
+                    type="button"
+                    className="me-chip"
+                    aria-pressed={on}
+                    onClick={() => update({ ...item, allergens: next.length ? next : undefined })}
+                  >
+                    {allergenNames[entry][lang]}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        ) : (
+          <button type="button" className="text-button me-more" onClick={() => setShowFacts(true)}>
+            {ar ? '+ المدة والسعرات والحساسية' : '+ Time, calories and allergens'}
           </button>
         )}
 

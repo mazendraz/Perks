@@ -18,7 +18,7 @@ export const shopSuggestions: Record<ShopType, ShopSuggestion> = {
     label: { ar: 'كافيه', en: 'Café' },
     reward: { ar: 'مشروب مجاني', en: 'A free drink' },
     threshold: 6,
-    layout: 'photo',
+    layout: 'sidebar',
     section: { ar: 'المشروبات', en: 'Drinks' },
     samples: [
       { ar: 'إسبريسو', en: 'Espresso', price: 4500 },
@@ -56,7 +56,7 @@ export const shopSuggestions: Record<ShopType, ShopSuggestion> = {
     label: { ar: 'عصاير', en: 'Juice bar' },
     reward: { ar: 'عصير مجاني', en: 'A free juice' },
     threshold: 6,
-    layout: 'carousel',
+    layout: 'picks',
     section: { ar: 'العصاير', en: 'Juices' },
     samples: [
       { ar: 'مانجا', en: 'Mango', price: 5000 },
@@ -68,7 +68,7 @@ export const shopSuggestions: Record<ShopType, ShopSuggestion> = {
     label: { ar: 'حلويات', en: 'Desserts' },
     reward: { ar: 'حلو مجاني', en: 'A free dessert' },
     threshold: 6,
-    layout: 'stories',
+    layout: 'photo',
     section: { ar: 'الحلويات', en: 'Desserts' },
     samples: [
       { ar: 'أم علي', en: 'Om Ali', price: 5500 },

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Language } from '../../../../../packages/contracts/src/index.js';
 import type {
   MenuBrand,
@@ -10,17 +10,20 @@ import {
   activeOffers,
   addLine,
   bestSellers,
+  clockNow,
   formatPrice,
   hasChoices,
   homeSections,
   lineFits,
   linePrice,
   menuText,
+  openSections,
+  priceNoteText,
   searchKey,
   type ListLine,
 } from '../merchant-menu-format.js';
 import { CustomerList, type OrderBranch } from './CustomerList.js';
-import { priceMenuOrder } from '../../../../../packages/contracts/src/menu-order.js';
+import { priceMenuOrder } from '../../../../../packages/contracts/src/menu-order-price.js';
 import type { MenuEvent } from './menu-track.js';
 import {
   clearDetails,
@@ -34,16 +37,26 @@ import { SentOrders } from './SentOrders.js';
 import { ItemDetails, ItemPrices, ItemSteps } from './ItemDetails.js';
 import { MenuIcon } from './menu-art.js';
 import {
+  AddButton,
   categoryIcon,
   CountBadge,
   Marks,
+  OrderCounts,
   pictured,
   Price,
   ProductImage,
   type ImageUrl,
 } from './menu-bits.js';
 import { MenuHome } from './MenuHome.js';
-import { Loyalty, OfferCarousel, scroller, ShopMark, type MenuCard } from './MenuParts.js';
+import {
+  Loyalty,
+  OfferCarousel,
+  OfferStories,
+  scroller,
+  ShopMark,
+  Suggest,
+  type MenuCard,
+} from './MenuParts.js';
 import { StyleBody } from './MenuStyles.js';
 import { lookStyle, menuLook, menuStyle, menuThemeStyle, readableOn } from './menu-theme.js';
 
@@ -66,7 +79,7 @@ const readList = (key: string | undefined, items: Map<string, MenuItem>): ListLi
  * has one), the template's browsing, the open item and the customer's order.
  */
 export function MenuView({
-  menu,
+  menu: whole,
   lang,
   brand,
   imageUrl,
@@ -85,6 +98,7 @@ export function MenuView({
   chooseBranch,
   onStale,
   onStamped,
+  table,
 }: {
   menu: MerchantMenu;
   lang: Language;
@@ -116,8 +130,20 @@ export function MenuView({
   onStale?: () => void;
   /** A stamp was added to the customer's card: show its new balance. */
   onStamped?: () => void;
+  /** The table printed on the QR this page was opened from. */
+  table?: string;
 }) {
   const ar = lang === 'ar';
+  // A section with hours (breakfast) comes and goes by itself on the customers' page; the owner's
+  // preview always shows all of them.
+  const [clock, setClock] = useState(clockNow);
+  const timed = live && whole.categories.some((category) => category.hours);
+  useEffect(() => {
+    if (!timed) return;
+    const timer = setInterval(() => setClock(clockNow()), 30_000);
+    return () => clearInterval(timer);
+  }, [timed]);
+  const menu = useMemo(() => (timed ? openSections(whole, clock) : whole), [whole, timed, clock]);
   const style = menuStyle(menu.layout);
   const look = menuLook(menu, brand);
   const settings = menu.look ?? {};
@@ -211,6 +237,9 @@ export function MenuView({
   const sections = homeSections(menu);
   const sectionOn = (kind: string) => sections.some((entry) => entry.kind === kind && entry.on);
   const best = bestSellers(menu);
+  const fresh = [...items.values()]
+    .filter((item) => item.available && item.tags?.includes('new') && pictured(item))
+    .slice(0, 8);
   const categories: Category[] = menu.categories
     .map((category) => ({
       ...category,
@@ -236,6 +265,20 @@ export function MenuView({
   };
   const opened = openedId ? items.get(openedId) : undefined;
   const add = (line: ListLine) => setLines(addLine(lines, line));
+  const inOrder = {
+    count: (id: string) =>
+      lines.reduce((sum, line) => sum + (line.item === id ? line.count : 0), 0),
+    change: (item: MenuItem, by: 1 | -1) => {
+      if (by === 1) return add({ item: item.id, size: 0, extras: [], count: 1 });
+      const last = lines.map((line) => line.item).lastIndexOf(item.id);
+      setLines(
+        lines.flatMap((line, index) =>
+          index !== last ? [line] : line.count > 1 ? [{ ...line, count: line.count - 1 }] : [],
+        ),
+      );
+    },
+  };
+  const priceNote = priceNoteText(menu.priceNote, lang);
   const quick = ordering
     ? (item: MenuItem) =>
         hasChoices(item) ? open(item) : add({ item: item.id, size: 0, extras: [], count: 1 })
@@ -338,9 +381,11 @@ export function MenuView({
   );
   // These templates print the menu's name themselves, larger.
   const ownTitle = !home && ['accordion', 'build', 'explore'].includes(style);
-  const intro = ((showTitle && !ownTitle) || description) && (
+  // While browsing, it stands beside the shop's name in the bar.
+  const barTitle = !home && showTitle && !ownTitle && style !== 'stories' ? title : '';
+  const intro = ((home && showTitle) || description) && (
     <div className="mv-intro">
-      {showTitle && !ownTitle && <p className="mv-title">{title}</p>}
+      {home && showTitle && <p className="mv-title">{title}</p>}
       {description && <p dir="auto">{description}</p>}
     </div>
   );
@@ -413,261 +458,318 @@ export function MenuView({
       )}
     </section>
   );
+  const suggest = settings.suggest && !needle && (
+    <Suggest items={[...items.values()]} lang={lang} imageUrl={imageUrl} open={open} />
+  );
+  const bestRow = !hasHome && sectionOn('best') && !needle && best.length > 1 && (
+    <section className="mv-home-section mv-best-band">
+      <h2>{ar ? 'الأكتر طلبًا' : 'Best sellers'}</h2>
+      <ul className="mv-best-row">
+        {best.map((item) => (
+          <li key={item.id} className="mv-best-card">
+            <button type="button" className="mv-best-open" onClick={() => open(item)}>
+              <ProductImage
+                item={item}
+                imageUrl={imageUrl}
+                fit={fit}
+                label={menuText(item.name, lang)}
+                className="mv-frame"
+              />
+              <span className="mv-best-copy">
+                <strong dir="auto">{menuText(item.name, lang)}</strong>
+                <Price item={item} lang={lang} />
+              </span>
+            </button>
+            <AddButton item={item} lang={lang} quick={quick} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
   // Steps lead to "add to order"; a display-only menu shows the item on one page.
   const steps = ordering && (style === 'build' || settings.customize === 'steps');
   return (
-    <article
-      ref={root}
-      className={
-        'menu-view style-' +
-        style +
-        (logoUrl ? ' has-logo' : '') +
-        (readableOn(look.surface) === '#ffffff' ? ' dark-page' : '') +
-        (settings.density === 'compact' ? ' compact' : '') +
-        (home ? ' at-home' : '')
-      }
-      style={{
-        ...menuThemeStyle(look, menu.lettering === 'shop' ? undefined : style),
-        ...lookStyle(settings),
-      }}
-      lang={lang}
-      dir={ar ? 'rtl' : 'ltr'}
-    >
-      {home ? (
-        <MenuHome
-          menu={menu}
-          brand={brand}
-          logoUrl={logoUrl}
-          lang={lang}
-          imageUrl={imageUrl}
-          fit={fit}
-          items={items}
-          offers={offers}
-          best={best}
-          loyalty={loyaltyCard}
-          heroImage={settings.heroImage ?? null}
-          intro={intro}
-          actions={bar}
-          search={
-            (searching || style === 'explore') && (
-              <>
-                {searchField}
-                {results}
-              </>
-            )
-          }
-          finding={!!needle}
-          style={style}
-          open={open}
-          quick={quick}
-          goCategory={goCategory}
-          browse={() => leaveHome()}
-        />
-      ) : (
-        <>
-          <header className="mv-top" ref={top}>
-            {hasHome ? (
-              <button
-                type="button"
-                className="mv-home-button"
-                aria-label={ar ? 'الصفحة الأولى' : 'Menu home'}
-                onClick={goHome}
-              >
-                <span className="mv-flip">
-                  <MenuIcon name="back" />
-                </span>
-              </button>
-            ) : (
-              <span className="mv-top-space" />
-            )}
-            <h1>
-              <ShopMark
-                brand={brand}
-                logoUrl={logoUrl}
-                size={{ small: 20, medium: 24, large: 30 }[settings.logo ?? 'medium']}
-              />
-            </h1>
-            <div className="mv-actions">{bar}</div>
-          </header>
-          {!hasHome && style !== 'stories' && intro}
-          {searching && style !== 'explore' && searchField}
-          <div className="mv-body">
-            <StyleBody
-              style={style}
-              categories={categories}
-              lang={lang}
-              imageUrl={imageUrl}
-              fit={fit}
-              open={open}
-              quick={quick}
-              paused={!!openedId}
-              searching={!!needle}
-              query={query}
-              setQuery={setQuery}
-              title={showTitle ? title : ''}
-              listCount={ordering ? count : 0}
-              focus={focus}
-              search={scrolled ? findFromBar : undefined}
-              offers={
-                !hasHome && sectionOn('offers') && style !== 'stories' && !needle ? (
-                  <OfferCarousel
-                    offers={offers}
-                    autoplay={menu.autoplay !== false}
-                    lang={lang}
-                    imageUrl={imageUrl}
-                    items={items}
-                    open={open}
-                    cards={
-                      settings.offers
-                        ? settings.offers === 'cards'
-                        : !['photo', 'picks', 'carousel'].includes(style)
-                    }
-                  />
-                ) : null
-              }
-              offerList={!hasHome && sectionOn('offers') ? offers : []}
-              loyalty={!hasHome && sectionOn('loyalty') && !needle ? loyaltyCard : null}
-              best={best}
-              storeKey={listKey && listKey + '.saved'}
-            />
-          </div>
-        </>
-      )}
-      {docked && (
-        <div className="mv-dock" ref={dock}>
-          {orders && (
-            <SentOrders
-              orders={orders}
-              sent={sent}
-              update={updateSent}
-              lang={lang}
-              card={card}
-              joinLink={live && loyalty?.slug ? joinLink : undefined}
-              onStamped={onStamped}
-            />
-          )}
-          {ordering && count > 0 && (
-            <div className="mv-list-bar">
-              <button
-                type="button"
-                className="mv-main-button"
-                onClick={() => listDialog.current?.showModal()}
-              >
-                <span>{ar ? 'شوف طلبك' : 'View order'}</span>
-                <span className="mv-list-sum">
-                  <CountBadge count={count} />
-                  <bdi>{formatPrice(total, lang)}</bdi>
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-      <dialog
-        ref={itemDialog}
-        className={'mv-dialog' + (settings.customize === 'page' && !steps ? ' page' : '')}
-        aria-label={opened ? menuText(opened.name, lang) : undefined}
-        onClose={() => setOpenedId(undefined)}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) itemDialog.current?.close();
+    <OrderCounts.Provider value={ordering ? inOrder : null}>
+      <article
+        ref={root}
+        className={
+          'menu-view style-' +
+          style +
+          (logoUrl ? ' has-logo' : '') +
+          (readableOn(look.surface) === '#ffffff' ? ' dark-page' : '') +
+          (settings.density === 'compact' ? ' compact' : '') +
+          (settings.character ? ' char-' + settings.character : '') +
+          (home ? ' at-home' : '')
+        }
+        style={{
+          ...menuThemeStyle(
+            look,
+            menu.lettering === 'shop' ? undefined : style,
+            menu.lettering === 'shop' ? undefined : settings.character,
+          ),
+          ...lookStyle(settings),
         }}
+        lang={lang}
+        dir={ar ? 'rtl' : 'ltr'}
       >
-        {opened && (
-          <div className="mv-dialog-body">
-            {!ordering ? (
-              <ItemPrices item={opened} lang={lang} imageUrl={imageUrl} fit={fit} />
-            ) : steps ? (
-              <ItemSteps
-                key={opened.id}
-                item={opened}
+        {home ? (
+          <MenuHome
+            menu={menu}
+            brand={brand}
+            logoUrl={logoUrl}
+            lang={lang}
+            imageUrl={imageUrl}
+            fit={fit}
+            items={items}
+            offers={offers}
+            best={best}
+            loyalty={loyaltyCard}
+            heroImage={settings.heroImage ?? null}
+            intro={intro}
+            actions={bar}
+            search={
+              (searching || style === 'explore') && (
+                <>
+                  {searchField}
+                  {results}
+                </>
+              )
+            }
+            finding={!!needle}
+            suggest={suggest}
+            style={style}
+            open={open}
+            quick={quick}
+            goCategory={goCategory}
+            browse={() => leaveHome()}
+          />
+        ) : (
+          <>
+            <header className="mv-top" ref={top}>
+              {hasHome ? (
+                <button
+                  type="button"
+                  className="mv-home-button"
+                  aria-label={ar ? 'الصفحة الأولى' : 'Menu home'}
+                  onClick={goHome}
+                >
+                  <span className="mv-flip">
+                    <MenuIcon name="back" />
+                  </span>
+                </button>
+              ) : (
+                <span className="mv-top-space" />
+              )}
+              <h1>
+                <ShopMark
+                  brand={brand}
+                  logoUrl={logoUrl}
+                  size={{ small: 20, medium: 24, large: 30 }[settings.logo ?? 'medium']}
+                  line
+                />
+                {barTitle && <small dir="auto">{barTitle}</small>}
+              </h1>
+              <div className="mv-actions">{bar}</div>
+            </header>
+            {!hasHome && style !== 'stories' && intro}
+            {searching && style !== 'explore' && searchField}
+            {suggest}
+            <div className="mv-body">
+              <StyleBody
+                style={style}
+                categories={categories}
                 lang={lang}
                 imageUrl={imageUrl}
                 fit={fit}
-                notes={!!settings.notes}
-                add={(line) => {
-                  add(line);
-                  itemDialog.current?.close();
-                }}
+                open={open}
+                quick={quick}
+                searching={!!needle}
+                query={query}
+                setQuery={setQuery}
+                title={showTitle ? title : ''}
+                listCount={ordering ? count : 0}
+                focus={focus}
+                search={scrolled ? findFromBar : undefined}
+                bestRow={bestRow}
+                folded={!!settings.folded}
+                offers={
+                  hasHome ||
+                  !sectionOn('offers') ||
+                  style === 'stories' ||
+                  needle ? null : settings.offers === 'stories' ? (
+                    <OfferStories
+                      offers={offers}
+                      fresh={fresh}
+                      lang={lang}
+                      imageUrl={imageUrl}
+                      items={items}
+                      open={open}
+                    />
+                  ) : (
+                    <OfferCarousel
+                      offers={offers}
+                      autoplay={menu.autoplay !== false}
+                      lang={lang}
+                      imageUrl={imageUrl}
+                      items={items}
+                      open={open}
+                      cards={
+                        settings.offers
+                          ? settings.offers === 'cards'
+                          : !['photo', 'picks', 'carousel'].includes(style)
+                      }
+                    />
+                  )
+                }
+                offerList={!hasHome && sectionOn('offers') ? offers : []}
+                loyalty={!hasHome && sectionOn('loyalty') && !needle ? loyaltyCard : null}
+                best={best}
+                storeKey={listKey && listKey + '.saved'}
               />
-            ) : (
-              <ItemDetails
-                key={opened.id}
-                item={opened}
+            </div>
+          </>
+        )}
+        {priceNote && !(style === 'stories' && !home) && (
+          <p className="mv-price-note foot">{priceNote}</p>
+        )}
+        {docked && (
+          <div className="mv-dock" ref={dock}>
+            {orders && (
+              <SentOrders
+                orders={orders}
+                sent={sent}
+                update={updateSent}
                 lang={lang}
-                imageUrl={imageUrl}
-                fit={fit}
-                notes={!!settings.notes}
-                add={(line) => {
-                  add(line);
-                  itemDialog.current?.close();
-                }}
+                card={card}
+                joinLink={live && loyalty?.slug ? joinLink : undefined}
+                onStamped={onStamped}
               />
             )}
-            {closeButton(itemDialog)}
-          </div>
-        )}
-      </dialog>
-      {ordering && (
-        <dialog
-          ref={listDialog}
-          className="mv-dialog"
-          aria-label={ar ? 'طلبك' : 'Your order'}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) listDialog.current?.close();
-          }}
-        >
-          <div className="mv-dialog-body">
-            {dropped.length > 0 && !lines.length && (
-              <div className="mv-dialog-copy mv-dropped" role="alert">
-                <h3>{ar ? 'الصنف خلص' : 'Sold out'}</h3>
-                <p>
-                  {ar
-                    ? `${dropped.join('، ')} خلص وإنت بتطلب، فاتشال من طلبك. اختار حاجة تانية.`
-                    : `${dropped.join(', ')} ran out while you were ordering, so it was taken off. Choose something else.`}
-                </p>
+            {ordering && count > 0 && (
+              <div className="mv-list-bar">
                 <button
                   type="button"
                   className="mv-main-button"
-                  onClick={() => {
-                    setDropped([]);
-                    listDialog.current?.close();
-                  }}
+                  onClick={() => listDialog.current?.showModal()}
                 >
-                  <span>{ar ? 'ارجع للمنيو' : 'Back to the menu'}</span>
+                  <span>{ar ? 'شوف طلبك' : 'View order'}</span>
+                  <span className="mv-list-sum">
+                    <CountBadge count={count} />
+                    <bdi>{formatPrice(total, lang)}</bdi>
+                  </span>
                 </button>
               </div>
             )}
-            {lines.length > 0 && (
-              <CustomerList
-                dropped={dropped}
-                lines={lines}
-                items={items}
-                lang={lang}
-                change={setLines}
-                send={orders?.send}
-                nearest={orders?.nearest}
-                branches={branches}
-                branch={branch}
-                chooseBranch={chooseBranch}
-                onStale={onStale}
-                onSent={(order) => {
-                  const bought = { ...order, lines: priceMenuOrder(menu, lines)?.lines };
-                  updateSent((list) => [bought, ...list]);
-                  setLines([]);
-                }}
-                detailsKey={orders?.code}
-                onConfirm={() =>
-                  onEvent?.({
-                    kind: 'order',
-                    lines: lines.map((line) => ({ id: line.item, count: line.count })),
-                  })
-                }
-              />
-            )}
-            {closeButton(listDialog)}
           </div>
+        )}
+        <dialog
+          ref={itemDialog}
+          className={'mv-dialog' + (settings.customize === 'page' && !steps ? ' page' : '')}
+          aria-label={opened ? menuText(opened.name, lang) : undefined}
+          onClose={() => setOpenedId(undefined)}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) itemDialog.current?.close();
+          }}
+        >
+          {opened && (
+            <div className="mv-dialog-body">
+              {!ordering ? (
+                <ItemPrices item={opened} lang={lang} imageUrl={imageUrl} fit={fit} />
+              ) : steps ? (
+                <ItemSteps
+                  key={opened.id}
+                  item={opened}
+                  lang={lang}
+                  imageUrl={imageUrl}
+                  fit={fit}
+                  notes={!!settings.notes}
+                  add={(line) => {
+                    add(line);
+                    itemDialog.current?.close();
+                  }}
+                />
+              ) : (
+                <ItemDetails
+                  key={opened.id}
+                  item={opened}
+                  lang={lang}
+                  imageUrl={imageUrl}
+                  fit={fit}
+                  notes={!!settings.notes}
+                  add={(line) => {
+                    add(line);
+                    itemDialog.current?.close();
+                  }}
+                />
+              )}
+              {closeButton(itemDialog)}
+            </div>
+          )}
         </dialog>
-      )}
-    </article>
+        {ordering && (
+          <dialog
+            ref={listDialog}
+            className="mv-dialog"
+            aria-label={ar ? 'طلبك' : 'Your order'}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) listDialog.current?.close();
+            }}
+          >
+            <div className="mv-dialog-body">
+              {dropped.length > 0 && !lines.length && (
+                <div className="mv-dialog-copy mv-dropped" role="alert">
+                  <h3>{ar ? 'الصنف خلص' : 'Sold out'}</h3>
+                  <p>
+                    {ar
+                      ? `${dropped.join('، ')} خلص وإنت بتطلب، فاتشال من طلبك. اختار حاجة تانية.`
+                      : `${dropped.join(', ')} ran out while you were ordering, so it was taken off. Choose something else.`}
+                  </p>
+                  <button
+                    type="button"
+                    className="mv-main-button"
+                    onClick={() => {
+                      setDropped([]);
+                      listDialog.current?.close();
+                    }}
+                  >
+                    <span>{ar ? 'ارجع للمنيو' : 'Back to the menu'}</span>
+                  </button>
+                </div>
+              )}
+              {lines.length > 0 && (
+                <CustomerList
+                  dropped={dropped}
+                  lines={lines}
+                  items={items}
+                  lang={lang}
+                  change={setLines}
+                  send={orders?.send}
+                  nearest={orders?.nearest}
+                  branches={branches}
+                  branch={branch}
+                  chooseBranch={chooseBranch}
+                  onStale={onStale}
+                  onSent={(order) => {
+                    const bought = { ...order, lines: priceMenuOrder(menu, lines)?.lines };
+                    updateSent((list) => [bought, ...list]);
+                    setLines([]);
+                  }}
+                  detailsKey={orders?.code}
+                  table={table}
+                  priceNote={priceNote}
+                  onConfirm={() =>
+                    onEvent?.({
+                      kind: 'order',
+                      lines: lines.map((line) => ({ id: line.item, count: line.count })),
+                    })
+                  }
+                />
+              )}
+              {closeButton(listDialog)}
+            </div>
+          </dialog>
+        )}
+      </article>
+    </OrderCounts.Provider>
   );
 }

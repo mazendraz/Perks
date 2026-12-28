@@ -1,4 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import QRCode from 'qrcode';
 import sharp from 'sharp';
@@ -17,6 +20,7 @@ import {
   type PublicMerchantMenu,
 } from '../../../../packages/contracts/src/merchant-menu.js';
 import { authenticated } from '../auth.js';
+import { menuPage, sharePicture } from '../menu-page.js';
 import type { Config } from '../config.js';
 import { tokenHash } from '../crypto.js';
 import { audit, transaction, type Pools } from '../db.js';
@@ -331,6 +335,26 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
     return row.value;
   }
 
+  // The page itself, when this server also serves the web app: the same one with the shop's name
+  // and picture in its head, for links shared in WhatsApp. An unknown code gets the plain page,
+  // which explains itself.
+  const shell = resolve('apps/web/dist/index.html');
+  if (existsSync(shell))
+    // A whole café opens it from one address.
+    app.get(
+      '/menu/:code',
+      { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } },
+      async (req, reply) => {
+        const html = await readFile(shell, 'utf8');
+        const code = publicParams.safeParse(req.params).data?.code;
+        const live = code && (await published(code).catch(() => undefined));
+        return reply
+          .type('text/html; charset=utf-8')
+          .header('Cache-Control', 'no-cache')
+          .send(live ? menuPage(html, live, { origin: config.PUBLIC_APP_ORIGIN, code }) : html);
+      },
+    );
+
   app.get(
     '/api/v1/public/menus/:code',
     { config: { rateLimit: { max: 1000, timeWindow: '1 minute' } } },
@@ -376,6 +400,66 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
     },
   );
 
+  // The picture under the menu's link in WhatsApp or Facebook: the shop's logo and one product on
+  // the shop's own color. Drawn once per published look, then remembered.
+  const shares = new Map<string, Buffer>();
+  app.get(
+    '/api/v1/public/menus/:code/share.jpg',
+    { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { code } = publicParams.parse(req.params);
+      const live = await published(code);
+      const look = live.menu.theme ?? live.merchant;
+      const picture = sharePicture(live);
+      const key = [code, look.surface, live.merchant.logoAssetId, picture].join();
+      let image = shares.get(key);
+      if (!image) {
+        const asset =
+          picture &&
+          (
+            await pools.pool.query<{ storage_key: string }>(
+              'SELECT storage_key FROM published_menu_image($1, $2)',
+              [code, picture],
+            )
+          ).rows[0];
+        const logoKey =
+          live.merchant.logoAssetId &&
+          (
+            await pools.pool.query<{ key: string | null }>('SELECT published_logo($1,$2) AS key', [
+              live.merchant.id,
+              live.merchant.logoAssetId,
+            ])
+          ).rows[0]?.key;
+        const fitted = async (storageKey: string, side: number) =>
+          sharp(await files.get(storageKey))
+            .resize({ width: side, height: side, fit: 'inside' })
+            .png()
+            .toBuffer({ resolveWithObject: true });
+        const place = async (storageKey: string, side: number, center: number) => {
+          const { data, info } = await fitted(storageKey, side);
+          return {
+            input: data,
+            left: Math.round(center - info.width / 2),
+            top: Math.round((630 - info.height) / 2),
+          };
+        };
+        const parts = [
+          ...(asset ? [await place(asset.storage_key, 520, logoKey ? 860 : 600)] : []),
+          ...(logoKey ? [await place(logoKey, asset ? 300 : 380, asset ? 310 : 600)] : []),
+        ];
+        image = await sharp({
+          create: { width: 1200, height: 630, channels: 3, background: look.surface },
+        })
+          .composite(parts)
+          .jpeg({ quality: 84 })
+          .toBuffer();
+        if (shares.size >= 200) shares.delete(shares.keys().next().value!);
+        shares.set(key, image);
+      }
+      return reply.type('image/jpeg').header('X-Content-Type-Options', 'nosniff').send(image);
+    },
+  );
+
   // Counts from the live menu, with no person behind them (see menu_events). Anything that
   // does not match the live menu is dropped quietly, so a stale page never shows an error.
   const menuEvent = z
@@ -410,11 +494,20 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
 
   app.get(
     '/api/v1/public/menus/:code/qr',
-    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    // A sheet of table codes asks for many at once.
+    { config: { rateLimit: { max: 300, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const { code } = publicParams.parse(req.params);
       // A branch's own QR: orders sent from it go to that branch.
-      const { branch } = z.object({ branch: z.uuid().optional() }).parse(req.query);
+      const { branch, table } = z
+        .object({
+          branch: z.uuid().optional(),
+          table: z
+            .string()
+            .regex(/^\d{1,4}$/)
+            .optional(),
+        })
+        .parse(req.query);
       await published(code);
       if (branch)
         requireCondition(
@@ -423,11 +516,12 @@ export function merchantMenuModule(app: FastifyInstance, pools: Pools, config: C
           'NOT_FOUND',
           404,
         );
-      const link =
-        config.PUBLIC_APP_ORIGIN +
-        '/menu/' +
-        code +
-        (branch ? '?b=' + encodeURIComponent(branch) : '');
+      // A table's QR also carries its number, so the customer never types it.
+      const query = new URLSearchParams({
+        ...(branch && { b: branch }),
+        ...(table && { t: table }),
+      });
+      const link = config.PUBLIC_APP_ORIGIN + '/menu/' + code + (query.size ? '?' + query : '');
       const image = await QRCode.toBuffer(link, {
         width: 768,
         margin: 4,

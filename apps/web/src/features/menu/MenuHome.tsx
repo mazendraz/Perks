@@ -18,7 +18,7 @@ import {
   ProductImage,
   type ImageUrl,
 } from './menu-bits.js';
-import { OfferCarousel, ShopMark } from './MenuParts.js';
+import { OfferCarousel, OfferStories, ShopMark } from './MenuParts.js';
 import { Feature } from './MenuStyles.js';
 import { homeDesigns, type MenuStyle } from './menu-theme.js';
 
@@ -46,6 +46,7 @@ export function MenuHome({
   actions,
   search,
   finding,
+  suggest,
   open,
   quick,
   goCategory,
@@ -69,6 +70,8 @@ export function MenuHome({
   search: ReactNode;
   /** Something is typed in the search: its results take the page. */
   finding: boolean;
+  /** "Can't decide?", when the owner turned it on. */
+  suggest?: ReactNode;
   open: (item: MenuItem) => void;
   quick?: (item: MenuItem) => void;
   goCategory: (id: string) => void;
@@ -84,6 +87,9 @@ export function MenuHome({
   const pictures = look.categories ?? design.pictures;
   const cover = (category: Category) => category.items.find(pictured);
   const name = (item: MenuItem) => menuText(item.name, lang);
+  const fresh = [...items.values()]
+    .filter((item) => item.available && item.tags?.includes('new') && pictured(item))
+    .slice(0, 8);
   const parts = homeSections(menu).filter((entry) => entry.on);
 
   const categoryPicture = (category: Category) => {
@@ -204,17 +210,29 @@ export function MenuHome({
     );
   };
   const sections: Record<string, ReactNode> = {
-    offers: offers.length > 0 && (
-      <OfferCarousel
-        offers={offers}
-        autoplay={menu.autoplay !== false}
-        lang={lang}
-        imageUrl={imageUrl}
-        items={items}
-        open={open}
-        cards={look.offers === 'cards'}
-      />
-    ),
+    offers:
+      look.offers === 'stories'
+        ? (offers.length > 0 || fresh.length > 0) && (
+            <OfferStories
+              offers={offers}
+              fresh={fresh}
+              lang={lang}
+              imageUrl={imageUrl}
+              items={items}
+              open={open}
+            />
+          )
+        : offers.length > 0 && (
+            <OfferCarousel
+              offers={offers}
+              autoplay={menu.autoplay !== false}
+              lang={lang}
+              imageUrl={imageUrl}
+              items={items}
+              open={open}
+              cards={look.offers === 'cards'}
+            />
+          ),
     best: best.length > 0 && (
       <section className="mv-home-section" aria-label={ar ? 'الأكتر طلبًا' : 'Best sellers'}>
         {bestBody()}
@@ -261,11 +279,12 @@ export function MenuHome({
           <div className="mv-actions">{actions}</div>
         </div>
         <h1 className="mv-hero-mark">
-          <ShopMark brand={brand} logoUrl={logoUrl} size={logoSize} />
+          <ShopMark brand={brand} logoUrl={logoUrl} size={logoSize} line />
         </h1>
         {intro}
       </header>
       {search}
+      {!finding && suggest}
       {!finding && (
         <div className={'mv-home-flow' + (rail ? ' with-rail' : '')}>
           {rail && (

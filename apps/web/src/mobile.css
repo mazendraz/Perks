@@ -133,3 +133,54 @@
 .section-heading > :first-child {
   margin-inline-end: auto;
 }
+
+/* The shop owner's phone: one slim row for the account, then the shop's sections. */
+@media (max-width: 900px) {
+  .workspace-merchant .sidebar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    padding: 4px 13px;
+  }
+  .workspace-merchant .sidebar nav {
+    display: flex;
+    flex-direction: row;
+    flex: 1;
+    gap: 4px;
+    padding: 0;
+  }
+  .workspace-merchant .sidebar nav button {
+    width: auto;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 10px;
+    white-space: nowrap;
+  }
+  .workspace-merchant .sidebar a.merchant-picker {
+    order: 1;
+    width: auto;
+    min-height: 44px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 12px;
+  }
+  .workspace-merchant .sidebar label.merchant-picker {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
+@media (max-width: 640px) {
+  .workspace-merchant .owner-sections.six button:nth-child(n) {
+    min-height: 50px;
+    padding-block: 6px;
+    gap: 3px;
+  }
+  /* Inside a section its own title is enough; the shop's name is on the overview. */
+  .workspace-merchant:has(.me-studio) .page-heading {
+    display: none;
+  }
+}

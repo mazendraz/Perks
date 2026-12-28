@@ -61,8 +61,6 @@ export type BodyProps = {
   /** Straight into the order, or open first when there is something to choose. Absent on a menu
    *  that takes no orders: then no template draws an order button. */
   quick?: (item: MenuItem) => void;
-  /** An item or the order is open over the menu: Stories wait. */
-  paused: boolean;
   searching: boolean;
   query: string;
   setQuery: (query: string) => void;
@@ -76,6 +74,10 @@ export type BodyProps = {
   /** Offers to show in the browsing (when the menu has no first page). */
   offers: ReactNode;
   offerList: MenuOffer[];
+  /** Best sellers in a row over the sections, in the templates that do not lead with their own. */
+  bestRow: ReactNode;
+  /** Sections start folded, for long menus. */
+  folded: boolean;
   loyalty: ReactNode;
   best: MenuItem[];
   /** Where this phone keeps Swipe & Pick's saved items until the tab closes. */
@@ -86,7 +88,13 @@ const itemName = (item: MenuItem, lang: Language) => menuText(item.name, lang);
 const ar = (lang: Language) => lang === 'ar';
 
 /** The section being read, for a bar of section names that follows the page. */
-function useSpy(categories: Category[], prefix: string, bar: React.RefObject<HTMLElement | null>) {
+function useSpy(
+  categories: Category[],
+  prefix: string,
+  bar: React.RefObject<HTMLElement | null>,
+  /** The names stand beside the items, not over them. */
+  beside = false,
+) {
   const [active, setActive] = useState(categories[0]?.id ?? '');
   const tapped = useRef(0);
   const sectionId = (id: string) => `${prefix}-${id}`;
@@ -94,7 +102,11 @@ function useSpy(categories: Category[], prefix: string, bar: React.RefObject<HTM
     const frame = scroller(bar.current);
     const update = () => {
       if (Date.now() < tapped.current) return;
-      const top = (bar.current?.getBoundingClientRect().bottom ?? 0) + 16;
+      // A preview that isn't open yet has no places to read.
+      if (!bar.current?.getClientRects().length) return;
+      const top = beside
+        ? (frame?.getBoundingClientRect().top ?? 0) + 96
+        : (bar.current?.getBoundingClientRect().bottom ?? 0) + 16;
       let current = categories[0]?.id ?? '';
       for (const category of categories) {
         const section = document.getElementById(sectionId(category.id));
@@ -114,9 +126,14 @@ function useSpy(categories: Category[], prefix: string, bar: React.RefObject<HTM
     // Only the bar scrolls sideways to its current section, never the page.
     const element = bar.current;
     const current = element?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (!element || !current || element.scrollWidth <= element.clientWidth) return;
+    if (!element || !current) return;
     const box = element.getBoundingClientRect();
     const place = current.getBoundingClientRect();
+    if (beside) {
+      element.scrollBy({ top: place.top + place.height / 2 - (box.top + box.height / 2) });
+      return;
+    }
+    if (element.scrollWidth <= element.clientWidth) return;
     element.scrollBy({ left: place.left + place.width / 2 - (box.left + box.width / 2) });
   }, [active]);
   const jump = (id: string, smooth = true) => {
@@ -187,6 +204,66 @@ function useFocus(focus: BodyProps['focus'], go: (id: string) => void) {
   }, [focus?.seq]);
 }
 
+/** Long menus: every section folded under its name but the first. Jumping to one opens it. */
+function useFolds(categories: Category[], folded: boolean, spy: ReturnType<typeof useSpy>) {
+  const [opened, setOpened] = useState<string[]>([]);
+  const isOpen = (id: string) => !folded || id === categories[0]?.id || opened.includes(id);
+  const jump = (id: string, smooth = true) => {
+    if (!isOpen(id)) setOpened((list) => [...list, id]);
+    requestAnimationFrame(() => spy.jump(id, smooth));
+  };
+  const toggle = (id: string) =>
+    setOpened((list) => (list.includes(id) ? list.filter((entry) => entry !== id) : [...list, id]));
+  return { folded, isOpen, toggle, spy: { ...spy, jump } };
+}
+/** A section's name; in a folded menu it opens and closes its items. */
+function SectionName({
+  category,
+  lang,
+  folds,
+  count,
+  className,
+}: {
+  category: Category;
+  lang: Language;
+  folds: ReturnType<typeof useFolds>;
+  count?: boolean;
+  className?: string;
+}) {
+  const name = (
+    <>
+      <bdi>{menuText(category.name, lang)}</bdi>
+      {(count || folds.folded) && <small>{countText(category.items.length, lang)}</small>}
+    </>
+  );
+  const open = folds.isOpen(category.id);
+  return (
+    <h2 className={className}>
+      {folds.folded ? (
+        <button
+          type="button"
+          className="mv-fold-name-button"
+          aria-expanded={open}
+          onClick={() => folds.toggle(category.id)}
+        >
+          {name}
+          <MenuIcon name="chevron" size={20} />
+        </button>
+      ) : (
+        name
+      )}
+    </h2>
+  );
+}
+const Note = ({ item, lang }: { item: MenuItem; lang: Language }) => {
+  const text = menuText(item.description, lang);
+  return text ? (
+    <small className="mv-row-note" dir="auto">
+      {text}
+    </small>
+  ) : null;
+};
+
 /* ---- 01 Photo Menu: a two-column gallery in even frames ---- */
 function PhotoBody({
   categories,
@@ -200,24 +277,25 @@ function PhotoBody({
   offers,
   search,
   loyalty,
+  bestRow,
+  folded,
 }: BodyProps) {
   const prefix = useId().replace(/\W/g, '');
   const bar = useRef<HTMLElement>(null);
-  const spy = useSpy(categories, prefix, bar);
+  const folds = useFolds(categories, folded && !searching, useSpy(categories, prefix, bar));
+  const { spy } = folds;
   useFocus(focus, (id) => spy.jump(id, false));
   return (
     <div className="mv-gallery-page">
       {offers}
+      {bestRow}
       <SectionNav categories={categories} lang={lang} spy={spy} bar={bar} search={search} />
       {!categories.length && <Empty lang={lang} searching={searching} />}
       {categories.map((category, index) => (
         <Fragment key={category.id}>
           <section id={spy.sectionId(category.id)} className="mv-section">
-            <h2>
-              <bdi>{menuText(category.name, lang)}</bdi>
-              <small>{countText(category.items.length, lang)}</small>
-            </h2>
-            <ul className="mv-gallery">
+            <SectionName category={category} lang={lang} folds={folds} count />
+            <ul className="mv-gallery" hidden={!folds.isOpen(category.id)}>
               {category.items.map((item) => (
                 <li key={item.id} className={'mv-tile' + (item.available ? '' : ' unavailable')}>
                   <button type="button" className="mv-tile-open" onClick={() => open(item)}>
@@ -231,6 +309,7 @@ function PhotoBody({
                     />
                     <span className="mv-tile-copy">
                       <strong dir="auto">{itemName(item, lang)}</strong>
+                      <Note item={item} lang={lang} />
                       <Price item={item} lang={lang} />
                       <Marks item={item} lang={lang} />
                     </span>
@@ -247,7 +326,7 @@ function PhotoBody({
   );
 }
 
-/* ---- 02 Price List: a printed café menu; a line opens on its details ---- */
+/* ---- 02 Price List: a printed café menu, words only; a line opens on its picture and details ---- */
 function PriceBody({
   categories,
   lang,
@@ -260,10 +339,12 @@ function PriceBody({
   offers,
   search,
   loyalty,
+  folded,
 }: BodyProps) {
   const prefix = useId().replace(/\W/g, '');
   const bar = useRef<HTMLElement>(null);
-  const spy = useSpy(categories, prefix, bar);
+  const folds = useFolds(categories, folded && !searching, useSpy(categories, prefix, bar));
+  const { spy } = folds;
   const [opened, setOpened] = useState('');
   useFocus(focus, (id) => spy.jump(id, false));
   return (
@@ -280,10 +361,8 @@ function PriceBody({
       {!categories.length && <Empty lang={lang} searching={searching} />}
       {categories.map((category) => (
         <section key={category.id} id={spy.sectionId(category.id)} className="mv-section">
-          <h2 className="mv-divider">
-            <bdi>{menuText(category.name, lang)}</bdi>
-          </h2>
-          <ul className="mv-print-list">
+          <SectionName category={category} lang={lang} folds={folds} className="mv-divider" />
+          <ul className="mv-print-list" hidden={!folds.isOpen(category.id)}>
             {category.items.map((item) => {
               const isOpen = opened === item.id;
               const description = menuText(item.description, lang);
@@ -293,7 +372,6 @@ function PriceBody({
                   key={item.id}
                   className={
                     'mv-print-item' +
-                    (pictured(item) ? ' with-photo' : '') +
                     (item.available ? '' : ' unavailable') +
                     (isOpen ? ' open' : '')
                   }
@@ -305,14 +383,6 @@ function PriceBody({
                     aria-controls={panel}
                     onClick={() => setOpened(isOpen ? '' : item.id)}
                   >
-                    {pictured(item) && (
-                      <ProductImage
-                        item={item}
-                        imageUrl={imageUrl}
-                        fit={fit}
-                        className="mv-frame mv-print-thumb"
-                      />
-                    )}
                     <strong dir="auto">{itemName(item, lang)}</strong>
                     <i className="mv-leader" aria-hidden="true" />
                     <Price item={item} lang={lang} />
@@ -447,6 +517,7 @@ function PicksBody({
   search,
   loyalty,
   best,
+  folded,
 }: BodyProps) {
   const prefix = useId().replace(/\W/g, '');
   const bar = useRef<HTMLElement>(null);
@@ -468,7 +539,8 @@ function PicksBody({
       items: category.items.filter((item) => item !== cover || category.items.length === 1),
     }))
     .filter((category) => category.items.length);
-  const spy = useSpy(rest, prefix, bar);
+  const folds = useFolds(rest, folded && !searching, useSpy(rest, prefix, bar));
+  const { spy } = folds;
   useFocus(focus, (id) => spy.jump(id, false));
   return (
     <div className="mv-picks">
@@ -500,10 +572,8 @@ function PicksBody({
       {!rest.length && <Empty lang={lang} searching={searching} />}
       {rest.map((category) => (
         <section key={category.id} id={spy.sectionId(category.id)} className="mv-section">
-          <h2>
-            <bdi>{menuText(category.name, lang)}</bdi>
-          </h2>
-          <ul className="mv-rows">
+          <SectionName category={category} lang={lang} folds={folds} />
+          <ul className="mv-rows" hidden={!folds.isOpen(category.id)}>
             {category.items.map((item) => (
               <Row
                 key={item.id}
@@ -592,7 +662,15 @@ function CarouselBody({
   const [picked, setPicked] = useState(focus?.id ?? '');
   const category = categories.find((entry) => entry.id === picked) ?? categories[0];
   const track = useRef<HTMLDivElement>(null);
+  const thumbs = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
+  useEffect(() => {
+    const row = thumbs.current;
+    const place = row?.children[index]?.getBoundingClientRect();
+    if (!row || !place) return;
+    const box = row.getBoundingClientRect();
+    row.scrollBy({ left: place.left + place.width / 2 - (box.left + box.width / 2) });
+  }, [index]);
   const items = category?.items ?? [];
   const item = items[Math.min(index, items.length - 1)];
   useEffect(() => {
@@ -649,15 +727,23 @@ function CarouselBody({
         ))}
       </div>
       {items.length > 1 && (
-        <div className="mv-dots">
-          {items.slice(0, 12).map((entry, at) => (
+        <div className="mv-thumbs" ref={thumbs}>
+          {items.map((entry, at) => (
             <button
               key={entry.id}
               type="button"
               aria-label={(ar(lang) ? 'اعرض ' : 'Show ') + itemName(entry, lang)}
               aria-current={at === index || undefined}
               onClick={() => showChild(track.current, at, 'center')}
-            />
+            >
+              <ProductImage
+                item={entry}
+                imageUrl={imageUrl}
+                fit={fit}
+                icon={categoryIcon(category)}
+                className="mv-frame round"
+              />
+            </button>
           ))}
         </div>
       )}
@@ -681,6 +767,28 @@ function CarouselBody({
           </button>
         )}
       </div>
+      {items.length > 2 && (
+        <section className="mv-section">
+          <h2>
+            <bdi>{menuText(category.name, lang)}</bdi>
+            <small>{countText(items.length, lang)}</small>
+          </h2>
+          <ul className="mv-rows">
+            {items.map((entry) => (
+              <Row
+                key={entry.id}
+                item={entry}
+                lang={lang}
+                imageUrl={imageUrl}
+                fit={fit}
+                open={open}
+                quick={quick}
+                icon={categoryIcon(category)}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
       {loyalty}
     </div>
   );
@@ -758,7 +866,14 @@ function AccordionBody({
                 )}
                 <span className="mv-fold-name">
                   <strong dir="auto">{menuText(category.name, lang)}</strong>
-                  <small>{countText(category.items.length, lang)}</small>
+                  <small>
+                    {isOpen
+                      ? countText(category.items.length, lang)
+                      : category.items
+                          .slice(0, 3)
+                          .map((item) => itemName(item, lang))
+                          .join(ar(lang) ? '، ' : ', ') + (category.items.length > 3 ? '…' : '')}
+                  </small>
                 </span>
                 <span className="mv-fold-chevron" aria-hidden="true">
                   <MenuIcon name="chevron" size={22} />
@@ -804,6 +919,7 @@ function BuildBody({
   focus,
   offers,
   loyalty,
+  bestRow,
 }: BodyProps) {
   const [chosen, setChosen] = useState(focus?.id ?? '');
   const top = useRef<HTMLDivElement>(null);
@@ -857,19 +973,34 @@ function BuildBody({
       {step === 1 && offers}
       {!categories.length && <Empty lang={lang} searching={searching} />}
       {step === 1 ? (
-        <ul className="mv-category-grid show-icons">
-          {categories.map((entry) => (
-            <li key={entry.id}>
-              <button type="button" onClick={() => choose(entry.id)}>
-                <span className="mv-category-icon" aria-hidden="true">
-                  <MenuIcon name={categoryIcon(entry)} size={30} />
-                </span>
-                <strong dir="auto">{menuText(entry.name, lang)}</strong>
-                <small>{countText(entry.items.length, lang)}</small>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="mv-category-grid">
+            {categories.map((entry) => {
+              const cover = entry.items.find(pictured);
+              return (
+                <li key={entry.id}>
+                  <button type="button" onClick={() => choose(entry.id)}>
+                    {cover ? (
+                      <ProductImage
+                        item={cover}
+                        imageUrl={imageUrl}
+                        fit={fit}
+                        className="mv-frame mv-category-photo"
+                      />
+                    ) : (
+                      <span className="mv-category-icon" aria-hidden="true">
+                        <MenuIcon name={categoryIcon(entry)} size={30} />
+                      </span>
+                    )}
+                    <strong dir="auto">{menuText(entry.name, lang)}</strong>
+                    <small>{countText(entry.items.length, lang)}</small>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {bestRow}
+        </>
       ) : (
         <>
           {!searching && !single && (
@@ -928,7 +1059,7 @@ function BuildBody({
   );
 }
 
-/* ---- 07 Stories: one item per screen, tap or swipe through, sections always at hand ---- */
+/* ---- 07 Stories: one item per screen, turned by the customer, sections always at hand ---- */
 type Slide = { key: string; group: number; item?: MenuItem; offer?: MenuOffer };
 function StoriesBody({
   categories,
@@ -938,7 +1069,6 @@ function StoriesBody({
   fit,
   open,
   quick,
-  paused,
   searching,
   listCount,
   focus,
@@ -956,8 +1086,6 @@ function StoriesBody({
   ];
   const signature = slides.map((slide) => slide.key).join();
   const [at, setAt] = useState(0);
-  const [held, setHeld] = useState(false);
-  const [browsing, setBrowsing] = useState(false);
   const press = useRef<{ x: number; y: number; time: number } | null>(null);
   const pressedAt = useRef(0);
   const swiped = useRef(false);
@@ -984,7 +1112,7 @@ function StoriesBody({
   const group = slides.filter((entry) => entry.group === slide.group);
   const place = group.indexOf(slide);
   const go = (to: number) => setAt(Math.max(0, Math.min(slides.length - 1, to)));
-  // A swipe or a long press (to pause) is not also a tap; a key press always is.
+  // A swipe or a long press is not also a tap; a key press always is.
   const tap = (event: { detail: number }, to: number) => {
     if (event.detail > 0 && (swiped.current || Date.now() - pressedAt.current > 450)) return;
     go(to);
@@ -1012,10 +1140,8 @@ function StoriesBody({
         press.current = { x: event.clientX, y: event.clientY, time: Date.now() };
         pressedAt.current = Date.now();
         swiped.current = false;
-        setHeld(true);
       }}
       onPointerUp={(event) => {
-        setHeld(false);
         const start = press.current;
         press.current = null;
         if (!start) return;
@@ -1026,20 +1152,13 @@ function StoriesBody({
           go(current + (dx < 0 !== rtl ? 1 : -1));
         }
       }}
-      onPointerCancel={() => setHeld(false)}
-      onPointerLeave={() => setHeld(false)}
+      onPointerCancel={() => {
+        press.current = null;
+      }}
     >
       <div className="mv-story-bars" aria-hidden="true">
         {group.map((entry, n) => (
-          <i key={entry.key} className={n < place ? 'full' : undefined}>
-            {n === place && (
-              <b
-                key={slide.key}
-                style={{ animationPlayState: paused || held || browsing ? 'paused' : 'running' }}
-                onAnimationEnd={() => current < slides.length - 1 && go(current + 1)}
-              />
-            )}
-          </i>
+          <i key={entry.key} className={n <= place ? 'full' : undefined} />
         ))}
       </div>
       {sections.length > 1 && (
@@ -1105,6 +1224,7 @@ function StoriesBody({
         {item ? (
           <button type="button" className="mv-story-name" onClick={() => open(item)}>
             <strong dir="auto">{name}</strong>
+            <Note item={item} lang={lang} />
             <Price item={item} lang={lang} />
           </button>
         ) : (
@@ -1148,10 +1268,7 @@ function StoriesBody({
             type="button"
             className="mv-story-all"
             aria-label={rtl ? 'كل الأصناف' : 'All items'}
-            onClick={() => {
-              setBrowsing(true);
-              index.current?.showModal();
-            }}
+            onClick={() => index.current?.showModal()}
           >
             <MenuIcon name="grid" size={22} />
           </button>
@@ -1161,7 +1278,6 @@ function StoriesBody({
         ref={index}
         className="mv-dialog mv-story-index"
         aria-label={rtl ? 'كل الأصناف' : 'All items'}
-        onClose={() => setBrowsing(false)}
         onClick={(event) => {
           if (event.target === event.currentTarget) index.current?.close();
         }}
@@ -1224,21 +1340,19 @@ function SidebarBody({
   offers,
   search,
   loyalty,
+  bestRow,
 }: BodyProps) {
   const prefix = useId().replace(/\W/g, '');
-  const rail = useRef<HTMLElement>(null);
-  const spy = useSpy(categories, prefix, rail);
+  const rail = useRef<HTMLDivElement>(null);
+  const spy = useSpy(categories, prefix, rail, true);
   useFocus(focus, (id) => spy.jump(id, false));
   return (
     <div className="mv-side-page">
       {offers}
+      {bestRow}
       <div className={'mv-side' + (categories.length < 2 ? ' single' : '')}>
-        <nav
-          ref={rail}
-          className="mv-rail"
-          aria-label={ar(lang) ? 'أقسام المنيو' : 'Menu sections'}
-        >
-          <div className="mv-rail-list">
+        <nav className="mv-rail" aria-label={ar(lang) ? 'أقسام المنيو' : 'Menu sections'}>
+          <div className="mv-rail-list" ref={rail}>
             {search && <BarSearch lang={lang} search={search} />}
             {categories.map((category) => (
               <a
@@ -1326,8 +1440,6 @@ function Shelf({
   quick?: (item: MenuItem) => void;
   all: () => void;
 }) {
-  const track = useRef<HTMLUListElement>(null);
-  const [index, setIndex] = useState(0);
   const { items } = category;
   const name = menuText(category.name, lang);
   return (
@@ -1343,11 +1455,7 @@ function Shelf({
           </button>
         )}
       </div>
-      <ul
-        ref={track}
-        className="mv-shelf-track"
-        onScroll={() => setIndex(middleChild(track.current))}
-      >
+      <ul className="mv-shelf-track">
         {items.map((item) => (
           <li key={item.id} className={'mv-shot-card' + (item.available ? '' : ' unavailable')}>
             <button type="button" className="mv-tile-open" onClick={() => open(item)}>
@@ -1362,25 +1470,13 @@ function Shelf({
               <span className="mv-tile-copy">
                 <strong dir="auto">{itemName(item, lang)}</strong>
                 <Price item={item} lang={lang} />
+                <Marks item={item} lang={lang} />
               </span>
             </button>
             <AddButton item={item} lang={lang} quick={quick} className="mv-plus on-frame" />
           </li>
         ))}
       </ul>
-      {items.length > 1 && items.length <= 8 && (
-        <div className="mv-dots" aria-hidden="true">
-          {items.map((item, at) => (
-            <button
-              key={item.id}
-              type="button"
-              tabIndex={-1}
-              aria-current={at === index || undefined}
-              onClick={() => showChild(track.current, at, 'start')}
-            />
-          ))}
-        </div>
-      )}
     </section>
   );
 }
@@ -1459,6 +1555,17 @@ function ExploreBody({
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
+          {!searching && categories.length > 1 && (
+            <Chips
+              label={ar(lang) ? 'أقسام المنيو' : 'Menu sections'}
+              options={categories.map((entry) => ({
+                id: entry.id,
+                name: menuText(entry.name, lang),
+              }))}
+              current=""
+              pick={show}
+            />
+          )}
           {offers}
           {!categories.length && <Empty lang={lang} searching={searching} />}
           {categories.map((category) => (
@@ -1613,7 +1720,7 @@ function SwipeBody({
               className="mv-swipe-stamp add"
               style={{ opacity: Math.min(1, Math.max(0, shift / 90)) }}
             >
-              {rtl ? 'احفظ' : 'Save'}
+              {rtl ? 'عاجبني' : 'Like'}
             </b>
             <b
               className="mv-swipe-stamp skip"
@@ -1724,43 +1831,25 @@ function SwipeBody({
                 {card(item, true)}
               </div>
               <div className="mv-swipe-buttons">
-                <button
-                  type="button"
-                  className="small"
-                  aria-label={rtl ? 'ارجع للي قبله' : 'Back to the last one'}
-                  disabled={at === 0 || !!leaving}
-                  onClick={() => {
-                    setAt(at - 1);
-                    setNote('');
-                  }}
-                >
-                  <MenuIcon name="undo" size={20} />
-                </button>
-                <button type="button" aria-label={rtl ? 'عدّي' : 'Skip'} onClick={() => decide(-1)}>
-                  <MenuIcon name="close" size={24} />
+                <button type="button" disabled={!!leaving} onClick={() => decide(-1)}>
+                  {rtl ? 'اللي بعده' : 'Next one'}
                 </button>
                 <button
                   type="button"
                   className="yes"
-                  aria-label={(rtl ? 'احفظ: ' : 'Save: ') + itemName(item, lang)}
+                  aria-label={(rtl ? 'عاجبني، احفظ: ' : 'I like it, save: ') + itemName(item, lang)}
+                  disabled={!!leaving}
                   onClick={() => decide(1)}
                 >
-                  <MenuIcon name="heart" size={26} />
+                  <MenuIcon name="heart" size={20} />
+                  {rtl ? 'عاجبني' : 'I like it'}
                 </button>
-                {quick && (
-                  <button
-                    type="button"
-                    className="add"
-                    aria-label={(rtl ? 'ضيف للطلب: ' : 'Add to order: ') + itemName(item, lang)}
-                    onClick={() => quick(item)}
-                  >
-                    <MenuIcon name="plus" size={22} />
-                  </button>
-                )}
               </div>
               <p className="mv-swipe-hint" role="status">
                 {note ||
-                  (rtl ? 'اسحب يمين تحفظ، وشمال تعدّي' : 'Swipe right to save, left to skip')}
+                  (rtl
+                    ? 'اللي بيعجبك بيتحفظ فوق، والضغط على الكارت بيفتحه'
+                    : 'What you like is saved above; tap the card to open it')}
               </p>
             </>
           ) : (

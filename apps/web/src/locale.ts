@@ -44,6 +44,7 @@ export function intlLocale(lang: string): string {
 
 /** Arabic noun forms for counts: [singular, dual, plural (3–10)]. */
 export const AR_NOUNS = {
+  edit: ['تعديل', 'تعديلين', 'تعديلات'],
   day: ['يوم', 'يومين', 'أيام'],
   month: ['شهر', 'شهرين', 'شهور'],
   minute: ['دقيقة', 'دقيقتين', 'دقايق'],

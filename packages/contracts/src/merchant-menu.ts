@@ -1,7 +1,16 @@
 import { z } from 'zod';
 import { brandFont, type BrandFont } from './branding.js';
+import {
+  imageFits,
+  menuAllergens,
+  menuCharacters,
+  menuSections,
+  menuTags,
+} from './menu-options.js';
+export * from './menu-options.js';
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const price = z.number().int().min(0).max(100_000_000);
 
@@ -23,10 +32,6 @@ const localizedDescription = z
 const offerText = (max: number) =>
   z.object({ ar: z.string().trim().max(max), en: z.string().trim().max(max) }).strict();
 
-/** Small marks on an item: best seller, new, spicy, and Lent-friendly (no animal products). */
-export const menuTags = ['best', 'new', 'spicy', 'vegan'] as const;
-export type MenuTag = (typeof menuTags)[number];
-
 /** A size ("Large", at its full price) or an extra ("Extra shot", added to the price). */
 export const menuOptionSchema = z
   .object({
@@ -41,13 +46,6 @@ export const menuOptionSchema = z
 /** A product photo: an image the shop uploaded, cropped square by the editor. */
 const photo = z.uuid().nullable().optional();
 
-/**
- * How a photo sits in its frame. `fit` shows all of it on its own background color, `fill` covers
- * the frame (cropping around `focus`), `auto` decides from the photo: plain studio backgrounds
- * fit, photographs with a scene fill.
- */
-export const imageFits = ['auto', 'fit', 'fill'] as const;
-export type ImageFit = (typeof imageFits)[number];
 /** The point of the photo that stays in view when it is cropped, in percent from the top left. */
 const focus = z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) }).strict();
 
@@ -92,6 +90,11 @@ export const menuItemSchema = z
     focus: focus.optional(),
     /** The cover of the "House Picks" style. */
     featured: z.boolean().optional(),
+    /** How long a service takes (a haircut, a wash), in minutes. */
+    minutes: z.number().int().min(1).max(1440).optional(),
+    /** Per serving, as the shop states it. */
+    calories: z.number().int().min(0).max(9999).optional(),
+    allergens: z.array(z.enum(menuAllergens)).max(menuAllergens.length).optional(),
   })
   .strict();
 
@@ -125,10 +128,6 @@ export const menuThemeSchema = z
   .object({ primary: color, accent: color, surface: color, font: brandFont })
   .strict();
 
-/** The parts of the menu's first page, in the owner's order. */
-export const menuSections = ['offers', 'best', 'categories', 'loyalty'] as const;
-export type MenuSection = (typeof menuSections)[number];
-
 /**
  * How the menu is laid out beyond its template. Every field is optional: a menu saved before any
  * of them existed looks as it did, and the defaults below are the ones the menu uses.
@@ -156,7 +155,12 @@ export const menuLookSchema = z
     density: z.enum(['comfortable', 'compact']).optional(),
     /** How an item opens to be chosen. Build Your Drink always goes step by step. */
     customize: z.enum(['sheet', 'page', 'steps']).optional(),
-    offers: z.enum(['slides', 'cards']).optional(),
+    offers: z.enum(['slides', 'cards', 'stories']).optional(),
+    character: z.enum(menuCharacters).optional(),
+    /** Every section folded under its name but the first, for long menus. */
+    folded: z.boolean().optional(),
+    /** "Can't decide?": suggests an item, one at a time. */
+    suggest: z.boolean().optional(),
     /** Let customers write a note on an item ("no sugar, please"). */
     notes: z.boolean().optional(),
   })
@@ -194,6 +198,8 @@ const menuOf = <Item extends typeof menuItemSchema | typeof unfinishedItemSchema
               id: z.uuid(),
               name: localizedName,
               items: z.array(item).max(40),
+              /** Shown only between these times of the day (breakfast); past midnight is fine. */
+              hours: z.object({ from: time, to: time }).strict().nullable().optional(),
             })
             .strict(),
         )
@@ -204,6 +210,9 @@ const menuOf = <Item extends typeof menuItemSchema | typeof unfinishedItemSchema
       /** Turn the hero slides every 5 seconds. On unless the owner turns it off. */
       autoplay: z.boolean().optional(),
       theme: menuThemeSchema.nullable().optional(),
+      /** What the prices mean, as the owner states it: nothing is added at the till, or tax and
+       *  service are. Unsaid, the menu claims neither. */
+      priceNote: z.enum(['final', 'plus']).optional(),
       look: menuLookSchema.optional(),
     })
     .strict()

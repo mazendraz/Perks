@@ -51,7 +51,7 @@ import { LoyaltyCard } from '../../../../packages/ui/src/LoyaltyCard.js';
 import { api, errorText } from '../api.js';
 import { EmailTypoHint } from './EmailTypoHint.js';
 import { intlLocale, arCount } from '../locale.js';
-import { MerchantMenuEditor } from './MerchantMenu.js';
+import { MerchantMenuEditor } from './MerchantMenuEditor.js';
 import { useUrlTab } from '../url-tab.js';
 import { StaffActivity } from './StaffActivity.js';
 import { OwnerToday } from './TodayStrip.js';

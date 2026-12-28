@@ -1,7 +1,11 @@
 import type { CSSProperties } from 'react';
-import { brandFontInfo, type BrandFont } from '../../../../../packages/contracts/src/branding.js';
+import {
+  brandFontInfo,
+  type BrandFont,
+} from '../../../../../packages/contracts/src/brand-fonts.js';
 import type {
   MenuBrand,
+  MenuCharacter,
   MenuLook as MenuLookSettings,
   MerchantMenu,
 } from '../../../../../packages/contracts/src/merchant-menu.js';
@@ -122,6 +126,27 @@ const lettering: Record<MenuStyle, { heading: string; body: string }> = {
   swipe: modern,
 };
 
+/** Lettering that comes with the menu's personality, over the template's own. */
+const characterLettering: Record<MenuCharacter, { heading: string; body: string }> = {
+  clean: {
+    heading: "'Menu Figtree', 'Menu Plex', system-ui, sans-serif",
+    body: "'Menu Figtree', 'Menu Plex', system-ui, sans-serif",
+  },
+  warm: display,
+  classic: {
+    heading: "'Menu Newsreader', 'Menu Amiri', Georgia, serif",
+    body: "'Menu Figtree', 'Menu Plex', system-ui, sans-serif",
+  },
+  bold: {
+    heading: "'Menu Lalezar', 'Menu Cairo', system-ui, sans-serif",
+    body: "'Menu Cairo', system-ui, sans-serif",
+  },
+  playful: {
+    heading: "'Menu Baloo', system-ui, sans-serif",
+    body: "'Menu Baloo', system-ui, sans-serif",
+  },
+};
+
 /** `color`, darkened only as far as white text needs. */
 function under(color: string, ratio: number) {
   for (let step = 0; step < 20; step++) {
@@ -152,6 +177,7 @@ function pastels(primary: string, accent: string, surface: string, text: string,
 export function menuThemeStyle(
   { primary, accent, surface, font }: MenuLook,
   style?: MenuStyle,
+  character?: MenuCharacter,
 ): CSSProperties {
   const darkPage = readableOn(surface) === '#ffffff';
   // Text carries a little of the shop color, as ink on a printed menu would.
@@ -163,7 +189,7 @@ export function menuThemeStyle(
   const band = contrast(seen, readableOn(seen)) >= 4.5 ? seen : under(seen, 4.5);
   // The corner under the logo is the page itself, or white when the page is too dark for one.
   const paper = contrast(surface, ink) >= 8 ? surface : '#fffdf8';
-  const set = style && lettering[style];
+  const set = character ? characterLettering[character] : style && lettering[style];
   const card = darkPage ? mix(surface, '#ffffff', 0.07) : mix(surface, '#ffffff', 0.65);
   return {
     '--m-primary': primary,

@@ -6,7 +6,13 @@ import type {
   MenuItem,
   MenuOption,
 } from '../../../../../packages/contracts/src/merchant-menu.js';
-import { formatPrice, linePrice, menuText, type ListLine } from '../merchant-menu-format.js';
+import {
+  allergenNames,
+  formatPrice,
+  linePrice,
+  menuText,
+  type ListLine,
+} from '../merchant-menu-format.js';
 import { MenuIcon } from './menu-art.js';
 import { Count, Marks, pictured, Price, ProductImage, type ImageUrl } from './menu-bits.js';
 
@@ -80,9 +86,53 @@ function useChoice(item: MenuItem) {
 }
 type Choice = ReturnType<typeof useChoice>;
 
+/** Under the name, whole when it is short; a long one opens, so the sizes stay on the screen. */
+function Description({ item, lang }: { item: MenuItem; lang: Language }) {
+  const text = menuText(item.description, lang);
+  const [whole, setWhole] = useState(text.length < 130);
+  if (!text) return null;
+  return (
+    <p className={'mv-about' + (whole ? '' : ' cut')} dir="auto">
+      <span>{text}</span>
+      {!whole && (
+        <button type="button" onClick={() => setWhole(true)}>
+          {lang === 'ar' ? 'المزيد' : 'More'}
+        </button>
+      )}
+    </p>
+  );
+}
+
+/** Calories and what the item contains, when the shop wrote them. */
+function Facts({ item, lang }: { item: MenuItem; lang: Language }) {
+  const ar = lang === 'ar';
+  if (item.calories === undefined && !item.allergens?.length) return null;
+  return (
+    <dl className="mv-facts">
+      {item.calories !== undefined && (
+        <div>
+          <dt>{ar ? 'السعرات' : 'Calories'}</dt>
+          <dd>{ar ? `${item.calories} سعر` : `${item.calories} kcal`}</dd>
+        </div>
+      )}
+      {!!item.allergens?.length && (
+        <div>
+          <dt>{ar ? 'فيه مسببات حساسية' : 'Contains allergens'}</dt>
+          <dd>
+            {item.allergens.map((entry) => allergenNames[entry][lang]).join(ar ? '، ' : ', ')}
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
 const groupHint = (group: MenuGroup, lang: Language) => {
   const ar = lang === 'ar';
-  const parts = [group.required ? (ar ? 'مطلوب' : 'Required') : ar ? 'اختياري' : 'Optional'];
+  const parts = [
+    group.required ? (ar ? 'مطلوب' : 'Required') : ar ? 'اختياري' : 'Optional',
+    ...(group.multiple ? [] : [ar ? 'اختار 1' : 'choose 1']),
+  ];
   if (group.multiple && group.max && group.max < group.options.length)
     parts.push(ar ? `لحد ${group.max}` : `up to ${group.max}`);
   return parts.join(' · ');
@@ -311,7 +361,6 @@ export function ItemPrices({
   fit,
 }: Pick<Props, 'item' | 'lang' | 'imageUrl' | 'fit'>) {
   const ar = lang === 'ar';
-  const description = menuText(item.description, lang);
   const list = (key: string, title: string, options: MenuOption[], added: boolean) => (
     <section key={key} className="mv-prices">
       <h4 dir="auto">{title}</h4>
@@ -337,14 +386,15 @@ export function ItemPrices({
       )}
       <div className="mv-dialog-copy">
         <h3 dir="auto">{menuText(item.name, lang)}</h3>
+        <Description item={item} lang={lang} />
         {!item.sizes?.length && <Price item={item} lang={lang} />}
         <Marks item={item} lang={lang} />
         {!!item.sizes?.length && list('sizes', ar ? 'الأحجام' : 'Sizes', item.sizes, false)}
-        {description && <p dir="auto">{description}</p>}
         {(item.groups ?? []).map((group) =>
           list(group.id, menuText(group.name, lang), group.options, true),
         )}
         {!!item.extras?.length && list('extras', ar ? 'إضافات' : 'Extras', item.extras, true)}
+        <Facts item={item} lang={lang} />
       </div>
     </div>
   );
@@ -354,7 +404,6 @@ export function ItemPrices({
 export function ItemDetails({ item, lang, imageUrl, fit, notes, add }: Props) {
   const choice = useChoice(item);
   const name = menuText(item.name, lang);
-  const description = menuText(item.description, lang);
   return (
     <div className={'mv-detail' + (pictured(item) ? '' : ' text-only')}>
       {pictured(item) && (
@@ -362,17 +411,17 @@ export function ItemDetails({ item, lang, imageUrl, fit, notes, add }: Props) {
       )}
       <div className="mv-dialog-copy">
         <h3 dir="auto">{name}</h3>
+        <Description item={item} lang={lang} />
         <span className="mv-price">
           <bdi>{formatPrice(linePrice(item, { size: choice.size, extras: [] }), lang)}</bdi>
         </span>
         <Marks item={item} lang={lang} />
-        {/* Above the description, so a long one never pushes the sizes off the screen. */}
         <Sizes item={item} lang={lang} choice={choice} />
-        {description && <p dir="auto">{description}</p>}
         {(item.groups ?? []).map((group, at) => (
           <Group key={group.id} item={item} at={at} lang={lang} choice={choice} />
         ))}
         <Extras item={item} lang={lang} choice={choice} />
+        <Facts item={item} lang={lang} />
         {notes && item.available && <Note lang={lang} choice={choice} />}
         <AddBar item={item} lang={lang} choice={choice} add={add} />
       </div>
@@ -454,6 +503,7 @@ export function ItemSteps({ item, lang, imageUrl, fit, notes, add }: Props) {
               ))}
             </dl>
           )}
+          <Facts item={item} lang={lang} />
           {notes && item.available && <Note lang={lang} choice={choice} />}
         </div>
       ),

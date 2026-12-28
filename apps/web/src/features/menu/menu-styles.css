@@ -11,9 +11,9 @@
   font-size: 26px;
 }
 
-/* ---- 02 Price List: a printed café menu ---- */
+/* ---- 02 Price List: a printed café menu, words only ---- */
 .style-price .mv-top {
-  min-height: 92px;
+  min-height: 72px;
 }
 .style-price .mv-top .mv-name {
   font-size: 30px !important;
@@ -26,7 +26,7 @@
   align-items: center;
   justify-content: center;
   gap: 14px;
-  padding: 30px 0 14px;
+  padding: 20px 0 6px;
   color: var(--m-heading-ink);
   font-size: 26px;
   font-weight: 500;
@@ -42,14 +42,17 @@
 .mv-divider::after {
   --to: left;
 }
+.mv-divider small {
+  color: var(--m-muted);
+  font: 500 13px/1.2 var(--m-font-body);
+}
+.menu-view .mv-divider .mv-fold-name-button {
+  flex: none;
+  justify-content: center;
+}
 .mv-print-item {
   position: relative;
-  padding-block: 14px;
-}
-/* The picture stands beside the whole entry: name, note and marks share one edge. */
-.mv-print-item.with-photo {
-  --beside: 66px;
-  min-height: 82px;
+  padding-block: 9px;
 }
 .mv-print-item + .mv-print-item {
   border-block-start: 1px solid var(--m-line);
@@ -59,7 +62,6 @@
   align-items: baseline;
   gap: 8px;
   width: 100%;
-  padding-inline-start: var(--beside, 0);
 }
 #root .mv-print-line {
   min-height: 32px;
@@ -77,22 +79,9 @@
 }
 .mv-print-line strong {
   font-family: var(--m-font-heading);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 600;
   line-height: 1.3;
-}
-.mv-print-line .mv-print-thumb {
-  position: absolute;
-  inset-block-start: 14px;
-  inset-inline-start: 0;
-  width: 54px;
-  height: 54px;
-  aspect-ratio: 1;
-  border-radius: var(--m-r-sm);
-}
-.mv-print-line .mv-print-thumb[data-kind='cut'] .mv-shot-img {
-  padding: 5px;
-  filter: none;
 }
 .mv-print-line > svg {
   flex: none;
@@ -104,7 +93,7 @@
   transform: rotate(180deg);
 }
 .mv-print-item > :is(.mv-print-note, .mv-marks) {
-  padding-inline: var(--beside, 0) 26px;
+  padding-inline: 0 26px;
 }
 .mv-print-item > .mv-marks {
   margin-block-start: 2px;
@@ -117,7 +106,7 @@
   opacity: 0.45;
 }
 .mv-print-line .mv-price {
-  font-size: 15.5px;
+  font-size: 17px;
 }
 .mv-print-note {
   color: var(--m-muted);
@@ -169,6 +158,7 @@
 }
 /* A product alone needs no card around it: it stands on the page, its words under it. */
 .mv-feature.kind-cut {
+  overflow: visible;
   border-radius: 0;
   background: none;
   box-shadow: none;
@@ -176,15 +166,24 @@
 .mv-feature.kind-cut .mv-feature-copy {
   padding-inline: 4px;
 }
+/* The picture beside the words: the pick leads the page without filling it. */
+.mv-feature:not(.kind-none) {
+  display: grid;
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  align-items: center;
+}
 .mv-feature-photo {
   width: 100%;
+  height: 100%;
+  min-height: 220px;
+  max-height: 300px;
   border-radius: 0;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: auto;
 }
 .mv-feature-copy {
   display: grid;
-  gap: 6px;
-  padding: 18px 20px 20px;
+  gap: 4px;
+  padding: 16px;
 }
 .mv-kicker {
   color: var(--m-muted);
@@ -195,20 +194,26 @@
 }
 .mv-feature-copy h2 {
   color: var(--m-heading-ink);
-  font-size: clamp(26px, 8cqi, 34px);
+  font-size: clamp(21px, 6.2cqi, 30px);
 }
 .mv-feature-copy p {
+  display: -webkit-box;
+  overflow: hidden;
   color: var(--m-muted);
+  font-size: 14px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 .mv-feature-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-block-start: 6px;
 }
 .mv-feature-row .mv-price {
-  font-size: 20px;
+  font-size: 18px;
 }
 .mv-picks .mv-home-section {
   padding-block: 12px 4px;
@@ -282,6 +287,39 @@
   margin-block-start: 8px;
 }
 
+.mv-thumbs {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 6px var(--m-pad);
+  scrollbar-width: none;
+}
+.mv-thumbs::-webkit-scrollbar {
+  display: none;
+}
+.menu-view .mv-thumbs button {
+  flex: none;
+  border-radius: 50%;
+  opacity: 0.6;
+}
+.menu-view .mv-thumbs button:first-child {
+  margin-inline-start: auto;
+}
+.menu-view .mv-thumbs button:last-child {
+  margin-inline-end: auto;
+}
+.menu-view .mv-thumbs button[aria-current] {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--m-band);
+}
+.mv-thumbs .mv-frame.round {
+  width: 52px;
+  height: 52px;
+}
+.mv-carousel > .mv-section {
+  padding-block-start: 14px;
+}
+
 /* ---- 05 Sections: an accordion ---- */
 .mv-folds {
   display: grid;
@@ -293,21 +331,26 @@
 }
 .mv-fold {
   margin-inline: var(--m-pad);
-  overflow: hidden;
   border: 1px solid var(--m-line);
   border-radius: var(--m-r-lg);
   background: var(--m-card);
 }
+/* The open section's name stays in sight while its items scroll. */
 .mv-fold h3 {
+  position: sticky;
+  z-index: 2;
+  top: 56px;
   margin: 0;
+  border-radius: var(--m-r-lg);
+  background: var(--m-card);
 }
 .menu-view .mv-fold-head {
   display: flex;
   align-items: center;
   gap: 14px;
   width: 100%;
-  min-height: 84px;
-  padding: 12px 14px;
+  min-height: 76px;
+  padding: 8px 14px;
 }
 .mv-fold-icon {
   flex: none;
@@ -333,8 +376,11 @@
   font: 600 21px/1.2 var(--m-font-heading);
 }
 .mv-fold-name small {
+  overflow: hidden;
   color: var(--m-muted);
   font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .mv-fold-chevron {
   flex: none;
@@ -367,6 +413,7 @@
   border: 0;
   border-block-start: 1px solid var(--m-line);
   border-radius: 0;
+  background: none;
 }
 
 /* ---- 06 Build Your Drink: section, item, then choices step by step ---- */
@@ -377,6 +424,17 @@
 }
 .mv-builder .mv-category-grid {
   margin-block-start: 8px;
+}
+.mv-category-photo.mv-frame {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+.menu-view .mv-category-grid li:last-child:nth-child(odd) .mv-category-photo {
+  grid-row: 1 / 3;
+  width: 120px;
+}
+.mv-builder .mv-best-band {
+  padding-block-start: 16px;
 }
 .mv-builder .mv-section > h3 {
   padding-block-start: 8px;
@@ -622,30 +680,11 @@
 .mv-story-bars i {
   flex: 1;
   height: 3px;
-  overflow: hidden;
   border-radius: 3px;
   background: rgb(255 255 255 / 0.3);
 }
 .mv-story-bars i.full {
   background: #fff;
-}
-.mv-story-bars b {
-  display: block;
-  height: 100%;
-  background: #fff;
-  transform-origin: left;
-  animation: mv-fill 6s linear forwards;
-}
-[dir='rtl'] .mv-story-bars b {
-  transform-origin: right;
-}
-@keyframes mv-fill {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
 }
 .mv-story .mv-chips {
   position: relative;
@@ -766,6 +805,10 @@
   color: #fff;
   font-size: 20px;
 }
+.mv-story-name .mv-row-note {
+  color: rgb(255 255 255 / 0.82);
+  font-size: 14.5px;
+}
 .mv-story-tags {
   display: flex;
   flex-wrap: wrap;
@@ -861,8 +904,7 @@
 /* ---- 08 Sidebar: sections fixed at the side ---- */
 .mv-side {
   display: grid;
-  grid-template-columns: 86px minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: 74px minmax(0, 1fr);
 }
 .mv-side.single {
   grid-template-columns: minmax(0, 1fr);
@@ -870,24 +912,24 @@
 .mv-side.single .mv-rail {
   display: none;
 }
+/* The rail runs the whole height; its names stay in sight while the items scroll. */
 .mv-rail {
+  min-height: calc(100vh - 120px);
+  min-height: calc(100dvh - 120px);
+  border-inline-end: 1px solid var(--m-line);
+  background: var(--m-tint);
+  color: var(--m-text);
+}
+.mv-rail-list {
   position: sticky;
   top: 0;
-  z-index: 2;
-  align-self: start;
+  display: grid;
+  gap: 4px;
   max-height: 100vh;
   max-height: 100dvh;
   overflow-y: auto;
-  border-start-end-radius: var(--m-r-lg);
-  border-end-end-radius: var(--m-r-lg);
-  background: var(--m-band);
-  color: var(--m-on-band);
+  padding: 8px 6px;
   scrollbar-width: none;
-}
-.mv-rail-list {
-  display: grid;
-  gap: 4px;
-  padding: 10px 8px;
 }
 .mv-rail a {
   display: grid;
@@ -907,8 +949,8 @@
   min-height: 76px;
 }
 .mv-rail a[aria-current] {
-  background: var(--m-surface);
-  color: var(--m-ink);
+  background: var(--m-band);
+  color: var(--m-on-band);
 }
 .mv-rail-name {
   display: -webkit-box;
@@ -982,13 +1024,11 @@
 }
 .mv-card .mv-plus {
   position: absolute;
-  inset-block-end: 10px;
-  inset-inline-end: 10px;
-  width: 36px;
-  height: 36px;
+  inset-block-end: 6px;
+  inset-inline-end: 6px;
 }
 .style-sidebar .mv-list-bar {
-  padding-inline-start: 98px;
+  padding-inline-start: 86px;
 }
 .style-sidebar .mv-side ~ .mv-loyalty-row,
 .mv-side-main .mv-loyalty-row {
@@ -1063,17 +1103,17 @@
 }
 .mv-shot-card {
   position: relative;
-  flex: 0 0 62%;
+  flex: 0 0 40%;
   scroll-snap-align: start;
 }
 @container (min-width: 520px) {
   .mv-shot-card {
-    flex-basis: 40%;
+    flex-basis: 30%;
   }
 }
 .mv-shot-card .mv-tile-copy strong {
   font-family: var(--m-font-heading);
-  font-size: 18px;
+  font-size: 16px;
 }
 .mv-explore .mv-gallery {
   padding-block-start: 4px;
@@ -1214,28 +1254,24 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
-  padding-block-start: 18px;
+  gap: 12px;
+  padding: 16px 20px 0;
 }
 .menu-view .mv-swipe-buttons button {
-  display: grid;
-  place-items: center;
-  width: 58px;
-  height: 58px;
-  border: 1px solid var(--m-line);
-  border-radius: 50%;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 54px;
+  border: 1.5px solid var(--m-line);
+  border-radius: 99px;
   background: var(--m-card);
-  box-shadow: 0 4px 12px rgb(38 24 18 / 0.1);
   color: var(--m-text);
-}
-.menu-view .mv-swipe-buttons button.small {
-  width: 46px;
-  height: 46px;
-  color: var(--m-muted);
+  font-size: 16.5px;
+  font-weight: 600;
 }
 .menu-view .mv-swipe-buttons button.yes {
-  width: 68px;
-  height: 68px;
   border-color: var(--m-band);
   background: var(--m-band);
   color: var(--m-on-band);
@@ -1346,6 +1382,15 @@
 }
 .as-tiles .mv-frame::after {
   display: none;
+}
+/* Every tile keeps the same picture height, whatever the shape of its product. */
+.as-tiles .mv-frame .mv-shot-img {
+  position: absolute;
+  inset: 0;
+}
+.as-tiles .mv-frame[data-kind='cut'] .mv-shot-img {
+  inset: 10px 0 6px;
+  height: calc(100% - 16px);
 }
 .as-tiles .mv-category-icon {
   margin: 14px 14px 0;
@@ -1548,25 +1593,23 @@
 /* The rail beside the page (Sidebar), as inside the template. */
 .mv-home-flow.with-rail {
   display: grid;
-  grid-template-columns: 86px minmax(0, 1fr);
-  align-items: start;
-  padding-block-start: 12px;
+  grid-template-columns: 74px minmax(0, 1fr);
 }
 .mv-home-rail {
-  position: sticky;
-  top: 0;
-  max-height: 100dvh;
-  overflow-y: auto;
-  border-start-end-radius: var(--m-r-lg);
-  border-end-end-radius: var(--m-r-lg);
-  background: var(--m-band);
-  color: var(--m-on-band);
-  scrollbar-width: none;
+  min-height: calc(100vh - 120px);
+  border-inline-end: 1px solid var(--m-line);
+  background: var(--m-tint);
+  color: var(--m-text);
 }
 .mv-sections.as-rail {
+  position: sticky;
+  top: 0;
   display: grid;
   gap: 4px;
-  padding: 10px 8px;
+  max-height: 100dvh;
+  overflow-y: auto;
+  padding: 8px 6px;
+  scrollbar-width: none;
 }
 .menu-view .mv-sections.as-rail button {
   flex-direction: column;
@@ -1719,10 +1762,7 @@
   gap: 4px;
 }
 .menu-view .as-cards .mv-best-card > .mv-plus {
-  inset-block: auto 10px;
-  background: var(--m-band);
-  color: var(--m-on-band);
-  box-shadow: none;
+  inset-block: auto 6px;
 }
 
 /* Posters: the name on the picture (Stories). */
@@ -1776,10 +1816,8 @@
   color: #fff;
 }
 .menu-view .as-poster .mv-best-card > .mv-plus {
-  inset-block: auto 14px;
-  inset-inline-end: 14px;
-  background: #fffaf2;
-  color: #1d130e;
+  inset-block: auto 12px;
+  inset-inline-end: 12px;
 }
 
 /* Products with no frame leave no corner for the button: it stands under them, by the price. */
@@ -1806,11 +1844,8 @@
   )
   > li
   > .mv-plus {
-  inset-block-start: calc(var(--frame-height) + 10px);
-  inset-inline-end: 0;
-  background: var(--m-band);
-  color: var(--m-on-band);
-  box-shadow: none;
+  inset-block-start: calc(var(--frame-height) + 4px);
+  inset-inline-end: -4px;
 }
 .as-spin:has(.mv-frame[data-kind='cut']) .mv-best-card:has(> .mv-plus) .mv-best-copy {
   padding-inline: 50px;
@@ -1845,9 +1880,7 @@
   font-size: 16.5px;
 }
 .menu-view .mv-best-row:not(.as-cards, .as-poster):not(:has(img)) .mv-best-card > .mv-plus {
-  inset-block: auto 10px;
-  background: var(--m-band);
-  color: var(--m-on-band);
+  inset-block: auto 8px;
 }
 .as-poster:not(:has(img)) .mv-frame {
   aspect-ratio: 4 / 5;
@@ -2074,4 +2107,9 @@
   .as-poster .mv-best-card {
     flex-basis: 280px;
   }
+}
+
+/* A section tile is the frame itself: a personality never cuts its picture a second time. */
+.menu-view .mv-sections.as-tiles .mv-frame.mv-frame.mv-frame {
+  border-radius: 0;
 }

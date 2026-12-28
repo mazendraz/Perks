@@ -9,6 +9,7 @@ import {
   type ListLine,
 } from '../merchant-menu-format.js';
 import { MenuIcon } from './menu-art.js';
+import { CountBadge } from './menu-bits.js';
 import type { BranchOrdersState } from '../../../../../packages/contracts/src/menu-order.js';
 import {
   clearDetails,
@@ -90,6 +91,8 @@ export function CustomerList({
   onStale,
   dropped = [],
   detailsKey,
+  table,
+  priceNote,
 }: {
   lines: ListLine[];
   items: Map<string, MenuItem>;
@@ -112,13 +115,19 @@ export function CustomerList({
   dropped?: string[];
   /** Where this phone keeps the table and note until the order is sent. */
   detailsKey?: string;
+  /** The table printed on the QR: nothing to type, unless the customer moved. */
+  table?: string;
+  /** What the prices include, as the shop states it. */
+  priceNote?: string;
 }) {
   const ar = lang === 'ar';
   const labelProblem = useId();
   const [tried, setTried] = useState(false);
-  const [label, setLabel] = useState(() => readDetails(detailsKey).label);
+  const [seated, setSeated] = useState(!!table);
+  const [typed, setLabel] = useState(() => readDetails(detailsKey).label);
+  const label = seated && table ? (ar ? 'ترابيزة ' : 'Table ') + table : typed;
   const [note, setNote] = useState(() => readDetails(detailsKey).note);
-  useEffect(() => keepDetails(detailsKey, { label, note }), [detailsKey, label, note]);
+  useEffect(() => keepDetails(detailsKey, { label: typed, note }), [detailsKey, typed, note]);
   const [nameless, setNameless] = useState(false);
   const labelInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -222,6 +231,7 @@ export function CustomerList({
         <span>{ar ? 'المجموع' : 'Total'}</span>
         <bdi>{formatPrice(sum, lang)}</bdi>
       </p>
+      {priceNote && <p className="mv-price-note">{priceNote}</p>}
       <div className="mv-order-details">
         {branches.length > 1 && (
           <label>
@@ -248,7 +258,18 @@ export function CustomerList({
             </select>
           </label>
         )}
-        <label>
+        {seated && (
+          <p className="mv-table">
+            <span>
+              {ar ? 'الطلب هيجيلك على ' : 'Your order comes to '}
+              <strong>{label}</strong>
+            </span>
+            <button type="button" onClick={() => setSeated(false)}>
+              {ar ? 'غيّر' : 'Change'}
+            </button>
+          </p>
+        )}
+        <label hidden={seated}>
           <span>{ar ? 'رقم الترابيزة أو اسمك' : 'Table number or your name'}</span>
           <input
             ref={labelInput}
@@ -324,7 +345,7 @@ export function CustomerList({
                 : 'Send order to the shop'}
           </span>
           <span className="mv-list-sum">
-            <b>{count}</b>
+            <CountBadge count={count} />
             <bdi>{formatPrice(sum, lang)}</bdi>
           </span>
         </button>

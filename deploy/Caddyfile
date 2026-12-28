@@ -21,7 +21,8 @@
     X-Frame-Options SAMEORIGIN
     Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-MS6/3FCg4WjP9gwgaBGwLpRCY6fZBgwmhVCdrPrNf3E=' 'sha256-tQjf8gvb2ROOMapIxFvFAYBeUJ0v1HCbOcSmDNXGtDo=' 'sha256-w36slEqa9euNKxfvkw+LLGsDIr++3rsZXpZxtmRh8Aw=' 'sha256-+5XkZFazzJo8n0iOP4ti/cLCMUudTf//Mzkb7xNPXIc='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
   }
-  @backend path /api/* /health/*
+  # A menu's page comes from the API: it carries the shop's name and picture for shared links.
+  @backend path /api/* /health/* /menu/*
   @private_monitoring path /internal /internal/*
   handle @private_monitoring {
     respond 404

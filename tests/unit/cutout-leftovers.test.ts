@@ -22,3 +22,14 @@ test('leftovers beside the product go; its soft edge and a second product stay',
   assert.equal(at(mask, 28, 30), 0);
   assert.equal(at(mask, 4, 30), 0);
 });
+
+test('a faint shadow joined to the product goes past its soft edge; a clear handle stays', () => {
+  const mask = Buffer.alloc(side * side);
+  box(mask, 4, 4, 12, 255); // the cup
+  mask.fill(200, 8 * side + 16, 8 * side + 26); // its handle, seen clearly enough
+  for (let row = 16; row < 30; row++) mask.fill(60, row * side + 4, row * side + 16); // a shadow
+  clearLeftovers(mask, side);
+  assert.equal(at(mask, 10, 17), 60, 'the edge fades softly');
+  assert.equal(at(mask, 10, 26), 0, 'the shadow is gone');
+  assert.equal(at(mask, 25, 8), 200, 'the handle stays');
+});

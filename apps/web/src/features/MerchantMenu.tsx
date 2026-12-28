@@ -3,10 +3,10 @@ import type { Language } from '../../../../packages/contracts/src/index.js';
 import type { PublicMerchantMenu as PublicMenuPayload } from '../../../../packages/contracts/src/merchant-menu.js';
 import { api, ApiError } from '../api.js';
 import { dropLanguageParam, keepLanguage, savedLanguage } from '../locale.js';
-import { MenuEditor } from './menu/MenuEditor.js';
 import { MenuView, type MenuCard } from './menu/MenuView.js';
 import { trackMenu } from './menu/menu-track.js';
 import { menuOrdering } from './menu/menu-order.js';
+import { tableOf } from './merchant-menu-format.js';
 
 type SavedCard = {
   id: string;
@@ -40,6 +40,8 @@ export function PublicMerchantMenu({ code }: { code: string }) {
       return undefined;
     }
   });
+  // The table printed on the QR (?t=), for this visit only.
+  const [table] = useState(() => tableOf(new URLSearchParams(location.search).get('t')));
   const chooseBranch = (id: string) => {
     setBranch(id);
     try {
@@ -132,6 +134,7 @@ export function PublicMerchantMenu({ code }: { code: string }) {
           branches={data.branches}
           branch={branch}
           chooseBranch={chooseBranch}
+          table={table}
           // The order met a changed menu: load the live one again (the order list keeps its lines).
           onStale={() => retry((n) => n + 1)}
           onStamped={() => reloadCard((n) => n + 1)}
@@ -187,26 +190,5 @@ export function PublicMerchantMenu({ code }: { code: string }) {
         <p role="status">{ar ? 'المنيو بيتحمّل…' : 'Loading menu…'}</p>
       )}
     </main>
-  );
-}
-
-export function MerchantMenuEditor({
-  merchantId,
-  lang,
-  onOpenBrand,
-  onOpenPlan,
-}: {
-  merchantId: string;
-  lang: Language;
-  onOpenBrand?: () => void;
-  onOpenPlan?: () => void;
-}) {
-  return (
-    <MenuEditor
-      merchantId={merchantId}
-      lang={lang}
-      onOpenBrand={onOpenBrand}
-      onOpenPlan={onOpenPlan}
-    />
   );
 }

@@ -198,7 +198,7 @@ try {
   };
 
   // A shop that opens on a first page picks another template: customers see it at once, there.
-  await editor.locator('.me-style', { hasText: 'Price List' }).click();
+  await editor.locator('.me-style', { hasText: 'قايمة أسعار' }).click();
   await shoot(editor, 'editor');
   await send();
   assert.equal(mine.live.layout, 'price');

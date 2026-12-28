@@ -30,6 +30,7 @@ import { FontPicker } from './FontPicker.js';
 import { ItemSheet, type Cutout, type SheetState, type Upload } from './ItemSheet.js';
 import { menuLook } from './menu-theme.js';
 import { MenuView } from './MenuView.js';
+import { TableCodes } from './TableCodes.js';
 import {
   autoCrop,
   cutOut,
@@ -63,7 +64,7 @@ const blank = (): Copy => ({ ar: '', en: '' });
 const newMenu = (brand?: MenuBrand): MerchantMenu => ({
   title: { ar: (brand?.name ?? '').slice(0, 100), en: '' },
   description: blank(),
-  layout: 'photo',
+  layout: 'sidebar',
   hero: 'centered',
   categories: [],
 });
@@ -916,7 +917,15 @@ export function MenuEditor({
     draft || (state.published && !changes.length) ? (
       <span className="me-save-state done">{ar ? 'اتحفظ ✓' : 'Saved ✓'}</span>
     ) : (
-      <span className="me-save-state">{ar ? 'محفوظ، لسه مانشرش' : 'Saved, not published yet'}</span>
+      <span className="me-save-state">
+        {state.published
+          ? ar
+            ? `عندك ${arCount(changes.length, 'edit')} لسه ما اتنشرتش.`
+            : `You have ${changes.length} saved edit${changes.length === 1 ? '' : 's'} not published yet.`
+          : ar
+            ? 'محفوظ، ولسه ما اتنشرش.'
+            : 'Saved, not published yet.'}
+      </span>
     )
   ) : null;
 
@@ -1233,6 +1242,34 @@ export function MenuEditor({
               })}
             </ul>
           )}
+          {category.hours && (
+            <div className="me-hours">
+              <span>{ar ? 'القسم بيظهر للزباين' : 'Customers see this category'}</span>
+              {(['from', 'to'] as const).map((edge) => (
+                <label key={edge}>
+                  <span>{edge === 'from' ? (ar ? 'من' : 'from') : ar ? 'لحد' : 'to'}</span>
+                  <input
+                    type="time"
+                    value={category.hours![edge]}
+                    onChange={(event) =>
+                      event.target.value &&
+                      updateCategory({
+                        ...category,
+                        hours: { ...category.hours!, [edge]: event.target.value.slice(0, 5) },
+                      })
+                    }
+                  />
+                </label>
+              ))}
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => updateCategory({ ...category, hours: undefined })}
+              >
+                {ar ? 'خليه طول اليوم' : 'Show all day'}
+              </button>
+            </div>
+          )}
           <div className="me-category-actions">
             <button
               type="button"
@@ -1250,6 +1287,17 @@ export function MenuEditor({
               label={ar ? 'أصناف من صور' : 'Items from photos'}
               onMany={(files) => void addPhotos(category, files)}
             />
+            {!category.hours && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() =>
+                  updateCategory({ ...category, hours: { from: '08:00', to: '12:00' } })
+                }
+              >
+                {ar ? 'مواعيد القسم' : 'Set hours'}
+              </button>
+            )}
             {confirming === category.id ? (
               <span className="me-confirm" role="group">
                 <span>
@@ -1554,6 +1602,33 @@ export function MenuEditor({
           }
         />
       </label>
+      <fieldset className="me-choices me-segment">
+        <legend>{ar ? 'الأسعار المكتوبة' : 'The prices shown'}</legend>
+        {(
+          [
+            [undefined, ar ? 'من غير توضيح' : 'Say nothing'],
+            ['final', ar ? 'نهائية، شاملة الضريبة والخدمة' : 'Final, tax and service included'],
+            ['plus', ar ? 'بيتضاف عليها ضريبة وخدمة' : 'Tax and service are added'],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value ?? 'none'} className="me-choice">
+            <input
+              type="radio"
+              name="menu-price-note"
+              checked={menu.priceNote === value}
+              onChange={() => setMenu({ ...menu, priceNote: value })}
+            />
+            <span>{label}</span>
+          </label>
+        ))}
+      </fieldset>
+      {menu.priceNote === 'plus' && (
+        <p className="notice warning" role="note">
+          {ar
+            ? 'قانون حماية المستهلك في مصر بيطلب إن السعر المعلن يكون شامل الضريبة. راجع محاسبك قبل ما تنشر أسعار بيتضاف عليها.'
+            : 'Consumer law in Egypt asks for announced prices to include tax. Check with your accountant before publishing prices that get more added.'}
+        </p>
+      )}
       <LookSettings
         menu={menu}
         setMenu={setMenu}
@@ -1763,6 +1838,9 @@ export function MenuEditor({
                 ))}
               </div>
             </div>
+          )}
+          {state.ordering && (
+            <TableCodes lang={lang} qrPath={qrPath} shop={brand.name} branches={branches} />
           )}
           {!readOnly && (
             <div className="me-unpublish">
@@ -2171,15 +2249,17 @@ export function MenuEditor({
         </div>
       )}
       <dialog ref={previewDialog} className="me-preview-dialog" aria-label={ar ? 'المنيو' : 'Menu'}>
-        <button
-          type="button"
-          className="me-icon-button me-preview-close"
-          aria-label={ar ? 'ارجع للتعديل' : 'Back to editing'}
-          onClick={() => previewDialog.current?.close()}
-        >
-          ×
-        </button>
-        {view}
+        <div className="me-preview-bar">
+          <button
+            type="button"
+            className="me-preview-close"
+            onClick={() => previewDialog.current?.close()}
+          >
+            {ar ? 'ارجع للتعديل' : 'Back to editing'}
+          </button>
+          <span>{ar ? 'معاينة، زي ما الزبون هيشوفها' : 'Preview, as customers see it'}</span>
+        </div>
+        <div className="me-preview-scroll">{view}</div>
       </dialog>
       {sheet && (
         <ItemSheet

@@ -1,6 +1,7 @@
 import type { Language } from '../../../../packages/contracts/src/index.js';
-import { menuSections } from '../../../../packages/contracts/src/merchant-menu.js';
+import { menuSections } from '../../../../packages/contracts/src/menu-options.js';
 import type {
+  MenuAllergen,
   MenuItem,
   MenuOffer,
   MerchantMenu,
@@ -214,6 +215,7 @@ const settingNames = {
   theme: ['الألوان', 'Colors'],
   lettering: ['الخط', 'Lettering'],
   look: ['تفاصيل الشكل', 'Look details'],
+  priceNote: ['توضيح الأسعار', 'What prices include'],
 } as const;
 
 /**
@@ -250,6 +252,8 @@ export function menuChanges(
             ? sectionName(category)
             : to(sectionName(previous), sectionName(category))),
       );
+    if (previous && tidy(previous.hours) !== tidy(category.hours))
+      lines.push(say('مواعيد القسم: ', 'Category hours: ') + sectionName(category));
     sections.delete(category.id);
   }
   for (const gone of sections.values())
@@ -558,3 +562,63 @@ export function nameLines(name: string): string[] {
   }
   return best;
 }
+
+/** 30 -> "30 دقيقة", 90 -> "ساعة ونص". */
+export function minutesText(minutes: number, lang: Language) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (lang === 'en')
+    return [hours && `${hours} h`, rest && `${rest} min`].filter(Boolean).join(' ');
+  const hour =
+    hours === 1 ? 'ساعة' : hours === 2 ? 'ساعتين' : `${hours} ${hours > 10 ? 'ساعة' : 'ساعات'}`;
+  if (!hours) return `${rest} ${rest > 2 && rest < 11 ? 'دقايق' : 'دقيقة'}`;
+  if (!rest) return hour;
+  return hour + (rest === 30 ? ' ونص' : rest === 15 ? ' وربع' : ` و${rest} دقيقة`);
+}
+
+export const allergenNames: Record<MenuAllergen, { ar: string; en: string }> = {
+  gluten: { ar: 'جلوتين (قمح)', en: 'Gluten (wheat)' },
+  milk: { ar: 'لبن', en: 'Milk' },
+  egg: { ar: 'بيض', en: 'Egg' },
+  nuts: { ar: 'مكسرات', en: 'Tree nuts' },
+  peanut: { ar: 'فول سوداني', en: 'Peanut' },
+  sesame: { ar: 'سمسم', en: 'Sesame' },
+  soy: { ar: 'صويا', en: 'Soy' },
+  fish: { ar: 'سمك', en: 'Fish' },
+  shellfish: { ar: 'جمبري وقشريات', en: 'Shellfish' },
+};
+
+/** What the owner says the prices mean, in the customer's words. Unsaid, nothing is claimed. */
+export const priceNoteText = (note: MerchantMenu['priceNote'], lang: Language) =>
+  note === 'final'
+    ? lang === 'ar'
+      ? 'الأسعار نهائية، شاملة الضريبة والخدمة.'
+      : 'Prices are final, with tax and service included.'
+    : note === 'plus'
+      ? lang === 'ar'
+        ? 'الأسعار بتتضاف عليها الضريبة والخدمة عند الدفع.'
+        : 'Tax and service are added when you pay.'
+      : undefined;
+
+export type SectionHours = { from: string; to: string };
+/** Whether a section shows at this time of the day ("HH:MM"). 22:00 to 02:00 runs past midnight. */
+export const hoursOpen = (hours: SectionHours | null | undefined, clock: string) =>
+  !hours ||
+  hours.from === hours.to ||
+  (hours.from < hours.to
+    ? clock >= hours.from && clock < hours.to
+    : clock >= hours.from || clock < hours.to);
+export const clockNow = (now = new Date()) =>
+  String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+/** The menu customers can order from now: sections outside their hours are left out. */
+export const openSections = (menu: MerchantMenu, clock: string): MerchantMenu =>
+  menu.categories.every((category) => hoursOpen(category.hours, clock))
+    ? menu
+    : {
+        ...menu,
+        categories: menu.categories.filter((category) => hoursOpen(category.hours, clock)),
+      };
+
+/** The table on a menu's QR (?t=12): a short number or name, or nothing when it isn't one. */
+export const tableOf = (value: string | null) =>
+  value && /^[\p{L}\p{N}][\p{L}\p{N} -]{0,11}$/u.test(value) ? value : undefined;

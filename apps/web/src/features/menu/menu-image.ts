@@ -61,3 +61,56 @@ export function readSurface(image: HTMLImageElement): string | null {
   surfaces.set(key, surface);
   return surface;
 }
+
+/**
+ * Whether a product was cut off by the edge of its own photo (half a cup handle, a glass with no
+ * bottom). A cutout is trimmed to its product, whose real outline ends in soft, half see-through
+ * pixels; a solid run along an edge is where the photo ended. `edges` holds the alpha (0-255)
+ * along each side.
+ */
+export const sawnOff = (edges: ArrayLike<number>[]) =>
+  edges.some((edge) => {
+    let run = 0;
+    let longest = 0;
+    for (let at = 0; at < edge.length; at++) {
+      run = edge[at]! > 200 ? run + 1 : 0;
+      longest = Math.max(longest, run);
+    }
+    return longest >= edge.length * 0.08;
+  });
+
+const sawn = new Map<string, boolean>();
+/** What was read from this cutout before, so a list never flashes from one picture to another. */
+export const knownSawn = (url: string) =>
+  sawn.get(url) ?? sawn.get(new URL(url, location.href).href);
+export function readSawn(image: HTMLImageElement): boolean {
+  const key = image.currentSrc || image.src;
+  const known = sawn.get(key);
+  if (known !== undefined) return known;
+  let found = false;
+  try {
+    const { naturalWidth: w, naturalHeight: h } = image;
+    const side = 64;
+    const edge = (sx: number, sy: number, sw: number, sh: number) => {
+      const canvas = document.createElement('canvas');
+      const down = sh > sw;
+      canvas.width = down ? 1 : side;
+      canvas.height = down ? side : 1;
+      const context = canvas.getContext('2d', { willReadFrequently: true })!;
+      context.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      return Array.from({ length: side }, (_, at) => data[at * 4 + 3]!);
+    };
+    if (w > 8 && h > 8)
+      found = sawnOff([
+        edge(0, 0, 1, h),
+        edge(w - 1, 0, 1, h),
+        edge(0, 0, w, 1),
+        edge(0, h - 1, w, 1),
+      ]);
+  } catch {
+    // Can't be read: shown as it is.
+  }
+  sawn.set(key, found);
+  return found;
+}

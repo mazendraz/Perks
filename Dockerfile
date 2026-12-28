@@ -23,6 +23,8 @@ COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/db/migrations ./db/migrations
 COPY --from=build /app/apps/api/models ./apps/api/models
+# The page the API sends for a menu's link, with the shop's name in its head.
+COPY --from=build /app/apps/web/dist/index.html ./apps/web/dist/index.html
 RUN mkdir -p /var/lib/nuqta/files && chown node:node /var/lib/nuqta/files
 USER node
 EXPOSE 4100
